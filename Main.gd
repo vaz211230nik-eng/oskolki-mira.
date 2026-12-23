@@ -351,6 +351,7 @@ func _build_ui() -> void:
 	quest_card.offset_left = 0
 	quest_card.offset_right = 0
 	quest_card.offset_top = 90
+	quest_card.offset_bottom = 210
 	quest_card.custom_minimum_size = Vector2(0, 0)
 	var quest_style := StyleBoxFlat.new()
 	quest_style.bg_color = Color(0.035, 0.075, 0.09, 0.90)
@@ -386,8 +387,8 @@ func _build_ui() -> void:
 	message_label.anchor_right = 0.95
 	message_label.offset_left = 0
 	message_label.offset_right = 0
-	message_label.offset_top = 176
-	message_label.offset_bottom = 214
+	message_label.offset_top = 220
+	message_label.offset_bottom = 258
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
