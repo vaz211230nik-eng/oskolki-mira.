@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_VERSION := "0.3"
+const GAME_VERSION := "1.0.0"
 const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
@@ -99,6 +99,9 @@ var expedition_remaining := 0.0
 var expedition_duration := 0.0
 var expedition_reward: Dictionary = {}
 var expedition_count := 0
+var territory_east_owned := false
+var territory_quiet_owned := false
+var territory_north_owned := false
 var expedition_ship_root: Node3D
 var expedition_save_clock := 0.0
 var saved_buildings: Array = []
@@ -1396,6 +1399,12 @@ func _advance_day() -> void:
 			_show_message("С картой экспедиции найден старый маячный журнал. В нём указаны координаты башни, которую можно восстановить.")
 		55:
 			_show_message("Из дальнего плавания вернулись вести о других поселениях. Теперь остров может стать настоящим центром архипелага.")
+		60:
+			_show_message("Глава VII • Второе дыхание. Маячный сигнал услышан на дальних берегах. Старый чертёж верфи найден в портовом архиве.")
+		68:
+			_show_message("Картографы описали звёздный маршрут через северные рифы. Обсерватория позволит безопасно прокладывать путь.")
+		76:
+			_show_message("На остров прибывают семьи с детьми. Лекарственный сад поможет поселению расти без потери здоровья и настроения.")
 
 	_update_quest()
 	_update_ui()
@@ -1404,6 +1413,9 @@ func _advance_day() -> void:
 	if lighthouse_built and not game_won:
 		game_won = true
 		_show_victory()
+
+func _has_building(kind: String) -> bool:
+	return is_instance_valid(UnrealSystems) and UnrealSystems.has_method("has_building_kind") and bool(UnrealSystems.call("has_building_kind", kind))
 
 func _update_quest() -> void:
 	if not sawmill_built:
@@ -1423,30 +1435,42 @@ func _update_quest() -> void:
 	elif expedition_count < 1:
 		current_objective = "ЦЕЛЬ: отправьте первую морскую экспедицию и откройте карту архипелага."
 	elif not lighthouse_built:
-		current_objective = "ЦЕЛЬ: восстановите маяк — соберите 42 дерева, 38 камня, 4 кристалла и 30 монет."
+		current_objective = "ЦЕЛЬ: восстановите маяк и верните свет кораблям."
+	elif not _has_building("shipyard"):
+		current_objective = "ГЛАВА II: постройте верфь, чтобы отправлять корабли к дальним землям."
+	elif not _has_building("observatory"):
+		current_objective = "ГЛАВА II: возведите обсерваторию и изучите звёздные маршруты."
+	elif not _has_building("herbal_garden"):
+		current_objective = "ГЛАВА II: разбейте лекарственный сад для новых жителей."
 	else:
-		current_objective = "ГЛАВА I ЗАВЕРШЕНА. Развивайте порт и исследуйте дальние острова."
+		current_objective = "АРХИПЕЛАГ ВОЗРОЖДЁН. Открыты дальние экспедиции и освоение трёх новых земель."
 	if is_instance_valid(quest_label):
 		quest_label.text = current_objective
 	if is_instance_valid(story_label):
 		if not sawmill_built:
-			story_label.text = "ГЛАВА I • ПОСЛЕДНИЙ ОГОНЬ\nВ руинах ещё тлеют угли. Остров можно вернуть к жизни."
+			story_label.text = "ГЛАВА I • ПОСЛЕДНИЙ ОГОНЬ\nВ руинах ещё тлеют угли. На каменной плите найден знак маяка — остров когда-то был сердцем торгового пути."
 		elif not house_built:
-			story_label.text = "ГЛАВА I • НОВЫЙ ПРИЮТ\nВыжившие ждут, когда на острове появится безопасный дом."
+			story_label.text = "ГЛАВА I • НОВЫЙ ПРИЮТ\nВыжившие укрываются в развалинах. Дом станет первым доказательством, что поселение может жить не только ради выживания."
 		elif not quarry_built:
-			story_label.text = "ГЛАВА II • СЛЕДЫ ПРОШЛОГО\nЗаброшенные каменоломни помогут подготовить остров к освоению."
+			story_label.text = "ГЛАВА II • СЛЕДЫ ПРОШЛОГО\nПод слоем мха обнаружены каменные блоки старого порта. Карьер даст материал для восстановления причалов."
 		elif not mine_built:
-			story_label.text = "ГЛАВА III • ЖИЛА ПОД ЗЕМЛЁЙ\nВ скалах обнаружены железные прожилки. Рудник откроет путь к ремеслу."
+			story_label.text = "ГЛАВА III • ЖИЛА ПОД ЗЕМЛЁЙ\nВ скалах обнаружены железные прожилки. На старой карте отмечены штольни, ведущие к руде."
 		elif not forge_built:
-			story_label.text = "ГЛАВА III • ОГОНЬ И МЕТАЛЛ\nКузница превратит добытое железо в товар для торговли."
+			story_label.text = "ГЛАВА III • ОГОНЬ И МЕТАЛЛ\nКузнец узнаёт клеймо на найденном слитке. Оно принадлежит мастерской, которая снабжала весь архипелаг."
 		elif not market_built:
-			story_label.text = "ГЛАВА IV • СЛЕДЫ ПРОШЛОГО\nКристаллы и пристань помогут наладить связь с дальними островами."
+			story_label.text = "ГЛАВА IV • ПОРТ ПАМЯТИ\nКристаллы нужны не только для торговли: они питали маячный линзовый механизм. Пристань снова свяжет острова."
 		elif expedition_count < 1:
-			story_label.text = "ГЛАВА V • КАРТА МОРЕЙ\nКапитан готов рискнуть и выйти за горизонт. Первое плавание принесёт карту маршрутов."
+			story_label.text = "ГЛАВА V • КАРТА МОРЕЙ\nКапитан узнаёт очертания бухт на потрёпанном листе. Первое плавание должно подтвердить, что за туманом есть другие выжившие."
 		elif not lighthouse_built:
-			story_label.text = "ГЛАВА VI • СИГНАЛ\nЭкспедиция обнаружила старый маячный журнал. Восстановите башню и зажгите огонь для кораблей."
+			story_label.text = "ГЛАВА VI • СИГНАЛ\nНа борту вернувшегося судна найден журнал смотрителя. Маяк погас во время шторма, когда его сердечник увезли на север."
+		elif not _has_building("shipyard"):
+			story_label.text = "ГЛАВА VII • ВТОРОЕ ДЫХАНИЕ\nСвет маяка ответили огоньки далёких берегов. Для дальних маршрутов нужна настоящая верфь — с сухим доком и подъёмным краном."
+		elif not _has_building("observatory"):
+			story_label.text = "ГЛАВА VII • ЗВЁЗДНЫЙ КОМПАС\nВ старой башне обнаружены записи астронома. Обсерватория поможет находить безопасные пути между рифами."
+		elif not _has_building("herbal_garden"):
+			story_label.text = "ГЛАВА VIII • САД НАД МОРЕМ\nК острову прибывают новые семьи. Лекарственный сад станет местом отдыха, даст пищу и вернёт людям надежду."
 		else:
-			story_label.text = "ЭПИЛОГ • НОВОЕ НАЧАЛО\nМаяк снова горит. Архипелаг открыт, впереди — дальние берега и новые открытия."
+			story_label.text = "ЭПИЛОГ • ОСКОЛКИ СОБРАНЫ\nМаяк горит, верфь принимает корабли, звёздная карта открыта. Архипелаг снова стал домом, а не цепью пустых островов."
 
 func _make_overlay(title: String) -> Dictionary:
 	var overlay := Control.new()
@@ -1581,6 +1605,9 @@ func _start_new_game() -> void:
 	expedition_duration = 0.0
 	expedition_reward.clear()
 	expedition_count = 0
+	territory_east_owned = false
+	territory_quiet_owned = false
+	territory_north_owned = false
 	if is_instance_valid(expedition_ship_root):
 		expedition_ship_root.queue_free()
 	expedition_ship_root = null
@@ -1819,6 +1846,12 @@ func _get_expedition_missions() -> Dictionary:
 			"description": "Дальний рейс к сияющим скалам. Самая дорогая экспедиция, но редкие кристаллы стоят риска.",
 			"food": 18, "wood": 14, "duration": 180.0,
 			"reward": {"crystals": 3, "coins": 30}
+		},
+		"far_isles": {
+			"title": "За дальним горизонтом",
+			"description": "Долгий поход к забытым поселениям. Верфь ускоряет подготовку судна, а груз богат железом и кристаллами.",
+			"food": 26, "wood": 22, "duration": 240.0,
+			"reward": {"iron": 14, "crystals": 4, "coins": 55}
 		}
 	}
 
@@ -1883,7 +1916,10 @@ func _open_expedition_menu() -> void:
 		mission_list.add_theme_constant_override("separation", 7)
 		mission_scroll.add_child(mission_list)
 		var missions := _get_expedition_missions()
-		for key in ["coast", "wreck", "reef"]:
+		var mission_keys := ["coast", "wreck", "reef"]
+		if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("has_building_kind") and UnrealSystems.has_building_kind("shipyard"):
+			mission_keys.append("far_isles")
+		for key in mission_keys:
 			var mission: Dictionary = missions[key]
 			var card := PanelContainer.new()
 			card.custom_minimum_size = Vector2(0, 88)
@@ -1937,6 +1973,9 @@ func _start_expedition(kind: String) -> void:
 		_show_message("Корабль уже находится в море. Дождитесь его возвращения.")
 		return
 	var missions := _get_expedition_missions()
+	if kind == "far_isles" and (not is_instance_valid(UnrealSystems) or not UnrealSystems.has_method("has_building_kind") or not UnrealSystems.has_building_kind("shipyard")):
+		_show_message("Для дальнего похода сначала постройте верфь.")
+		return
 	if not missions.has(kind):
 		return
 	var mission: Dictionary = missions[kind]
@@ -1951,6 +1990,8 @@ func _start_expedition(kind: String) -> void:
 	expedition_active = true
 	expedition_kind = kind
 	expedition_duration = float(mission.duration)
+	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("has_building_kind") and UnrealSystems.has_building_kind("shipyard"):
+		expedition_duration *= 0.8
 	expedition_remaining = expedition_duration
 	var mission_rewards: Dictionary = mission.get("reward", {})
 	expedition_reward = mission_rewards.duplicate(true)
@@ -2336,6 +2377,9 @@ func _save_game(show_feedback := false) -> void:
 	cfg.set_value("game","expedition_duration", expedition_duration)
 	cfg.set_value("game","expedition_reward", expedition_reward)
 	cfg.set_value("game","expedition_count", expedition_count)
+	cfg.set_value("game","territory_east_owned", territory_east_owned)
+	cfg.set_value("game","territory_quiet_owned", territory_quiet_owned)
+	cfg.set_value("game","territory_north_owned", territory_north_owned)
 	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("get_building_save_data"):
 		cfg.set_value("game","buildings", UnrealSystems.get_building_save_data())
 	else:
@@ -2373,6 +2417,9 @@ func _load_game() -> bool:
 	var loaded_reward = cfg.get_value("game","expedition_reward", {})
 	expedition_reward = loaded_reward if loaded_reward is Dictionary else {}
 	expedition_count = int(cfg.get_value("game","expedition_count", 0))
+	territory_east_owned = bool(cfg.get_value("game","territory_east_owned", expedition_count >= 1))
+	territory_quiet_owned = bool(cfg.get_value("game","territory_quiet_owned", expedition_count >= 2))
+	territory_north_owned = bool(cfg.get_value("game","territory_north_owned", lighthouse_built))
 	var loaded_buildings = cfg.get_value("game","buildings", [])
 	saved_buildings = loaded_buildings if loaded_buildings is Array else []
 	return true
