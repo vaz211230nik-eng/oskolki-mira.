@@ -10,6 +10,8 @@ const BUILDINGS := {
 	"house": {"title": "Жилой дом", "wood": 18, "stone": 8, "crystals": 0, "coins": 0, "amount": 1, "interval": 45.0, "capacity": 1},
 	"fishing_hut": {"title": "Рыбацкая хижина", "wood": 14, "stone": 3, "crystals": 0, "coins": 0, "amount": 4, "interval": 16.0, "capacity": 40},
 	"workshop": {"title": "Мастерская", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
+	"iron_mine": {"title": "Железный рудник", "wood": 30, "stone": 22, "crystals": 2, "coins": 16, "iron": 0, "amount": 2, "interval": 25.0, "capacity": 50},
+	"forge": {"title": "Кузница", "wood": 24, "stone": 16, "crystals": 1, "coins": 18, "iron": 4, "amount": 8, "interval": 32.0, "capacity": 64},
 	"market_stall": {"title": "Торговые ряды", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
 	"inn": {"title": "Прибрежная таверна", "wood": 30, "stone": 14, "crystals": 1, "coins": 25, "amount": 8, "interval": 30.0, "capacity": 80},
 	"dock": {"title": "Пристань", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20}
@@ -103,6 +105,9 @@ func _sync_world() -> void:
 	placement_kind = ""
 	_build_archipelago()
 	_build_placement_ui()
+	var saved_data = game.get("saved_buildings")
+	if saved_data is Array and not saved_data.is_empty():
+		_restore_saved_buildings(saved_data)
 
 func _build_archipelago() -> void:
 	if not is_instance_valid(world_root):
@@ -370,9 +375,9 @@ func _populate_catalog(category: String) -> void:
 	for child in catalog_list.get_children():
 		child.queue_free()
 	var groups := {
-		"Ресурсы": ["sawmill", "quarry", "farm", "workshop"],
+		"Ресурсы": ["sawmill", "quarry", "farm", "workshop", "iron_mine"],
 		"Поселение": ["house", "inn"],
-		"Торговля": ["fishing_hut", "market_stall", "dock"]
+		"Торговля": ["fishing_hut", "market_stall", "dock", "forge"]
 	}
 	for kind in groups.get(category, []):
 		var data: Dictionary = BUILDINGS[kind]
@@ -396,7 +401,7 @@ func _populate_catalog(category: String) -> void:
 		name_label.add_theme_color_override("font_color", Color(0.94, 0.85, 0.65))
 		item_column.add_child(name_label)
 		var cost_label := Label.new()
-		cost_label.text = "Дерево %d • Камень %d • Кристалл %d • Монеты %d" % [int(data.wood), int(data.stone), int(data.crystals), int(data.coins)]
+		cost_label.text = "Дерево %d • Камень %d • Кристалл %d • Железо %d • Монеты %d" % [int(data.wood), int(data.stone), int(data.crystals), int(data.get("iron", 0)), int(data.coins)]
 		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cost_label.add_theme_font_size_override("font_size", 9)
 		cost_label.add_theme_color_override("font_color", Color(0.75, 0.83, 0.81))
@@ -430,7 +435,7 @@ func _begin_placement(kind: String) -> void:
 	if not is_instance_valid(game) or not BUILDINGS.has(kind) or bool(game.get("paused")):
 		return
 	var data: Dictionary = BUILDINGS[kind]
-	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
+	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins) or int(game.get("iron")) < int(data.get("iron", 0)):
 		game.call("_show_message", "Недостаточно ресурсов для этой постройки.")
 		game.call("_play_sfx", "deny")
 		return
@@ -482,6 +487,19 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 		"workshop":
 			_add_box_part(root, Vector3(0, 0.65, 0), Vector3(2.2, 1.1, 1.8), Color(0.43, 0.31, 0.22))
 			_add_box_part(root, Vector3(0, 1.28, 0), Vector3(2.45, 0.18, 2.0), Color(0.27, 0.25, 0.23))
+		"iron_mine":
+			_add_box_part(root, Vector3(0, 0.12, 0), Vector3(2.6, 0.2, 2.1), Color(0.36, 0.34, 0.30))
+			_add_box_part(root, Vector3(0, 0.82, -0.62), Vector3(1.8, 1.25, 0.22), Color(0.24, 0.20, 0.17))
+			_add_box_part(root, Vector3(0, 0.62, -0.76), Vector3(1.08, 0.88, 0.12), Color(0.06, 0.08, 0.09))
+			_add_cylinder_part(root, Vector3(-0.88, 0.92, 0.2), 0.10, 1.7, Color(0.25, 0.22, 0.19))
+			_add_cylinder_part(root, Vector3(0.88, 0.92, 0.2), 0.10, 1.7, Color(0.25, 0.22, 0.19))
+			_add_box_part(root, Vector3(0, 1.78, 0.2), Vector3(2.1, 0.16, 1.75), Color(0.28, 0.20, 0.15))
+		"forge":
+			_add_box_part(root, Vector3(0, 0.56, 0), Vector3(2.2, 0.95, 1.8), Color(0.35, 0.31, 0.28))
+			_add_box_part(root, Vector3(0, 1.15, 0), Vector3(2.35, 0.18, 1.95), Color(0.23, 0.19, 0.16))
+			_add_box_part(root, Vector3(0.55, 1.0, -0.28), Vector3(0.58, 0.72, 0.62), Color(0.67, 0.24, 0.10))
+			_add_cylinder_part(root, Vector3(0.55, 1.55, -0.28), 0.15, 0.9, Color(0.22, 0.20, 0.18))
+			_add_box_part(root, Vector3(-0.55, 0.46, 0.72), Vector3(0.72, 0.24, 0.55), Color(0.52, 0.52, 0.53))
 		"market_stall":
 			_add_box_part(root, Vector3(0, 0.45, 0), Vector3(2.2, 0.12, 1.35), Color(0.42, 0.27, 0.16))
 			_add_cylinder_part(root, Vector3(-0.85, 1.0, -0.45), 0.07, 1.2, Color(0.30, 0.20, 0.12))
@@ -604,7 +622,7 @@ func _confirm_placement() -> void:
 		return
 	var settlement_name := _island_name_at(placement_preview.position)
 	var data: Dictionary = BUILDINGS[placement_kind]
-	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
+	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins) or int(game.get("iron")) < int(data.get("iron", 0)):
 		game.call("_show_message", "Ресурсов уже недостаточно.")
 		_cancel_placement()
 		return
@@ -612,6 +630,7 @@ func _confirm_placement() -> void:
 	game.set("stone", int(game.get("stone")) - int(data.stone))
 	game.set("crystals", int(game.get("crystals")) - int(data.crystals))
 	game.set("coins", int(game.get("coins")) - int(data.coins))
+	game.set("iron", int(game.get("iron")) - int(data.get("iron", 0)))
 	var building := _make_building_model(placement_kind, false)
 	building.position = placement_preview.position
 	building.rotation = placement_preview.rotation
@@ -621,16 +640,7 @@ func _confirm_placement() -> void:
 	building.set_meta("storage_capacity", int(data.capacity))
 	building.set_meta("stored_output", 0)
 	building.set_meta("production_progress", 0.0)
-	var interaction_body := StaticBody3D.new()
-	interaction_body.name = "BuildingInteraction"
-	interaction_body.set_meta("building_type", placement_kind)
-	var interaction_shape := CollisionShape3D.new()
-	var interaction_box := BoxShape3D.new()
-	interaction_box.size = Vector3(2.8, 2.8, 2.8)
-	interaction_shape.shape = interaction_box
-	interaction_shape.position.y = 1.25
-	interaction_body.add_child(interaction_shape)
-	building.add_child(interaction_body)
+	_attach_building_interaction(building, placement_kind)
 	world_root.add_child(building)
 	placed_buildings.append(building)
 	_set_story_flag(placement_kind)
@@ -660,6 +670,8 @@ func _set_story_flag(kind: String) -> void:
 			if not bool(game.get("house_built")):
 				game.set("worker_capacity", int(game.get("worker_capacity")) + 4)
 			game.set("house_built", true)
+		"iron_mine": game.set("mine_built", true)
+		"forge": game.set("forge_built", true)
 		"dock": game.set("market_built", true)
 
 func _cancel_placement() -> void:
@@ -684,7 +696,13 @@ func _tick_production(delta: float) -> void:
 		var progress := float(building.get_meta("production_progress", 0.0)) + delta
 		var interval := float(building.get_meta("production_interval", 10.0))
 		var stored := int(building.get_meta("stored_output", 0))
+		var kind := str(building.get_meta("building_type", ""))
 		while progress >= interval and stored < int(building.get_meta("storage_capacity", 0)):
+			if kind == "forge":
+				var available_iron := int(game.get("iron"))
+				if available_iron <= 0:
+					break
+				game.set("iron", available_iron - 1)
 			progress -= interval
 			stored = mini(int(building.get_meta("storage_capacity", 0)), stored + int(building.get_meta("production_amount", 1)))
 		building.set_meta("production_progress", progress)
@@ -721,6 +739,55 @@ func _tick_production(delta: float) -> void:
 		game.call("_update_ui")
 		game.call("_save_game", false)
 
+func _attach_building_interaction(building: Node3D, kind: String) -> void:
+	var interaction_body := StaticBody3D.new()
+	interaction_body.name = "BuildingInteraction"
+	interaction_body.set_meta("building_type", kind)
+	var interaction_shape := CollisionShape3D.new()
+	var interaction_box := BoxShape3D.new()
+	interaction_box.size = Vector3(2.8, 2.8, 2.8)
+	interaction_shape.shape = interaction_box
+	interaction_shape.position.y = 1.25
+	interaction_body.add_child(interaction_shape)
+	building.add_child(interaction_body)
+
+func get_building_save_data() -> Array:
+	var result: Array = []
+	for building in placed_buildings:
+		if not is_instance_valid(building):
+			continue
+		result.append({
+			"kind": str(building.get_meta("building_type", "")),
+			"x": building.position.x,
+			"y": building.position.y,
+			"z": building.position.z,
+			"rotation_y": building.rotation.y,
+			"stored_output": int(building.get_meta("stored_output", 0)),
+			"production_progress": float(building.get_meta("production_progress", 0.0))
+		})
+	return result
+
+func _restore_saved_buildings(entries: Array) -> void:
+	for entry in entries:
+		if not entry is Dictionary:
+			continue
+		var kind := str(entry.get("kind", ""))
+		if not BUILDINGS.has(kind):
+			continue
+		var data: Dictionary = BUILDINGS[kind]
+		var building := _make_building_model(kind, false)
+		building.position = Vector3(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)), float(entry.get("z", 0.0)))
+		building.rotation.y = float(entry.get("rotation_y", 0.0))
+		building.set_meta("building_type", kind)
+		building.set_meta("production_amount", int(data.amount))
+		building.set_meta("production_interval", float(data.interval))
+		building.set_meta("storage_capacity", int(data.capacity))
+		building.set_meta("stored_output", clampi(int(entry.get("stored_output", 0)), 0, int(data.capacity)))
+		building.set_meta("production_progress", maxf(0.0, float(entry.get("production_progress", 0.0))))
+		_attach_building_interaction(building, kind)
+		world_root.add_child(building)
+		placed_buildings.append(building)
+
 func get_building_status(collider: Node) -> String:
 	if not is_instance_valid(collider):
 		return "Поселение"
@@ -734,4 +801,5 @@ func get_building_status(collider: Node) -> String:
 	var amount := int(data.get("amount", 1))
 	var interval := float(data.get("interval", 10.0))
 	var capacity := int(data.get("capacity", 0))
-	return "%s • производство: %d ед. каждые %.0f сек. • запас %d/%d" % [title, amount, interval, stored, capacity]
+	var input_note := " • расход: 1 железо/цикл" if kind == "forge" else ""
+	return "%s • производство: %d ед. каждые %.0f сек.%s • запас %d/%d" % [title, amount, interval, input_note, stored, capacity]
