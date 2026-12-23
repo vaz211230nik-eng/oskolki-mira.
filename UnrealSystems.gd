@@ -608,6 +608,16 @@ func _confirm_placement() -> void:
 	building.set_meta("storage_capacity", int(data.capacity))
 	building.set_meta("stored_output", 0)
 	building.set_meta("production_progress", 0.0)
+	var interaction_body := StaticBody3D.new()
+	interaction_body.name = "BuildingInteraction"
+	interaction_body.set_meta("building_type", placement_kind)
+	var interaction_shape := CollisionShape3D.new()
+	var interaction_box := BoxShape3D.new()
+	interaction_box.size = Vector3(2.8, 2.8, 2.8)
+	interaction_shape.shape = interaction_box
+	interaction_shape.position.y = 1.25
+	interaction_body.add_child(interaction_shape)
+	building.add_child(interaction_body)
 	world_root.add_child(building)
 	placed_buildings.append(building)
 	_set_story_flag(placement_kind)
@@ -697,3 +707,18 @@ func _tick_production(delta: float) -> void:
 	if changed:
 		game.call("_update_ui")
 		game.call("_save_game", false)
+
+func get_building_status(collider: Node) -> String:
+	if not is_instance_valid(collider):
+		return "Поселение"
+	var kind := str(collider.get_meta("building_type", ""))
+	var data: Dictionary = BUILDINGS.get(kind, {})
+	if data.is_empty():
+		return "Постройка"
+	var building := collider.get_parent()
+	var stored := int(building.get_meta("stored_output", 0)) if is_instance_valid(building) else 0
+	var title := str(data.get("title", "Постройка"))
+	var amount := int(data.get("amount", 1))
+	var interval := float(data.get("interval", 10.0))
+	var capacity := int(data.get("capacity", 0))
+	return "%s • производство: %d ед. каждые %.0f сек. • запас %d/%d" % [title, amount, interval, stored, capacity]
