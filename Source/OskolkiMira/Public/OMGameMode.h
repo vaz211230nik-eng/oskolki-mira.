@@ -9,4 +9,6 @@ class OSKOLKIMIRA_API AOMGameMode : public AGameModeBase
     GENERATED_BODY()
 public:
     AOMGameMode();
+protected:
+    virtual void BeginPlay() override;
 };
