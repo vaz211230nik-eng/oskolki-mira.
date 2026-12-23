@@ -87,6 +87,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(placement_preview):
 		_update_placement_preview()
 	_tick_production(delta)
+	_tick_building_visuals(delta)
 func is_placing() -> bool:
 	return placement_kind != "" and is_instance_valid(placement_preview)
 
@@ -558,6 +559,30 @@ func _begin_placement(kind: String) -> void:
 		build_panel.visible = true
 	_update_placement_preview()
 	game.call("_show_message", "Наведите призрак на свободный квадрат с золотой рамкой и нажмите «ПОСТРОИТЬ».")
+func _tick_building_visuals(delta: float) -> void:
+	for building in placed_buildings:
+		if not is_instance_valid(building):
+			continue
+		var wheel := building.get_node_or_null("AnimatedWheel") as Node3D
+		if is_instance_valid(wheel):
+			wheel.rotate_z(delta * 1.65)
+		var forge_light := building.get_node_or_null("ForgeFlickerLight") as OmniLight3D
+		if is_instance_valid(forge_light):
+			var phase := float(Time.get_ticks_msec()) * 0.001
+			forge_light.light_energy = 0.72 + sin(phase * 7.0) * 0.12 + sin(phase * 13.0) * 0.07
+		var beacon := building.get_node_or_null("LighthouseBeacon") as OmniLight3D
+		if is_instance_valid(beacon):
+			var phase := float(Time.get_ticks_msec()) * 0.001
+			beacon.light_energy = 1.75 + sin(phase * 1.6) * 0.18
+		for child in building.get_children():
+			if child is MeshInstance3D and str(child.name).begins_with("ChimneyPuff"):
+				var base_y := float(child.get_meta("base_y", child.position.y))
+				var phase := float(child.get_meta("phase", 0.0))
+				var t := float(Time.get_ticks_msec()) * 0.001
+				child.position.y = base_y + sin(t * 1.1 + phase) * 0.10
+				var fade := 0.85 + sin(t * 0.8 + phase) * 0.10
+				child.scale = Vector3.ONE * fade
+
 func _make_building_model(kind: String, preview: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = str(BUILDINGS[kind].title)
@@ -573,12 +598,16 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			_add_log_stack(root, Vector3(-0.92, 0.92, -0.62), 2, 0.18, 1.15)
 			_add_box_part(root, Vector3(0.80, 0.40, 0.72), Vector3(1.0, 0.15, 0.42), Color(0.48, 0.30, 0.17), "wood")
 			_add_box_part(root, Vector3(0.80, 0.76, 0.72), Vector3(0.14, 0.62, 0.14), Color(0.34, 0.21, 0.12), "wood")
-			_add_cylinder_part(root, Vector3(0.80, 0.98, 0.83), 0.39, 0.13, Color(0.55, 0.57, 0.56), "metal", Vector3(PI * 0.5, 0.0, 0.0))
-			_add_cylinder_part(root, Vector3(0.80, 0.98, 0.91), 0.27, 0.10, Color(0.36, 0.39, 0.40), "metal", Vector3(PI * 0.5, 0.0, 0.0))
+			var wheel := Node3D.new()
+			wheel.name = "AnimatedWheel"
+			wheel.position = Vector3(0.80, 0.98, 0.83)
+			root.add_child(wheel)
+			_add_cylinder_part(wheel, Vector3.ZERO, 0.39, 0.13, Color(0.55, 0.57, 0.56), "metal", Vector3(PI * 0.5, 0.0, 0.0))
+			_add_cylinder_part(wheel, Vector3(0.0, 0.0, 0.08), 0.27, 0.10, Color(0.36, 0.39, 0.40), "metal", Vector3(PI * 0.5, 0.0, 0.0))
 			for spoke in range(8):
 				var angle := float(spoke) * TAU / 8.0
-				_add_box_part(root, Vector3(0.80 + cos(angle) * 0.18, 0.98 + sin(angle) * 0.18, 0.99), Vector3(0.055, 0.42, 0.08), Color(0.56, 0.58, 0.56), "metal", Vector3(0.0, 0.0, angle))
-			_add_box_part(root, Vector3(0.80, 0.98, 1.04), Vector3(0.62, 0.08, 0.10), Color(0.26, 0.18, 0.12), "wood")
+				_add_box_part(wheel, Vector3(cos(angle) * 0.18, sin(angle) * 0.18, 0.15), Vector3(0.055, 0.42, 0.08), Color(0.56, 0.58, 0.56), "metal", Vector3(0.0, 0.0, angle))
+			_add_box_part(wheel, Vector3(0.0, 0.0, 0.20), Vector3(0.62, 0.08, 0.10), Color(0.26, 0.18, 0.12), "wood")
 			_add_barrel(root, Vector3(0.98, 0.38, -0.95), 0.23, 0.58)
 		"quarry":
 			_add_foundation(root, 2.85, 2.75, Color(0.43, 0.45, 0.45))
@@ -664,6 +693,13 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			_add_box_part(root, Vector3(0.67, 0.72, 1.12), Vector3(0.60, 0.58, 0.08), Color(0.035, 0.028, 0.025), "metal")
 			_add_glow(root, Vector3(0.67, 0.67, 1.20), 0.31, Color(1.0, 0.23, 0.045))
 			_add_glow(root, Vector3(0.67, 0.94, 1.21), 0.14, Color(1.0, 0.52, 0.09))
+			var forge_flicker := OmniLight3D.new()
+			forge_flicker.name = "ForgeFlickerLight"
+			forge_flicker.position = Vector3(0.67, 0.90, 1.30)
+			forge_flicker.light_color = Color(1.0, 0.31, 0.08)
+			forge_flicker.light_energy = 0.72
+			forge_flicker.omni_range = 4.0
+			root.add_child(forge_flicker)
 			_add_box_part(root, Vector3(-0.50, 0.48, 0.87), Vector3(0.64, 0.22, 0.44), Color(0.24, 0.25, 0.25), "metal")
 			_add_box_part(root, Vector3(-0.50, 0.66, 0.87), Vector3(0.30, 0.18, 0.32), Color(0.42, 0.44, 0.44), "metal")
 			_add_beam_tool(root, Vector3(-0.92, 0.72, 0.70), Vector3(-0.72, 1.45, 0.70), 0.08, Color(0.34, 0.23, 0.14))
@@ -728,6 +764,7 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			_add_window(root, Vector3(0.0, 2.92, 0.59), Vector2(0.35, 0.44))
 			_add_glow(root, Vector3(0.0, 3.56, 0.0), 0.22, Color(0.50, 0.86, 1.0))
 			var lighthouse_light := OmniLight3D.new()
+			lighthouse_light.name = "LighthouseBeacon"
 			lighthouse_light.position = Vector3(0.0, 3.60, 0.0)
 			lighthouse_light.light_color = Color(0.48, 0.82, 1.0)
 			lighthouse_light.light_energy = 2.2
@@ -797,7 +834,10 @@ func _add_chimney(parent: Node3D, base: Vector3, width: float, height: float, co
 	_add_box_part(parent, base + Vector3(0.0, height * 0.5, 0.0), Vector3(width, height, width), color, "stone")
 	_add_box_part(parent, base + Vector3(0.0, height, 0.0), Vector3(width + 0.15, 0.12, width + 0.15), Color(0.34, 0.32, 0.29), "stone")
 	for i in range(3):
-		_add_sphere_part(parent, base + Vector3(0.05 * float(i - 1), height + 0.28 + 0.10 * float(i % 2), 0.0), 0.11, Color(0.55, 0.59, 0.60), "smoke")
+		var puff := _add_sphere_part(parent, base + Vector3(0.05 * float(i - 1), height + 0.28 + 0.10 * float(i % 2), 0.0), 0.11, Color(0.55, 0.59, 0.60), "smoke")
+		puff.name = "ChimneyPuff_%d" % i
+		puff.set_meta("base_y", puff.position.y)
+		puff.set_meta("phase", float(i) * 1.9)
 
 func _add_barrel(parent: Node3D, base: Vector3, radius: float, height: float) -> void:
 	_add_cylinder_vertical(parent, base + Vector3(0.0, height * 0.5, 0.0), radius, height, Color(0.47, 0.29, 0.16), "wood")
