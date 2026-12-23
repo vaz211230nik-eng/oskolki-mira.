@@ -4,6 +4,9 @@ config_version=5
 config/name="Осколки мира"
 run/main_scene="res://Main.tscn"
 
+[autoload]
+UnrealSystems="*res://UnrealSystems.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
