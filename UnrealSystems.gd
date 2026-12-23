@@ -110,19 +110,6 @@ func _build_archipelago() -> void:
 	generated_world.name = "UnrealSystems_Archipelago"
 	world_root.add_child(generated_world)
 
-	var water := MeshInstance3D.new()
-	water.name = "AnimatedOcean"
-	var water_mesh := PlaneMesh.new()
-	water_mesh.size = Vector2(110.0, 110.0)
-	water.mesh = water_mesh
-	water.position = Vector3(0.0, -2.38, 0.0)
-	var water_shader := Shader.new()
-	water_shader.code = WATER_SHADER
-	var water_material := ShaderMaterial.new()
-	water_material.shader = water_shader
-	water.mesh.material = water_material
-	generated_world.add_child(water)
-
 	_make_island(Vector3(25.0, -0.22, 1.5), 5.6, 41, 7)
 	_make_island(Vector3(-25.0, -0.35, 6.0), 4.8, 73, 6)
 	_make_island(Vector3(2.0, -0.45, -25.0), 5.2, 97, 8)
