@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+<pattern id="blocks" width="128" height="96" patternUnits="userSpaceOnUse">
+<rect width="128" height="96" fill="#777b78"/>
+<path d="M0 2H128M0 47H128M0 94H128M64 2V47M26 47V94M103 47V94" fill="none" stroke="#454b4a" stroke-width="3"/>
+<path d="M3 7h57v35H3zM68 7h57v35H68zM30 52h70v38H30zM0 52h25v38H0zM105 52h23v38h-23z" fill="#91958f" opacity=".52"/>
+<path d="M7 14l9-3m18 28l12-4m28-20l13-5m28 22l10-4M36 59l11-3m25 27l14-4m20-29l10-3" stroke="#c0c2b9" stroke-width="2" opacity=".55"/>
+<path d="M10 31l12-7m50 53l12-8m20-52l8-4" stroke="#555c5a" stroke-width="1.5" opacity=".6"/>
+</pattern>
+</defs><rect width="256" height="256" fill="url(#blocks)"/>
+</svg>
