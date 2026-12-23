@@ -15,6 +15,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Fetch curated CC0 nature models
+        run: python tools/fetch_nature_assets.py
+
       - name: Generate original soundtrack and sound effects
         shell: bash
         run: |
