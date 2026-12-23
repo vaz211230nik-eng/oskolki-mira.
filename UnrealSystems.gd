@@ -589,7 +589,7 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			_add_foundation(root, 2.85, 2.75)
 			_add_box_part(root, Vector3(-0.15, 0.96, -0.02), Vector3(1.72, 1.35, 1.95), Color(0.69, 0.55, 0.37), "plaster")
 			_add_frame_posts(root, 1.05, 0.98, 1.0, 0.16)
-			_add_roof_pair(root, 2.65, 2.2, 1.95, 0.62, Color(0.48, 0.22, 0.16))
+			_add_roof_pair(root, 2.65, 2.2, 1.05, 0.62, Color(0.48, 0.22, 0.16))
 			_add_door(root, Vector3(-0.12, 0.78, 1.01), 0.55, 1.28)
 			_add_window(root, Vector3(-0.78, 1.16, 1.01), Vector2(0.34, 0.42))
 			_add_log_stack(root, Vector3(-0.92, 0.52, -0.62), 3, 0.20, 1.15)
