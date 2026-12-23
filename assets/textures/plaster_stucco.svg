@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs><pattern id="plaster" width="64" height="64" patternUnits="userSpaceOnUse">
+<rect width="64" height="64" fill="#d6c49b"/>
+<path d="M4 13l8-3m18 18l7-2m15 22l10-4M7 54l5-3m34-43l7-3" stroke="#a9926b" stroke-width="2" opacity=".38"/>
+<circle cx="21" cy="17" r="2" fill="#f1dfb7" opacity=".65"/><circle cx="53" cy="33" r="2.6" fill="#a88e68" opacity=".34"/><circle cx="28" cy="53" r="1.7" fill="#f5e8c9" opacity=".8"/>
+<path d="M17 37q8-5 14 0m18-23q5-4 10-1" fill="none" stroke="#bca77f" stroke-width="1" opacity=".5"/>
+</pattern></defs><rect width="256" height="256" fill="url(#plaster)"/></svg>
