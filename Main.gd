@@ -32,6 +32,7 @@ var workers := 3
 var worker_capacity := 5
 var food := STARTING_FOOD
 var crystals := 0
+var coins := 20
 var morale := 75
 var day := 1
 var paused := false
@@ -66,7 +67,7 @@ var pointer_moved := false
 var active_touches: Dictionary = {}
 var touch_start_positions: Dictionary = {}
 var pinch_last_distance := 0.0
-var camera_zoom := 19.0
+var camera_zoom := 29.0
 var ui_layer: CanvasLayer
 var quest_label: Label
 var story_label: Label
@@ -139,11 +140,11 @@ func _build_world() -> void:
 	resource_nodes.clear()
 	add_child(world_root)
 
-	_add_box("Остров", Vector3(0, -0.65, 0), Vector3(18, 1.2, 14), Color(0.24, 0.38, 0.27), false)
-	_add_box("Скала острова", Vector3(0, -1.65, 0), Vector3(16.5, 1.2, 12.5), Color(0.28, 0.25, 0.23), false)
+	_add_box("Остров", Vector3(0, -0.65, 0), Vector3(40, 1.2, 32), Color(0.24, 0.38, 0.27), false)
+	_add_box("Скала острова", Vector3(0, -1.65, 0), Vector3(38, 1.2, 30), Color(0.28, 0.25, 0.23), false)
 
-	for x in range(-7, 8, 2):
-		for z in range(-5, 6, 2):
+	for x in range(-19, 20, 2):
+		for z in range(-15, 16, 2):
 			if abs(x) < 2 and abs(z) < 2:
 				continue
 			var tile_color := Color(0.29, 0.43, 0.29) if ((x + z) % 4 == 0) else Color(0.32, 0.46, 0.31)
@@ -650,7 +651,7 @@ func _show_message(value: String) -> void:
 
 func _update_ui() -> void:
 	if is_instance_valid(hud_label):
-		hud_label.text = "ДЕНЬ %d     ДЕРЕВО %d     КАМЕНЬ %d     ЕДА %d     КРИСТАЛЛЫ %d     ЖИТЕЛИ %d/%d     НАСТРОЕНИЕ %d%%" % [day,wood,stone,food,crystals,workers,worker_capacity,morale]
+		hud_label.text = "ДЕНЬ %d     ДЕРЕВО %d     КАМЕНЬ %d     ЕДА %d     КРИСТАЛЛЫ %d     МОНЕТЫ %d     ЖИТЕЛИ %d/%d     НАСТРОЕНИЕ %d%%" % [day,wood,stone,food,crystals,coins,workers,worker_capacity,morale]
 	if is_instance_valid(quest_label):
 		quest_label.text = current_objective
 
@@ -682,10 +683,10 @@ void fragment() {
 	water.material_override = water_material
 	world_root.add_child(water)
 	var sand := Color(0.67,0.55,0.36)
-	_add_box("Песчаный берег",Vector3(0,-0.02,-6.86),Vector3(18,0.10,0.42),sand,false)
-	_add_box("Песчаный берег",Vector3(0,-0.02,6.86),Vector3(18,0.10,0.42),sand,false)
-	_add_box("Песчаный берег",Vector3(-8.86,-0.02,0),Vector3(0.42,0.10,13.8),sand,false)
-	_add_box("Песчаный берег",Vector3(8.86,-0.02,0),Vector3(0.42,0.10,13.8),sand,false)
+	_add_box("Песчаный берег",Vector3(0,-0.02,-15.7),Vector3(40,0.10,0.55),sand,false)
+	_add_box("Песчаный берег",Vector3(0,-0.02,15.7),Vector3(40,0.10,0.55),sand,false)
+	_add_box("Песчаный берег",Vector3(-19.7,-0.02,0),Vector3(0.55,0.10,31),sand,false)
+	_add_box("Песчаный берег",Vector3(19.7,-0.02,0),Vector3(0.55,0.10,31),sand,false)
 	for i in range(6):
 		_add_box("Плита тропы",Vector3(-0.2+i*0.85,0.12,2.2-i*0.82),Vector3(0.68,0.10,0.64),Color(0.59,0.50,0.36),false)
 	_add_special_resource("berries",Vector3(-1.7,0.35,-4.7))
@@ -694,18 +695,18 @@ void fragment() {
 	_add_special_resource("crystal",Vector3(-7.0,0.35,4.2))
 	_add_resource("Лесной участок",Vector3(2.0,0.35,-4.8),Color(0.16,0.43,0.20),"forest")
 	_add_resource("Каменный участок",Vector3(1.5,0.3,5.1),Color(0.42,0.45,0.48),"stone")
-	for i in range(72):
-		var p := Vector3(rng.randf_range(-7.4,7.4),0.05,rng.randf_range(-5.6,5.6))
+	for i in range(260):
+		var p := Vector3(rng.randf_range(-18.0,18.0),0.05,rng.randf_range(-14.0,14.0))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
 			continue
 		_add_grass_clump(p)
-	for i in range(26):
-		var p := Vector3(rng.randf_range(-7.2,7.2),0.0,rng.randf_range(-5.3,5.3))
+	for i in range(100):
+		var p := Vector3(rng.randf_range(-17.5,17.5),0.0,rng.randf_range(-13.5,13.5))
 		if abs(p.x)<2.2 and abs(p.z)<2.2:
 			continue
 		_add_small_bush(p)
-	for i in range(22):
-		var p := Vector3(rng.randf_range(-7.0,7.0),0.0,rng.randf_range(-5.0,5.0))
+	for i in range(90):
+		var p := Vector3(rng.randf_range(-17.0,17.0),0.0,rng.randf_range(-13.0,13.0))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
 			continue
 		_add_small_flower(p)
@@ -867,6 +868,7 @@ func _update_resource_regen() -> void:
 
 func _advance_day() -> void:
 	day += 1
+	coins += 2
 	if sawmill_built: wood += 4
 	if farm_built: food += 6
 	if quarry_built: stone += 3
@@ -1451,6 +1453,7 @@ func _save_game(show_feedback := false) -> void:
 	cfg.set_value("game","stone",stone)
 	cfg.set_value("game","food",food)
 	cfg.set_value("game","crystals",crystals)
+	cfg.set_value("game","coins",coins)
 	cfg.set_value("game","workers",workers)
 	cfg.set_value("game","worker_capacity",worker_capacity)
 	cfg.set_value("game","morale",morale)
@@ -1473,6 +1476,7 @@ func _load_game() -> bool:
 	stone = int(cfg.get_value("game","stone",0))
 	food = int(cfg.get_value("game","food",STARTING_FOOD))
 	crystals = int(cfg.get_value("game","crystals",0))
+	coins = int(cfg.get_value("game","coins",20))
 	workers = int(cfg.get_value("game","workers",3))
 	worker_capacity = int(cfg.get_value("game","worker_capacity",5))
 	morale = int(cfg.get_value("game","morale",75))
