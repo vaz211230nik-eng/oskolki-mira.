@@ -24,6 +24,7 @@ public:
     void ConfirmBuildingPlacement();
     UFUNCTION(BlueprintCallable, Category="Building")
     void CancelBuildingPlacement();
+    void UpdateResourceHUD(int32 Wood, int32 Stone, int32 Food, int32 Crystals, int32 Population);
 protected:
     virtual void BeginPlay() override;
 private:
