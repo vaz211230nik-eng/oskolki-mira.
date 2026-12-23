@@ -33,22 +33,20 @@ jobs:
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Setup Godot
+      - name: Setup Godot with export templates
         uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.3.0
           use-dotnet: false
-
-      - name: Install Godot Android export templates
-        run: godot --headless --editor --path . --install-android-build-template
+          include-templates: true
 
       - name: Import project
         run: godot --headless --editor --path . --quit
 
-      - name: Export APK
+      - name: Export debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-release "Android" build/OskolkiMira.apk
+          godot --headless --path . --export-debug "Android" build/OskolkiMira.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
