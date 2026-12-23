@@ -1,0 +1,51 @@
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+required = [
+    "icon.svg",
+    "assets/textures/grass_mottled.svg",
+    "assets/textures/wood_planks.svg",
+    "assets/textures/stone_blocks.svg",
+    "assets/textures/roof_tiles.svg",
+    "assets/textures/plaster_stucco.svg",
+    "assets/textures/iron_forged.svg",
+    "assets/textures/market_canvas.svg",
+    "assets/textures/sand_silt.svg",
+    "assets/textures/cliff_layers.svg",
+]
+for relative in required:
+    path = ROOT / relative
+    if not path.is_file() or path.stat().st_size < 200:
+        raise SystemExit(f"Missing or incomplete visual asset: {relative}")
+    try:
+        ET.parse(path)
+    except ET.ParseError as exc:
+        raise SystemExit(f"Invalid SVG {relative}: {exc}")
+
+project = (ROOT / "project.godot").read_text(encoding="utf-8")
+preset = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+main = (ROOT / "Main.gd").read_text(encoding="utf-8")
+systems = (ROOT / "UnrealSystems.gd").read_text(encoding="utf-8")
+workflow = (ROOT / ".github/workflows/build-android.yml").read_text(encoding="utf-8")
+
+checks = {
+    "project version": 'config/version="1.0.0"' in project,
+    "project icon": 'config/icon="res://icon.svg"' in project,
+    "Android version name": 'version/name="1.0.0"' in preset,
+    "Android version code": 'version/code=5' in preset,
+    "Main version": 'GAME_VERSION := "1.0.0"' in main,
+    "purchasable territories": all(x in systems for x in ('"east":', '"quiet":', '"north":', "func _buy_territory")),
+    "new buildings": all(x in systems for x in ('"herbal_garden":', '"observatory":', '"shipyard":')),
+    "touch scrolling": "catalog_scroll.scroll_vertical" in systems and "func is_catalog_open()" in systems,
+    "extended expedition": '"far_isles"' in main,
+    "territory save migration": all(x in main for x in ("territory_east_owned", "territory_quiet_owned", "territory_north_owned")),
+    "APK artifact name": "OskolkiMira-1.0.0-Android" in workflow,
+}
+failed = [name for name, ok in checks.items() if not ok]
+for name, ok in checks.items():
+    print(("PASS" if ok else "FAIL") + "  " + name)
+if failed:
+    raise SystemExit("Release validation failed: " + ", ".join(failed))
+print(f"Validated {len(required)} SVG assets and {len(checks)} release checks.")
