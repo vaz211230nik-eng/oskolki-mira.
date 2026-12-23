@@ -1,6 +1,7 @@
 #include "OMPlayerController.h"
 #include "OMCameraPawn.h"
 #include "OMBuilding.h"
+#include "OMHUDWidget.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
 
@@ -19,6 +20,8 @@ void AOMPlayerController::BeginPlay()
     FInputModeGameAndUI Mode;
     Mode.SetHideCursorDuringCapture(false);
     SetInputMode(Mode);
+    HUDWidget = CreateWidget<UOMHUDWidget>(this, UOMHUDWidget::StaticClass());
+    if (HUDWidget) HUDWidget->AddToViewport(20);
 }
 
 void AOMPlayerController::SetupInputComponent()
@@ -105,12 +108,21 @@ void AOMPlayerController::UpdatePlacementPreview()
 {
     if (!PlacementPreview) return;
     FVector WorldOrigin, WorldDirection;
-    if (!DeprojectMousePositionToWorld(WorldOrigin, WorldDirection)) return;
     FHitResult Hit;
+    bool bHit = GetHitResultUnderFinger(ETouchIndex::Touch1, Hit, ECC_Visibility);
+    if (!bHit)
+    {
+        if (!DeprojectMousePositionToWorld(WorldOrigin, WorldDirection)) return;
+    }
+    else
+    {
+        WorldOrigin = Hit.TraceStart;
+        WorldDirection = (Hit.TraceEnd - Hit.TraceStart).GetSafeNormal();
+    }
     const FVector End = WorldOrigin + WorldDirection * 10000.f;
     FCollisionQueryParams Params;
     Params.AddIgnoredActor(PlacementPreview);
-    const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, WorldOrigin, End, ECC_Visibility, Params);
+    bHit = GetWorld()->LineTraceSingleByChannel(Hit, WorldOrigin, End, ECC_Visibility, Params);
     if (bHit)
     {
         FVector Position = Hit.ImpactPoint;
