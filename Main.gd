@@ -79,6 +79,7 @@ var sfx_players: Array[AudioStreamPlayer] = []
 var sfx_index := 0
 var rng := RandomNumberGenerator.new()
 var resource_nodes: Array[Node3D] = []
+var nature_scene_cache: Dictionary = {}
 var main_menu_overlay: Control
 var settings_overlay: Control
 var pause_overlay: Control
@@ -804,21 +805,25 @@ void fragment() {
 		var tree_pos := Vector3(rng.randf_range(-16.5,16.5), 0.0, rng.randf_range(-12.5,12.5))
 		if abs(tree_pos.x) > 3.0 or abs(tree_pos.z) > 3.0:
 			_add_decorative_tree(tree_pos, rng.randf_range(0.82, 1.28))
-	for i in range(260):
+	for i in range(95):
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.05,rng.randf_range(-14.0,14.0))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
 			continue
 		_add_grass_clump(p)
-	for i in range(100):
+	for i in range(42):
 		var p := Vector3(rng.randf_range(-17.5,17.5),0.0,rng.randf_range(-13.5,13.5))
 		if abs(p.x)<2.2 and abs(p.z)<2.2:
 			continue
 		_add_small_bush(p)
-	for i in range(90):
+	for i in range(38):
 		var p := Vector3(rng.randf_range(-17.0,17.0),0.0,rng.randf_range(-13.0,13.0))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
 			continue
 		_add_small_flower(p)
+	for i in range(20):
+		var rock_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
+		if abs(rock_pos.x) > 2.8 or abs(rock_pos.z) > 2.8:
+			_add_decorative_rock(rock_pos)
 	if sawmill_built: _spawn_building("sawmill")
 	if farm_built: _spawn_building("farm")
 	if house_built: _spawn_building("house")
@@ -889,7 +894,30 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 	world_root.add_child(body)
 	resource_nodes.append(body)
 
+func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, rotation_y: float = 0.0) -> bool:
+	if not is_instance_valid(world_root):
+		return false
+	var path := "res://assets/nature/%s.glb" % asset_name
+	var packed := nature_scene_cache.get(path) as PackedScene
+	if packed == null:
+		packed = load(path) as PackedScene
+		if packed == null:
+			push_warning("Не удалось загрузить природный ассет: " + path)
+			return false
+		nature_scene_cache[path] = packed
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		return false
+	instance.position = pos
+	instance.scale = Vector3.ONE * scale_factor
+	instance.rotation.y = rotation_y
+	world_root.add_child(instance)
+	return true
+
 func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
+	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
+	if _spawn_nature_asset(asset_name, pos, scale_factor * 0.56, rng.randf_range(0.0, TAU)):
+		return
 	var trunk := MeshInstance3D.new()
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.10 * scale_factor
@@ -916,6 +944,8 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 		world_root.add_child(crown)
 
 func _add_grass_clump(pos: Vector3) -> void:
+	if _spawn_nature_asset("q-stylized-nature-grass-common-short", pos, rng.randf_range(0.62, 0.9), rng.randf_range(0.0, TAU)):
+		return
 	for i in range(3):
 		var blade := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
@@ -930,6 +960,8 @@ func _add_grass_clump(pos: Vector3) -> void:
 		world_root.add_child(blade)
 
 func _add_small_bush(pos: Vector3) -> void:
+	if _spawn_nature_asset("q-stylized-nature-bush-common", pos, rng.randf_range(0.48, 0.72), rng.randf_range(0.0, TAU)):
+		return
 	for i in range(3):
 		var leaf := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
@@ -942,6 +974,9 @@ func _add_small_bush(pos: Vector3) -> void:
 		leaf.position = pos+Vector3(rng.randf_range(-0.22,0.22),mesh.radius*0.7,rng.randf_range(-0.22,0.22))
 		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world_root.add_child(leaf)
+
+func _add_decorative_rock(pos: Vector3) -> void:
+	_spawn_nature_asset("q-stylized-nature-rock-medium-1", pos, rng.randf_range(0.28, 0.58), rng.randf_range(0.0, TAU))
 
 func _add_small_flower(pos: Vector3) -> void:
 	var stem := MeshInstance3D.new()
