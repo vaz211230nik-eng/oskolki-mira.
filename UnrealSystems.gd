@@ -281,10 +281,30 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	game.call("_register_resource_node", body)
 
 func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> void:
+	var floor := MeshInstance3D.new()
+	var floor_mesh := BoxMesh.new()
+	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
+	floor.mesh = floor_mesh
+	var floor_material := _get_surface_material("stone", Color(0.68, 0.62, 0.48))
+	floor.material_override = floor_material
+	floor.position = center + Vector3(0.0, -0.02, 0.0)
+	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(floor)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
-	material.roughness = 0.9
+	material.metallic = 0.38
+	material.roughness = 0.62
 	var half := size * 0.5
+	for corner_x in [-half, half]:
+		for corner_z in [-half, half]:
+			var marker := MeshInstance3D.new()
+			var marker_mesh := BoxMesh.new()
+			marker_mesh.size = Vector3(0.18, 0.18, 0.18)
+			marker.mesh = marker_mesh
+			marker.material_override = material
+			marker.position = center + Vector3(corner_x, 0.12, corner_z)
+			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(marker)
 	for edge in range(4):
 		var strip := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
@@ -517,6 +537,10 @@ func _begin_placement(kind: String) -> void:
 	if not is_instance_valid(game) or not BUILDINGS.has(kind) or bool(game.get("paused")):
 		return
 	var data: Dictionary = BUILDINGS[kind]
+	if kind == "lighthouse" and int(game.get("expedition_count")) < 1:
+		game.call("_show_message", "Сначала отправьте первую морскую экспедицию и получите карту маршрутов.")
+		game.call("_play_sfx", "deny")
+		return
 	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins) or int(game.get("iron")) < int(data.get("iron", 0)):
 		game.call("_show_message", "Недостаточно ресурсов для этой постройки.")
 		game.call("_play_sfx", "deny")
@@ -733,7 +757,7 @@ func _add_residential_shell(parent: Node3D, two_storey: bool) -> void:
 	_add_box_part(parent, Vector3(0.0, 0.27 + wall_height * 0.5, 0.0), Vector3(2.20, wall_height, 1.95), Color(0.73, 0.63, 0.45), "plaster")
 	_add_frame_posts(parent, 1.12, 1.04 if not two_storey else 1.20, 1.00, 0.14)
 	_add_box_part(parent, Vector3(0.0, wall_height + 0.34, 0.0), Vector3(2.32, 0.14, 2.06), Color(0.31, 0.20, 0.13), "wood")
-	_add_roof_pair(parent, 2.88, 2.40 if not two_storey else 2.72, 2.05, 0.68, Color(0.49, 0.22, 0.16))
+	_add_roof_pair(parent, 2.88, 2.40 if not two_storey else 2.72, 1.02, 0.68, Color(0.49, 0.22, 0.16))
 	_add_door(parent, Vector3(0.0, 0.84, 1.02), 0.55, 1.28)
 	_add_window(parent, Vector3(-0.76, 1.18, 1.02), Vector2(0.42, 0.50))
 	_add_window(parent, Vector3(0.76, 1.18, 1.02), Vector2(0.42, 0.50))
@@ -1221,6 +1245,8 @@ func get_building_status(collider: Node) -> String:
 	var amount := int(data.get("amount", 1))
 	var interval := float(data.get("interval", 10.0))
 	var capacity := int(data.get("capacity", 0))
+	if kind == "lighthouse":
+		return "Маяк • башня восстановлена • дальние морские маршруты открыты"
 	var output_resource := "древесины"
 	match kind:
 		"quarry": output_resource = "камня"
