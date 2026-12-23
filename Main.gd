@@ -4,7 +4,13 @@ const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
 const STARTING_FOOD := 24
-const RESOURCE_RESPAWN := 32.0
+const RESOURCE_RESPAWN := 120.0
+const MAIN_BUILD_PLOT_POINTS := [
+	Vector2(-12.0, -9.0), Vector2(-4.0, -9.0), Vector2(4.0, -9.0), Vector2(12.0, -9.0),
+	Vector2(-12.0, -1.0), Vector2(-4.0, -1.0), Vector2(4.0, -1.0), Vector2(12.0, -1.0),
+	Vector2(-12.0, 7.0), Vector2(-4.0, 7.0), Vector2(4.0, 7.0), Vector2(12.0, 7.0),
+	Vector2(0.0, 0.0)
+]
 const SAVE_PATH := "user://oskolki_mira_save.cfg"
 const SETTINGS_PATH := "user://oskolki_mira_settings.cfg"
 const SOUND_FILES := {
@@ -80,6 +86,7 @@ var story_label: Label
 var quest_card: PanelContainer
 var quest_toggle_button: Button
 var quest_expanded := false
+var economy_overlay: Control
 var saved_buildings: Array = []
 var music_player: AudioStreamPlayer
 var sfx_players: Array[AudioStreamPlayer] = []
@@ -176,13 +183,16 @@ func _build_world() -> void:
 			var tile_color := Color(0.29, 0.43, 0.29) if ((x + z) % 4 == 0) else Color(0.32, 0.46, 0.31)
 			_add_box("Трава", Vector3(x, 0.02, z), Vector3(3.85, 0.08, 3.85), tile_color, false)
 
-	_add_resource("Лесной участок", Vector3(-4, 0.35, -2), Color(0.12, 0.36, 0.19), "forest")
-	_add_resource("Лесной участок", Vector3(-5, 0.35, 2), Color(0.12, 0.36, 0.19), "forest")
-	_add_resource("Лесной участок", Vector3(-2, 0.35, 4), Color(0.12, 0.36, 0.19), "forest")
-	_add_resource("Каменный участок", Vector3(4, 0.3, -3), Color(0.42, 0.44, 0.48), "stone")
-	_add_resource("Каменный участок", Vector3(5, 0.3, 2), Color(0.42, 0.44, 0.48), "stone")
 	_add_box("Площадь поселения", Vector3(0, 0.12, 0), Vector3(3.2, 0.12, 3.2), Color(0.55, 0.43, 0.29), false)
-	_add_box("Руины", Vector3(6, 0.25, 5), Vector3(1.6, 0.7, 1.2), Color(0.34, 0.34, 0.39), false)
+	_add_main_build_plot_markers()
+	_add_resource("Лесная роща", Vector3(-16.5, 0.35, -5.0), Color(0.12, 0.36, 0.19), "forest")
+	_add_resource("Лесная роща", Vector3(-16.5, 0.35, 0.0), Color(0.12, 0.36, 0.19), "forest")
+	_add_resource("Лесная роща", Vector3(-16.5, 0.35, 5.0), Color(0.12, 0.36, 0.19), "forest")
+	_add_resource("Каменная гряда", Vector3(16.5, 0.3, -5.0), Color(0.42, 0.44, 0.48), "stone")
+	_add_resource("Каменная гряда", Vector3(16.5, 0.3, 5.0), Color(0.42, 0.44, 0.48), "stone")
+	_add_resource("Железная жила", Vector3(0.0, 0.35, -13.0), Color(0.48, 0.28, 0.18), "iron")
+	_add_resource("Железная жила", Vector3(0.0, 0.35, 13.0), Color(0.48, 0.28, 0.18), "iron")
+	_add_box("Руины", Vector3(-6, 0.25, 11), Vector3(1.6, 0.7, 1.2), Color(0.34, 0.34, 0.39), false)
 
 func _add_box(label: String, pos: Vector3, size: Vector3, color: Color, collision: bool) -> Node3D:
 	var body: Node3D
@@ -217,7 +227,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	body.position = pos
 	body.set_meta("resource_kind", kind)
 	body.set_meta("depleted", false)
-	body.set_meta("charges", 3 if kind == "forest" else 2)
+	body.set_meta("charges", 8 if kind == "forest" else (5 if kind == "iron" else 7))
 	body.set_meta("depleted_until", 0.0)
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -450,6 +460,9 @@ func _build_ui() -> void:
 	pause_button = _make_action_button("ПАУЗА")
 	pause_button.pressed.connect(_open_pause_menu)
 	buttons.add_child(pause_button)
+	var economy_button := _make_action_button("ЭКОНОМ.")
+	economy_button.pressed.connect(_open_economy_guide)
+	buttons.add_child(economy_button)
 	var settings_button := _make_action_button("НАСТР.")
 	settings_button.pressed.connect(_open_settings_from_game)
 	buttons.add_child(settings_button)
@@ -472,9 +485,9 @@ func _build_ui() -> void:
 func _make_action_button(caption: String) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(65, 38)
+	button.custom_minimum_size = Vector2(60, 38)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 8)
+	button.add_theme_font_size_override("font_size", 7)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.10, 0.20, 0.22, 1.0)
 	normal.border_color = Color(0.30, 0.56, 0.53, 0.9)
@@ -616,39 +629,39 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 	var tint := Color.WHITE
 	match kind:
 		"forest":
-			amount = 5
+			amount = 12
 			wood += amount
-			popup_text = "+5 ДЕРЕВА"
+			popup_text = "+12 ДЕРЕВА"
 			tint = Color(0.48,0.93,0.50)
-			_show_message("Собрано 5 дерева.")
+			_show_message("Собрано 12 дерева. Деревья восстанавливаются медленно — собирайте с каждого участка несколько раз.")
 			_play_sfx("wood")
 		"stone":
-			amount = 3
+			amount = 9
 			stone += amount
-			popup_text = "+3 КАМНЯ"
+			popup_text = "+9 КАМНЯ"
 			tint = Color(0.78,0.87,1.0)
-			_show_message("Собрано 3 камня.")
+			_show_message("Собрано 9 камня.")
 			_play_sfx("stone")
 		"iron":
-			amount = 2
+			amount = 6
 			iron += amount
-			popup_text = "+2 ЖЕЛЕЗА"
+			popup_text = "+6 ЖЕЛЕЗА"
 			tint = Color(0.88,0.61,0.43)
-			_show_message("Добыто 2 единицы железа.")
+			_show_message("Добыто 6 железа из рудной жилы. Рудник затем будет производить его автоматически.")
 			_play_sfx("stone")
 		"berries":
-			amount = 4
+			amount = 10
 			food += amount
-			popup_text = "+4 ЕДЫ"
+			popup_text = "+10 ЕДЫ"
 			tint = Color(1.0,0.66,0.57)
-			_show_message("Собрано 4 порции ягод.")
+			_show_message("Собрано 10 еды.")
 			_play_sfx("berries")
 		"crystal":
-			amount = 1
+			amount = 2
 			crystals += amount
-			popup_text = "+1 КРИСТАЛЛ"
+			popup_text = "+2 КРИСТАЛЛА"
 			tint = Color(0.50,0.90,1.0)
-			_show_message("Найден редкий кристалл.")
+			_show_message("Найдено 2 кристалла.")
 			_play_sfx("crystal")
 	_spawn_feedback(collider.global_position + Vector3.UP*2.4,popup_text,tint)
 	_spawn_pickup_sparks(collider.global_position + Vector3.UP*0.75,tint)
@@ -836,36 +849,29 @@ void fragment() {
 	_add_box("Песчаный берег",Vector3(19.7,-0.02,0),Vector3(0.55,0.10,31),sand,false)
 	for i in range(6):
 		_add_box("Плита тропы",Vector3(-0.2+i*0.85,0.12,2.2-i*0.82),Vector3(0.68,0.10,0.64),Color(0.59,0.50,0.36),false)
-	_add_special_resource("berries",Vector3(-1.7,0.35,-4.7))
-	_add_special_resource("berries",Vector3(3.1,0.35,4.5))
-	_add_special_resource("crystal",Vector3(7.0,0.35,-4.5))
-	_add_special_resource("crystal",Vector3(-7.0,0.35,4.2))
-	_add_resource("Лесной участок",Vector3(2.0,0.35,-4.8),Color(0.16,0.43,0.20),"forest")
-	_add_resource("Каменный участок",Vector3(1.5,0.3,5.1),Color(0.42,0.45,0.48),"stone")
-	_add_resource("Железная жила",Vector3(-11.0,0.35,-5.7),Color(0.48,0.28,0.18),"iron")
-	_add_resource("Железная жила",Vector3(11.0,0.35,7.0),Color(0.48,0.28,0.18),"iron")
-	for i in range(28):
-		var tree_pos := Vector3(rng.randf_range(-16.5,16.5), 0.0, rng.randf_range(-12.5,12.5))
-		if abs(tree_pos.x) > 3.0 or abs(tree_pos.z) > 3.0:
-			_add_decorative_tree(tree_pos, rng.randf_range(0.82, 1.28))
-	for i in range(95):
+	_add_special_resource("berries",Vector3(-9.0,0.35,-12.2))
+	_add_special_resource("berries",Vector3(9.0,0.35,12.2))
+	_add_special_resource("crystal",Vector3(-16.0,0.35,12.0))
+	_add_special_resource("crystal",Vector3(16.0,0.35,-12.0))
+	for i in range(8):
+		var tree_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
+		if not _is_near_main_build_plot(tree_pos, 2.7) and _is_resource_spot_clear(tree_pos, 2.3):
+			_add_decorative_tree(tree_pos, rng.randf_range(0.82, 1.18))
+	for i in range(32):
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.05,rng.randf_range(-14.0,14.0))
-		if abs(p.x)<2.1 and abs(p.z)<2.1:
-			continue
-		_add_grass_clump(p)
-	for i in range(42):
-		var p := Vector3(rng.randf_range(-17.5,17.5),0.0,rng.randf_range(-13.5,13.5))
-		if abs(p.x)<2.2 and abs(p.z)<2.2:
-			continue
-		_add_small_bush(p)
-	for i in range(38):
-		var p := Vector3(rng.randf_range(-17.0,17.0),0.0,rng.randf_range(-13.0,13.0))
-		if abs(p.x)<2.1 and abs(p.z)<2.1:
-			continue
-		_add_small_flower(p)
-	for i in range(20):
+		if not _is_near_main_build_plot(p, 2.4):
+			_add_grass_clump(p)
+	for i in range(8):
+		var p := Vector3(rng.randf_range(-18.0,18.0),0.0,rng.randf_range(-14.0,14.0))
+		if not _is_near_main_build_plot(p, 2.7) and _is_resource_spot_clear(p, 2.1):
+			_add_small_bush(p)
+	for i in range(14):
+		var p := Vector3(rng.randf_range(-18.0,18.0),0.0,rng.randf_range(-14.0,14.0))
+		if not _is_near_main_build_plot(p, 2.4):
+			_add_small_flower(p)
+	for i in range(6):
 		var rock_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
-		if abs(rock_pos.x) > 2.8 or abs(rock_pos.z) > 2.8:
+		if not _is_near_main_build_plot(rock_pos, 2.7) and _is_resource_spot_clear(rock_pos, 2.0):
 			_add_decorative_rock(rock_pos)
 	if sawmill_built: _spawn_building("sawmill")
 	if farm_built: _spawn_building("farm")
@@ -880,7 +886,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 	body.position = pos
 	body.set_meta("resource_kind",kind)
 	body.set_meta("depleted",false)
-	body.set_meta("charges",3 if kind=="berries" else 2)
+	body.set_meta("charges",5 if kind=="berries" else 3)
 	body.set_meta("depleted_until",0.0)
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -974,7 +980,7 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	body.position = pos
 	body.set_meta("resource_kind", "forest")
 	body.set_meta("depleted", false)
-	body.set_meta("charges", 3)
+	body.set_meta("charges", 8)
 	body.set_meta("depleted_until", 0.0)
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -1033,7 +1039,7 @@ func _add_small_bush(pos: Vector3) -> void:
 	body.position = pos
 	body.set_meta("resource_kind", "berries")
 	body.set_meta("depleted", false)
-	body.set_meta("charges", 3)
+	body.set_meta("charges", 6)
 	body.set_meta("depleted_until", 0.0)
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -1076,7 +1082,7 @@ func _add_decorative_rock(pos: Vector3) -> void:
 	body.position = pos
 	body.set_meta("resource_kind", "stone")
 	body.set_meta("depleted", false)
-	body.set_meta("charges", 2)
+	body.set_meta("charges", 7)
 	body.set_meta("depleted_until", 0.0)
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -1158,13 +1164,70 @@ func _toggle_quest_details() -> void:
 	if is_instance_valid(quest_toggle_button):
 		quest_toggle_button.text = "СВЕРНУТЬ" if quest_expanded else "ИНФО"
 
+func _register_resource_node(node: Node3D) -> void:
+	if is_instance_valid(node) and not resource_nodes.has(node):
+		resource_nodes.append(node)
+
+func _is_near_main_build_plot(point: Vector3, padding: float = 2.5) -> bool:
+	for plot in MAIN_BUILD_PLOT_POINTS:
+		if Vector2(point.x, point.z).distance_to(plot) <= padding:
+			return true
+	return false
+
+func _is_resource_spot_clear(point: Vector3, min_distance: float = 2.0) -> bool:
+	for node in resource_nodes:
+		if not is_instance_valid(node):
+			continue
+		if Vector2(node.global_position.x, node.global_position.z).distance_to(Vector2(point.x, point.z)) < min_distance:
+			return false
+	return true
+
+func _add_main_build_plot_markers() -> void:
+	for plot in MAIN_BUILD_PLOT_POINTS:
+		_add_build_plot_marker(world_root, Vector3(plot.x, 0.0, plot.y), 3.5)
+
+func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> void:
+	var floor := MeshInstance3D.new()
+	var floor_mesh := BoxMesh.new()
+	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.45, 0.42, 0.34, 0.82)
+	floor_material.roughness = 0.96
+	floor.mesh = floor_mesh
+	floor.material_override = floor_material
+	floor.position = center + Vector3(0.0, 0.045, 0.0)
+	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(floor)
+	var border_material := StandardMaterial3D.new()
+	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
+	border_material.roughness = 0.88
+	var half := size * 0.5
+	for edge in range(4):
+		var strip := MeshInstance3D.new()
+		var strip_mesh := BoxMesh.new()
+		strip_mesh.size = Vector3(size, 0.085, 0.12) if edge < 2 else Vector3(0.12, 0.085, size)
+		strip.mesh = strip_mesh
+		strip.material_override = border_material
+		if edge == 0:
+			strip.position = center + Vector3(0, 0.09, -half)
+		elif edge == 1:
+			strip.position = center + Vector3(0, 0.09, half)
+		elif edge == 2:
+			strip.position = center + Vector3(-half, 0.09, 0)
+		else:
+			strip.position = center + Vector3(half, 0.09, 0)
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(strip)
+
 func _update_resource_regen() -> void:
 	for node in resource_nodes:
 		if not is_instance_valid(node) or not node.get_meta("depleted",false):
 			continue
 		if play_time >= float(node.get_meta("depleted_until",0.0)):
 			node.set_meta("depleted",false)
-			node.set_meta("charges",3 if node.get_meta("resource_kind") in ["forest","berries"] else 2)
+			var kind := str(node.get_meta("resource_kind", ""))
+			var restored_charges := 8 if kind == "forest" else (6 if kind == "berries" else (7 if kind == "stone" else (5 if kind == "iron" else 3)))
+			node.set_meta("charges", restored_charges)
 			var visual := node.get_node_or_null("Visual")
 			if visual != null: visual.visible = true
 			_spawn_feedback(node.global_position+Vector3.UP*1.7,"ВОССТАНОВЛЕНО",Color(0.66,0.92,0.74))
@@ -1297,7 +1360,7 @@ func _make_overlay(title: String) -> Dictionary:
 	heading.add_theme_font_size_override("font_size",25)
 	heading.add_theme_color_override("font_color",Color(0.94,0.83,0.57))
 	column.add_child(heading)
-	return {"overlay":overlay,"column":column}
+	return {"overlay":overlay,"column":column,"panel":panel}
 
 func _menu_button(parent: Node, title: String, callback: Callable, size := Vector2(300,44)) -> Button:
 	var button := Button.new()
@@ -1567,15 +1630,28 @@ func _open_trade_menu() -> void:
 		return
 	var ui := _make_overlay("ТОРГОВАЯ ПРИСТАНЬ")
 	build_menu_overlay = ui.overlay
+	ui.panel.custom_minimum_size = Vector2(480, 420)
 	var column: VBoxContainer = ui.column
+	var note := Label.new()
+	note.text = "Обменивайте излишки ресурсов на монеты или материалы."
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size", 12)
+	column.add_child(note)
 	var grid := GridContainer.new()
 	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
 	column.add_child(grid)
-	_menu_button(grid,"10 еды → 5 дерева",Callable(self,"_trade").bind("food_wood"),Vector2(190,42))
-	_menu_button(grid,"10 дерева → 5 камня",Callable(self,"_trade").bind("wood_stone"),Vector2(190,42))
-	_menu_button(grid,"5 камня → 1 кристалл",Callable(self,"_trade").bind("stone_crystal"),Vector2(190,42))
-	_menu_button(grid,"2 кристалла → 12 дерева",Callable(self,"_trade").bind("crystal_wood"),Vector2(190,42))
-	_menu_button(column,"Закрыть",Callable(self,"_close_build_menu"),Vector2(300,42))
+	_menu_button(grid,"10 еды → 5 дерева",Callable(self,"_trade").bind("food_wood"),Vector2(190,38))
+	_menu_button(grid,"10 дерева → 5 камня",Callable(self,"_trade").bind("wood_stone"),Vector2(190,38))
+	_menu_button(grid,"5 камня → 1 кристалл",Callable(self,"_trade").bind("stone_crystal"),Vector2(190,38))
+	_menu_button(grid,"2 кристалла → 12 дерева",Callable(self,"_trade").bind("crystal_wood"),Vector2(190,38))
+	_menu_button(grid,"10 еды → 4 монеты",Callable(self,"_trade").bind("food_coins"),Vector2(190,38))
+	_menu_button(grid,"10 дерева → 6 монет",Callable(self,"_trade").bind("wood_coins"),Vector2(190,38))
+	_menu_button(grid,"10 камня → 8 монет",Callable(self,"_trade").bind("stone_coins"),Vector2(190,38))
+	_menu_button(grid,"5 железа → 15 монет",Callable(self,"_trade").bind("iron_coins"),Vector2(190,38))
+	_menu_button(column,"Закрыть",Callable(self,"_close_build_menu"),Vector2(300,38))
 
 func _trade(kind: String) -> void:
 	match kind:
@@ -1603,11 +1679,59 @@ func _trade(kind: String) -> void:
 				return
 			crystals -= 2
 			wood += 12
-	_show_message("Обмен завершён.")
+		"food_coins":
+			if food < 10:
+				_show_message("Нужно 10 еды.")
+				return
+			food -= 10
+			coins += 4
+		"wood_coins":
+			if wood < 10:
+				_show_message("Нужно 10 дерева.")
+				return
+			wood -= 10
+			coins += 6
+		"stone_coins":
+			if stone < 10:
+				_show_message("Нужно 10 камня.")
+				return
+			stone -= 10
+			coins += 8
+		"iron_coins":
+			if iron < 5:
+				_show_message("Нужно 5 железа.")
+				return
+			iron -= 5
+			coins += 15
+	_show_message("Обмен завершён. Монеты зачислены в казну.")
 	_play_sfx("build")
 	_update_ui()
 	_save_game(false)
 	_close_build_menu()
+
+func _open_economy_guide() -> void:
+	if paused or not game_started:
+		return
+	paused = true
+	var ui := _make_overlay("ЭКОНОМИКА И РЕСУРСЫ")
+	economy_overlay = ui.overlay
+	ui.panel.custom_minimum_size = Vector2(500, 410)
+	var column: VBoxContainer = ui.column
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	var guide := Label.new()
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide.add_theme_font_size_override("font_size", 13)
+	guide.text = "СБОР РЕСУРСОВ\nДеревья: +12 древесины за нажатие, 8 сборов с участка.\nКусты с ягодами: +10 еды, 6 сборов.\nКаменные выходы: +9 камня, 7 сборов.\nЖелезные жилы: +6 железа, 5 сборов.\nКристаллы: +2 кристалла, 3 сбора. После полного сбора участок восстанавливается через 120 секунд.\n\nПРОИЗВОДСТВО\nЛесопилка: +2 древесины каждые 8 секунд.\nКаменоломня: +1 камень каждые 12 секунд.\nФерма: +3 еды каждые 10 секунд.\nЖелезный рудник: +2 железа каждые 25 секунд.\nКузница: расходует 1 железо и даёт 8 монет каждые 32 секунды.\nРыбацкая хижина: +4 монеты каждые 16 секунд. Торговые ряды: +5 монет каждые 22 секунды. Таверна: +8 монет каждые 30 секунд. Пристань: +2 монеты каждые 35 секунд.\n\nМОНЕТЫ И ОБМЕН\nКазна также получает +2 монеты в начале каждого игрового дня. На торговой пристани можно продать 10 еды за 4 монеты, 10 дерева за 6, 10 камня за 8 или 5 железа за 15 монет.\n\nСОВЕТ\nСначала добывайте железо вручную, затем стройте рудник. Когда запас железа стабилен, кузница превратит его в постоянный доход. Производственные здания размещайте на отмеченных квадратных площадках."
+	scroll.add_child(guide)
+	_menu_button(column,"Вернуться в игру",Callable(self,"_close_economy_guide"),Vector2(300,40))
+
+func _close_economy_guide() -> void:
+	if is_instance_valid(economy_overlay):
+		economy_overlay.queue_free()
+		economy_overlay = null
+	paused = false
 
 func _open_settings_from_game() -> void:
 	paused = true
