@@ -7,6 +7,7 @@
 class AOMCameraPawn;
 class AOMBuilding;
 class UOMHUDWidget;
+enum class EOMBuildingType : uint8;
 
 UCLASS()
 class OSKOLKIMIRA_API AOMPlayerController : public APlayerController
@@ -18,6 +19,8 @@ public:
     virtual void SetupInputComponent() override;
     UFUNCTION(BlueprintCallable, Category="Building")
     void BeginBuildingPlacement(TSubclassOf<AOMBuilding> BuildingClass);
+    UFUNCTION(BlueprintCallable, Category="Building")
+    void BeginBuildingPlacementByType(EOMBuildingType BuildingType);
     UFUNCTION(BlueprintCallable, Category="Building")
     void RotatePlacement(float Degrees = 15.f);
     UFUNCTION(BlueprintCallable, Category="Building")
