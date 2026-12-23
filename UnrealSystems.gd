@@ -267,7 +267,7 @@ func _build_placement_ui() -> void:
 	build_panel.anchor_bottom = 1.0
 	build_panel.offset_left = -330
 	build_panel.offset_right = 330
-	build_panel.offset_top = -176
+	build_panel.offset_top = -210
 	build_panel.offset_bottom = -82
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.018, 0.055, 0.07, 0.94)
