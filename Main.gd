@@ -4,34 +4,26 @@ const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
 const STARTING_FOOD := 24
-const STARTING_CRYSTALS := 0
 const RESOURCE_RESPAWN := 32.0
-const SETTINGS_PATH := "user://oskolki_mira_settings.cfg"
 const SAVE_PATH := "user://oskolki_mira_save.cfg"
+const SETTINGS_PATH := "user://oskolki_mira_settings.cfg"
 const SOUND_FILES := {
-	"wood": "res://audio/sfx_wood.ogg",
-	"stone": "res://audio/sfx_stone.ogg",
-	"berries": "res://audio/sfx_berries.ogg",
-	"crystal": "res://audio/sfx_crystal.ogg",
-	"build": "res://audio/sfx_build.ogg",
-	"deny": "res://audio/sfx_deny.ogg",
-	"new_day": "res://audio/sfx_new_day.ogg"
+	"wood":"res://audio/sfx_wood.ogg","stone":"res://audio/sfx_stone.ogg",
+	"berries":"res://audio/sfx_berries.ogg","crystal":"res://audio/sfx_crystal.ogg",
+	"build":"res://audio/sfx_build.ogg","deny":"res://audio/sfx_deny.ogg",
+	"new_day":"res://audio/sfx_new_day.ogg"
 }
 const BUILD_COSTS := {
-	"sawmill": {"wood": 10, "stone": 0, "crystals": 0},
-	"farm": {"wood": 16, "stone": 5, "crystals": 0},
-	"house": {"wood": 20, "stone": 8, "crystals": 0},
-	"quarry": {"wood": 15, "stone": 10, "crystals": 0},
-	"market": {"wood": 30, "stone": 20, "crystals": 3},
-	"lighthouse": {"wood": 38, "stone": 32, "crystals": 6}
+	"sawmill":{"wood":10,"stone":0,"crystals":0},
+	"farm":{"wood":16,"stone":5,"crystals":0},
+	"house":{"wood":20,"stone":8,"crystals":0},
+	"quarry":{"wood":15,"stone":10,"crystals":0},
+	"market":{"wood":30,"stone":20,"crystals":3},
+	"lighthouse":{"wood":38,"stone":32,"crystals":6}
 }
 const BUILD_NAMES := {
-	"sawmill": "Лесопилка",
-	"farm": "Ферма",
-	"house": "Жилой дом",
-	"quarry": "Каменоломня",
-	"market": "Торговая пристань",
-	"lighthouse": "Маяк"
+	"sawmill":"Лесопилка","farm":"Ферма","house":"Жилой дом",
+	"quarry":"Каменоломня","market":"Торговая пристань","lighthouse":"Маяк"
 }
 
 var wood := STARTING_WOOD
@@ -39,7 +31,7 @@ var stone := 0
 var workers := 3
 var worker_capacity := 5
 var food := STARTING_FOOD
-var crystals := STARTING_CRYSTALS
+var crystals := 0
 var morale := 75
 var day := 1
 var paused := false
@@ -51,7 +43,7 @@ var quarry_built := false
 var market_built := false
 var lighthouse_built := false
 var selected_label := "Выберите лесной участок или камни"
-var current_objective := "ЦЕЛЬ: соберите дерево и восстановите лесопилку."
+var current_objective := "ЦЕЛЬ: соберите ресурсы и восстановите остров."
 var game_started := false
 var game_won := false
 var play_time := 0.0
@@ -226,6 +218,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	collision.position.y = 0.7
 	body.add_child(collision)
 	world_root.add_child(body)
+	resource_nodes.append(body)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -256,8 +249,8 @@ func _build_ui() -> void:
 	column.add_child(message_label)
 	quest_label = Label.new()
 	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quest_label.add_theme_font_size_override("font_size", 13)
-	quest_label.add_theme_color_override("font_color", Color(0.72,0.87,0.75))
+	quest_label.add_theme_font_size_override("font_size",13)
+	quest_label.add_theme_color_override("font_color",Color(0.72,0.87,0.75))
 	column.add_child(quest_label)
 	var buttons := HBoxContainer.new()
 	column.add_child(buttons)
@@ -278,8 +271,8 @@ func _build_ui() -> void:
 	save_button.pressed.connect(_manual_save)
 	buttons.add_child(save_button)
 	var help := Label.new()
-	help.text = "Сбор: дерево, камень, ягоды и кристаллы. Перетаскивайте остров; +/- — масштаб."
-	help.position = Vector2(20, 194)
+	help.text = "Добывайте ресурсы. Перетаскивайте остров; +/− — масштаб."
+	help.position = Vector2(20,194)
 	layer.add_child(help)
 	var zoom_controls := HBoxContainer.new()
 	zoom_controls.anchor_left = 1.0
@@ -292,12 +285,12 @@ func _build_ui() -> void:
 	var zoom_out_button := Button.new()
 	zoom_out_button.text = "−"
 	zoom_out_button.custom_minimum_size = Vector2(48,44)
-	zoom_out_button.pressed.connect(func(): _set_zoom(camera_zoom + 2.0))
+	zoom_out_button.pressed.connect(func(): _set_zoom(camera_zoom+2.0))
 	zoom_controls.add_child(zoom_out_button)
 	var zoom_in_button := Button.new()
 	zoom_in_button.text = "+"
 	zoom_in_button.custom_minimum_size = Vector2(48,44)
-	zoom_in_button.pressed.connect(func(): _set_zoom(camera_zoom - 2.0))
+	zoom_in_button.pressed.connect(func(): _set_zoom(camera_zoom-2.0))
 	zoom_controls.add_child(zoom_in_button)
 	var settings_button := Button.new()
 	settings_button.text = "⚙"
@@ -342,3 +335,985 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pan_camera(event.relative)
 	elif event is InputEventMagnifyGesture:
 		_set_zoom(camera_zoom / event.factor)
+
+func _handle_world_tap(screen_pos: Vector2) -> void:
+	if paused or not game_started:
+		return
+	var origin := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 110.0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var collider: Object = hit.get("collider")
+	if not collider is Node or not collider.has_meta("resource_kind"):
+		return
+	if collider.get_meta("depleted", false):
+		_show_message("Этот участок истощён. Он восстановится позже.")
+		_play_sfx("deny")
+		return
+	var kind: String = collider.get_meta("resource_kind")
+	var amount := 0
+	var popup_text := ""
+	var tint := Color.WHITE
+	match kind:
+		"forest":
+			amount = 5
+			wood += amount
+			popup_text = "+5 ДЕРЕВА"
+			tint = Color(0.48,0.93,0.50)
+			_show_message("Собрано 5 дерева.")
+			_play_sfx("wood")
+		"stone":
+			amount = 3
+			stone += amount
+			popup_text = "+3 КАМНЯ"
+			tint = Color(0.78,0.87,1.0)
+			_show_message("Собрано 3 камня.")
+			_play_sfx("stone")
+		"berries":
+			amount = 4
+			food += amount
+			popup_text = "+4 ЕДЫ"
+			tint = Color(1.0,0.66,0.57)
+			_show_message("Собрано 4 порции ягод.")
+			_play_sfx("berries")
+		"crystal":
+			amount = 1
+			crystals += amount
+			popup_text = "+1 КРИСТАЛЛ"
+			tint = Color(0.50,0.90,1.0)
+			_show_message("Найден редкий кристалл.")
+			_play_sfx("crystal")
+	_spawn_feedback(collider.global_position + Vector3.UP*2.4,popup_text,tint)
+	_spawn_pickup_sparks(collider.global_position + Vector3.UP*0.75,tint)
+	var charges: int = int(collider.get_meta("charges",2))-1
+	collider.set_meta("charges",charges)
+	if charges<=0:
+		collider.set_meta("depleted",true)
+		collider.set_meta("depleted_until",play_time+RESOURCE_RESPAWN)
+		var visual := collider.get_node_or_null("Visual")
+		if visual != null:
+			visual.visible = false
+	_update_ui()
+	_save_game(false)
+
+func _pan_camera(delta: Vector2) -> void:
+	var scale := camera_zoom / 700.0
+	camera_target += (-camera.global_transform.basis.x * delta.x + camera.global_transform.basis.z * delta.y) * scale
+	camera_target.x = clampf(camera_target.x, -9.0, 9.0)
+	camera_target.z = clampf(camera_target.z, -8.0, 8.0)
+	_update_camera_transform()
+
+func _set_zoom(value: float) -> void:
+	camera_zoom = clampf(value, 7.0, 30.0)
+	camera.size = camera_zoom
+	_update_camera_transform()
+
+func _update_camera_transform() -> void:
+	if not is_instance_valid(camera):
+		return
+	camera.position = camera_target + Vector3(12, 14, 16)
+	camera.look_at(camera_target, Vector3.UP)
+
+func _spawn_feedback(world_position: Vector3, text_value: String, tint: Color) -> void:
+	var popup := Label3D.new()
+	popup.text = text_value
+	popup.font_size = 64
+	popup.pixel_size = 0.006
+	popup.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	popup.modulate = tint
+	popup.outline_size = 10
+	popup.outline_modulate = Color(0.08, 0.1, 0.12, 1)
+	popup.position = world_position
+	world_root.add_child(popup)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(popup, "position:y", world_position.y + 1.2, 0.9)
+	tween.tween_property(popup, "modulate:a", 0.0, 0.9)
+	tween.chain().tween_callback(popup.queue_free)
+
+func _build_audio() -> void:
+	music_player = AudioStreamPlayer.new()
+	music_player.name = "IslandMusic"
+	music_player.volume_db = linear_to_db(maxf(music_volume,0.001))
+	add_child(music_player)
+	for i in range(4):
+		var player := AudioStreamPlayer.new()
+		player.name = "SFX_"+str(i)
+		player.volume_db = linear_to_db(maxf(sfx_volume,0.001))
+		add_child(player)
+		sfx_players.append(player)
+	var theme := load("res://audio/island_theme.ogg") as AudioStreamOggVorbis
+	if theme:
+		theme.loop = true
+		music_player.stream = theme
+	if music_enabled and music_player.stream != null:
+		music_player.play()
+
+func _play_sfx(kind: String) -> void:
+	if not sfx_enabled or sfx_players.is_empty():
+		return
+	var player := sfx_players[sfx_index]
+	sfx_index = (sfx_index+1)%sfx_players.size()
+	player.stop()
+	var sound := load(SOUND_FILES.get(kind,SOUND_FILES["deny"])) as AudioStream
+	if sound == null:
+		return
+	player.stream = sound
+	player.volume_db = linear_to_db(maxf(sfx_volume,0.001))
+	player.play()
+
+func _build_sawmill() -> void:
+	if paused:
+		return
+	if sawmill_built:
+		_show_message("Лесопилка уже построена.")
+		return
+	if wood < SAWMILL_COST:
+		_show_message("Недостаточно дерева: нужно 10.")
+		return
+	if workers <= 0:
+		_show_message("Нет свободных рабочих.")
+		return
+	wood -= SAWMILL_COST
+	workers -= 1
+	sawmill_built = true
+	_add_box("Лесопилка", Vector3(0, 0.75, -1.2), Vector3(1.8, 1.5, 1.5), Color(0.48, 0.29, 0.16), false)
+	_show_message("Лесопилка построена. Назначен 1 рабочий.")
+	_play_sfx("build")
+	_update_ui()
+
+func _toggle_pause() -> void:
+	paused = not paused
+	pause_button.text = "Продолжить" if paused else "Пауза"
+	_show_message("Игра на паузе." if paused else "Игра продолжается.")
+	_play_sfx("deny" if paused else "build")
+
+func _show_message(value: String) -> void:
+	selected_label = value
+	if is_instance_valid(message_label):
+		message_label.text = value
+
+func _update_ui() -> void:
+	if is_instance_valid(hud_label):
+		hud_label.text = "ДЕНЬ %d | ДЕРЕВО %d | КАМЕНЬ %d | ЕДА %d | КРИСТАЛЛЫ %d\nЖИТЕЛИ %d/%d | НАСТРОЕНИЕ %d%%" % [day,wood,stone,food,crystals,workers,worker_capacity,morale]
+	if is_instance_valid(quest_label):
+		quest_label.text = current_objective
+
+
+func _add_world_detail() -> void:
+	var water := MeshInstance3D.new()
+	var water_mesh := PlaneMesh.new()
+	water_mesh.size = Vector2(180,180)
+	water.mesh = water_mesh
+	water.position = Vector3(0,-2.35,0)
+	var water_mat := StandardMaterial3D.new()
+	water_mat.albedo_color = Color(0.035,0.25,0.38)
+	water_mat.metallic = 0.2
+	water_mat.roughness = 0.2
+	water.material_override = water_mat
+	world_root.add_child(water)
+	var sand := Color(0.67,0.55,0.36)
+	_add_box("Песчаный берег",Vector3(0,-0.02,-6.86),Vector3(18,0.10,0.42),sand,false)
+	_add_box("Песчаный берег",Vector3(0,-0.02,6.86),Vector3(18,0.10,0.42),sand,false)
+	_add_box("Песчаный берег",Vector3(-8.86,-0.02,0),Vector3(0.42,0.10,13.8),sand,false)
+	_add_box("Песчаный берег",Vector3(8.86,-0.02,0),Vector3(0.42,0.10,13.8),sand,false)
+	for i in range(6):
+		_add_box("Плита тропы",Vector3(-0.2+i*0.85,0.12,2.2-i*0.82),Vector3(0.68,0.10,0.64),Color(0.59,0.50,0.36),false)
+	_add_special_resource("berries",Vector3(-1.7,0.35,-4.7))
+	_add_special_resource("berries",Vector3(3.1,0.35,4.5))
+	_add_special_resource("crystal",Vector3(7.0,0.35,-4.5))
+	_add_special_resource("crystal",Vector3(-7.0,0.35,4.2))
+	_add_resource("Лесной участок",Vector3(2.0,0.35,-4.8),Color(0.16,0.43,0.20),"forest")
+	_add_resource("Каменный участок",Vector3(1.5,0.3,5.1),Color(0.42,0.45,0.48),"stone")
+	for i in range(30):
+		var p := Vector3(rng.randf_range(-7.4,7.4),0.05,rng.randf_range(-5.6,5.6))
+		if abs(p.x)<2.1 and abs(p.z)<2.1:
+			continue
+		_add_grass_clump(p)
+	for i in range(14):
+		var p := Vector3(rng.randf_range(-7.2,7.2),0.0,rng.randf_range(-5.3,5.3))
+		if abs(p.x)<2.2 and abs(p.z)<2.2:
+			continue
+		_add_small_bush(p)
+	for i in range(10):
+		var p := Vector3(rng.randf_range(-7.0,7.0),0.0,rng.randf_range(-5.0,5.0))
+		if abs(p.x)<2.1 and abs(p.z)<2.1:
+			continue
+		_add_small_flower(p)
+	if sawmill_built: _spawn_building("sawmill")
+	if farm_built: _spawn_building("farm")
+	if house_built: _spawn_building("house")
+	if quarry_built: _spawn_building("quarry")
+	if market_built: _spawn_building("market")
+	if lighthouse_built: _spawn_building("lighthouse")
+
+func _add_special_resource(kind: String, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Resource_"+kind
+	body.position = pos
+	body.set_meta("resource_kind",kind)
+	body.set_meta("depleted",false)
+	body.set_meta("charges",3 if kind=="berries" else 2)
+	body.set_meta("depleted_until",0.0)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	if kind=="berries":
+		for i in range(7):
+			var leaf := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius = 0.32
+			mesh.height = 0.48
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.12+rng.randf_range(0,0.06),0.34+rng.randf_range(0,0.12),0.16)
+			mesh.material = mat
+			leaf.mesh = mesh
+			leaf.position = Vector3(rng.randf_range(-0.4,0.4),rng.randf_range(0.25,0.58),rng.randf_range(-0.4,0.4))
+			leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.add_child(leaf)
+		for i in range(9):
+			var berry := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius = 0.075
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.83,0.12,0.18)
+			mesh.material = mat
+			berry.mesh = mesh
+			berry.position = Vector3(rng.randf_range(-0.42,0.42),rng.randf_range(0.35,0.68),rng.randf_range(-0.42,0.42))
+			visual.add_child(berry)
+	else:
+		for i in range(4):
+			var crystal := MeshInstance3D.new()
+			var mesh := CylinderMesh.new()
+			mesh.top_radius = 0.0
+			mesh.bottom_radius = rng.randf_range(0.18,0.28)
+			mesh.height = rng.randf_range(0.8,1.35)
+			mesh.radial_segments = 5
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.29,0.78,0.94)
+			mat.metallic = 0.18
+			mat.roughness = 0.2
+			mat.emission_enabled = true
+			mat.emission = Color(0.04,0.35,0.58)
+			mat.emission_energy_multiplier = 0.5
+			mesh.material = mat
+			crystal.mesh = mesh
+			crystal.position = Vector3(rng.randf_range(-0.35,0.35),0.42,rng.randf_range(-0.3,0.3))
+			crystal.rotation.z = rng.randf_range(-0.2,0.2)
+			visual.add_child(crystal)
+	var shape := SphereShape3D.new()
+	shape.radius = 0.92
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position.y = 0.68
+	body.add_child(collision)
+	world_root.add_child(body)
+	resource_nodes.append(body)
+
+func _add_grass_clump(pos: Vector3) -> void:
+	for i in range(3):
+		var blade := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.045,rng.randf_range(0.2,0.38),0.035)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.19,rng.randf_range(0.35,0.52),0.15)
+		mesh.material = mat
+		blade.mesh = mesh
+		blade.position = pos+Vector3(rng.randf_range(-0.1,0.1),mesh.size.y*0.5,rng.randf_range(-0.1,0.1))
+		blade.rotation.z = rng.randf_range(-0.25,0.25)
+		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world_root.add_child(blade)
+
+func _add_small_bush(pos: Vector3) -> void:
+	for i in range(3):
+		var leaf := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = rng.randf_range(0.2,0.32)
+		mesh.height = mesh.radius*1.35
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.12,rng.randf_range(0.28,0.42),0.15)
+		mesh.material = mat
+		leaf.mesh = mesh
+		leaf.position = pos+Vector3(rng.randf_range(-0.22,0.22),mesh.radius*0.7,rng.randf_range(-0.22,0.22))
+		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world_root.add_child(leaf)
+
+func _add_small_flower(pos: Vector3) -> void:
+	var stem := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.015
+	sm.bottom_radius = 0.025
+	sm.height = 0.32
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.18,0.36,0.16)
+	sm.material = smat
+	stem.mesh = sm
+	stem.position = pos+Vector3(0,0.16,0)
+	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world_root.add_child(stem)
+	var head := MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.11
+	fm.height = 0.11
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = [Color(0.95,0.82,0.44),Color(0.91,0.54,0.66),Color(0.85,0.89,0.82)][rng.randi_range(0,2)]
+	fm.material = fmat
+	head.mesh = fm
+	head.position = pos+Vector3(0,0.36,0)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world_root.add_child(head)
+
+func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
+	for i in range(7):
+		var spark := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.055
+		mesh.height = 0.11
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = tint
+		mat.emission_enabled = true
+		mat.emission = tint
+		mat.emission_energy_multiplier = 0.8
+		mesh.material = mat
+		spark.mesh = mesh
+		spark.position = pos
+		world_root.add_child(spark)
+		var target := pos+Vector3(rng.randf_range(-0.65,0.65),rng.randf_range(0.4,1.1),rng.randf_range(-0.65,0.65))
+		var tween := create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(spark,"position",target,0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(spark,"scale",Vector3.ZERO,0.55)
+		tween.chain().tween_callback(spark.queue_free)
+
+func _update_resource_regen() -> void:
+	for node in resource_nodes:
+		if not is_instance_valid(node) or not node.get_meta("depleted",false):
+			continue
+		if play_time >= float(node.get_meta("depleted_until",0.0)):
+			node.set_meta("depleted",false)
+			node.set_meta("charges",3 if node.get_meta("resource_kind") in ["forest","berries"] else 2)
+			var visual := node.get_node_or_null("Visual")
+			if visual != null: visual.visible = true
+			_spawn_feedback(node.global_position+Vector3.UP*1.7,"ВОССТАНОВЛЕНО",Color(0.66,0.92,0.74))
+
+func _advance_day() -> void:
+	day += 1
+	if sawmill_built: wood += 4
+	if farm_built: food += 6
+	if quarry_built: stone += 3
+	food -= workers
+	var shortage := food < 0
+	if shortage:
+		food = 0
+		morale = maxi(0,morale-12)
+		if morale <= 20 and workers > 1:
+			workers -= 1
+			_show_message("Житель покинул остров из-за нехватки еды.")
+		else:
+			_show_message("Не хватает еды! Настроение жителей падает.")
+	else:
+		morale = mini(100,morale+3)
+	if market_built: morale = mini(100,morale+2)
+	if day % 4 == 0:
+		food += 2
+		if not shortage: _show_message("На берег выбросило припасы: +2 еды.")
+	if day % 5 == 0:
+		crystals += 1
+		if not shortage: _show_message("После шторма найден кристалл: +1.")
+	if not shortage and (sawmill_built or farm_built or quarry_built):
+		_show_message("День %d: производство завершено. Жители потребили %d еды." % [day,workers])
+	_update_quest()
+	_update_ui()
+	_play_sfx("new_day")
+	_save_game(false)
+	if lighthouse_built and not game_won:
+		game_won = true
+		_show_victory()
+
+func _update_quest() -> void:
+	if not sawmill_built:
+		current_objective = "ЦЕЛЬ: восстановите лесопилку и запустите производство дерева."
+	elif not farm_built:
+		current_objective = "ЦЕЛЬ: постройте ферму, чтобы обеспечить жителей едой."
+	elif not house_built:
+		current_objective = "ЦЕЛЬ: постройте жилой дом и увеличьте население."
+	elif not quarry_built:
+		current_objective = "ЦЕЛЬ: восстановите каменоломню."
+	elif not market_built:
+		current_objective = "ЦЕЛЬ: соберите кристаллы и постройте торговую пристань."
+	elif not lighthouse_built:
+		current_objective = "ЦЕЛЬ: восстановите маяк и подайте сигнал спасателям."
+	else:
+		current_objective = "ОСТРОВ ВОССТАНОВЛЕН. Продолжайте развитие!"
+	if is_instance_valid(quest_label): quest_label.text = current_objective
+
+func _make_overlay(title: String) -> Dictionary:
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui_layer.add_child(overlay)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.015,0.035,0.045,0.95)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(450,300)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07,0.12,0.12,0.99)
+	style.border_color = Color(0.63,0.54,0.35,0.9)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 15
+	style.content_margin_right = 15
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel",style)
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation",8)
+	panel.add_child(column)
+	var heading := Label.new()
+	heading.text = title
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size",25)
+	heading.add_theme_color_override("font_color",Color(0.94,0.83,0.57))
+	column.add_child(heading)
+	return {"overlay":overlay,"column":column}
+
+func _menu_button(parent: Node, title: String, callback: Callable, size := Vector2(300,44)) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.custom_minimum_size = size
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size",15)
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+func _show_main_menu() -> void:
+	if is_instance_valid(main_menu_overlay): main_menu_overlay.queue_free()
+	var ui := _make_overlay("ОСКОЛКИ МИРА")
+	main_menu_overlay = ui.overlay
+	var column: VBoxContainer = ui.column
+	var subtitle := Label.new()
+	subtitle.text = "ВОССТАНОВИТЕ ОСТРОВ  •  ВЕРСИЯ 1.0"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_color_override("font_color",Color(0.78,0.84,0.78))
+	column.add_child(subtitle)
+	var continue_button := _menu_button(column,"Продолжить",Callable(self,"_continue_game"))
+	continue_button.disabled = not _has_save()
+	_menu_button(column,"Новая игра",Callable(self,"_start_new_game"))
+	_menu_button(column,"Настройки",Callable(self,"_open_settings_from_menu"))
+	game_started = false
+	paused = true
+
+func _start_new_game() -> void:
+	wood = STARTING_WOOD
+	stone = 0
+	food = STARTING_FOOD
+	crystals = 0
+	workers = 3
+	worker_capacity = 5
+	morale = 75
+	day = 1
+	day_clock = 0.0
+	play_time = 0.0
+	game_won = false
+	sawmill_built = false
+	farm_built = false
+	house_built = false
+	quarry_built = false
+	market_built = false
+	lighthouse_built = false
+	_rebuild_world()
+	if is_instance_valid(main_menu_overlay):
+		main_menu_overlay.queue_free()
+		main_menu_overlay = null
+	game_started = true
+	paused = false
+	_update_quest()
+	_update_ui()
+	_show_message("Вы прибыли на остров. Соберите первые ресурсы и восстановите поселение.")
+	_save_game(false)
+
+func _continue_game() -> void:
+	if not _load_game():
+		_start_new_game()
+		return
+	_rebuild_world()
+	if is_instance_valid(main_menu_overlay):
+		main_menu_overlay.queue_free()
+		main_menu_overlay = null
+	game_started = true
+	paused = false
+	_update_quest()
+	_update_ui()
+	_show_message("Сохранение загружено. Продолжайте развитие острова.")
+
+func _rebuild_world() -> void:
+	if is_instance_valid(world_root): world_root.queue_free()
+	for child in get_children():
+		if child is DirectionalLight3D or child is WorldEnvironment:
+			child.queue_free()
+	resource_nodes.clear()
+	_build_world()
+	_add_world_detail()
+
+func _open_pause_menu() -> void:
+	if paused or not game_started: return
+	paused = true
+	var ui := _make_overlay("ПАУЗА")
+	pause_overlay = ui.overlay
+	var column: VBoxContainer = ui.column
+	_menu_button(column,"Продолжить",Callable(self,"_close_pause_menu"))
+	_menu_button(column,"Сохранить игру",Callable(self,"_manual_save"))
+	_menu_button(column,"Настройки",Callable(self,"_open_settings_from_pause"))
+	_menu_button(column,"В главное меню",Callable(self,"_return_to_menu"))
+
+func _close_pause_menu() -> void:
+	if is_instance_valid(pause_overlay):
+		pause_overlay.queue_free()
+		pause_overlay = null
+	paused = false
+
+func _open_build_menu() -> void:
+	if paused or not game_started: return
+	if is_instance_valid(build_menu_overlay): build_menu_overlay.queue_free()
+	var ui := _make_overlay("РАЗВИТИЕ ПОСЕЛЕНИЯ")
+	build_menu_overlay = ui.overlay
+	var column: VBoxContainer = ui.column
+	var hint := Label.new()
+	hint.text = "Постройки производят ресурсы каждый игровой день."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_color_override("font_color",Color(0.78,0.84,0.78))
+	column.add_child(hint)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(410,155)
+	column.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation",8)
+	grid.add_theme_constant_override("v_separation",7)
+	scroll.add_child(grid)
+	for kind in ["sawmill","farm","house","quarry","market","lighthouse"]:
+		var card := VBoxContainer.new()
+		card.custom_minimum_size = Vector2(192,75)
+		grid.add_child(card)
+		var name_label := Label.new()
+		name_label.text = BUILD_NAMES[kind]
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card.add_child(name_label)
+		var cost := BUILD_COSTS[kind]
+		var cost_label := Label.new()
+		cost_label.text = "%d дерева • %d камня • %d кристаллов" % [int(cost.get("wood",0)),int(cost.get("stone",0)),int(cost.get("crystals",0))]
+		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cost_label.add_theme_font_size_override("font_size",11)
+		card.add_child(cost_label)
+		var button := _menu_button(card,"Построить",Callable(self,"_try_build").bind(kind),Vector2(180,34))
+		button.disabled = _building_exists(kind) or not _can_afford(kind)
+		if kind=="market" and not quarry_built: button.disabled = true
+		if kind=="lighthouse" and not market_built: button.disabled = true
+	_menu_button(column,"Закрыть",Callable(self,"_close_build_menu"),Vector2(300,40))
+
+func _close_build_menu() -> void:
+	if is_instance_valid(build_menu_overlay):
+		build_menu_overlay.queue_free()
+		build_menu_overlay = null
+
+func _building_exists(kind: String) -> bool:
+	match kind:
+		"sawmill": return sawmill_built
+		"farm": return farm_built
+		"house": return house_built
+		"quarry": return quarry_built
+		"market": return market_built
+		"lighthouse": return lighthouse_built
+	return false
+
+func _can_afford(kind: String) -> bool:
+	var cost: Dictionary = BUILD_COSTS[kind]
+	return wood >= int(cost.get("wood",0)) and stone >= int(cost.get("stone",0)) and crystals >= int(cost.get("crystals",0))
+
+func _try_build(kind: String) -> void:
+	if paused or _building_exists(kind): return
+	if not _can_afford(kind):
+		_show_message("Недостаточно ресурсов для постройки.")
+		_play_sfx("deny")
+		return
+	var cost: Dictionary = BUILD_COSTS[kind]
+	wood -= int(cost.get("wood",0))
+	stone -= int(cost.get("stone",0))
+	crystals -= int(cost.get("crystals",0))
+	match kind:
+		"sawmill": sawmill_built = true
+		"farm": farm_built = true
+		"house":
+			house_built = true
+			worker_capacity += 2
+			workers = mini(worker_capacity,workers+1)
+		"quarry": quarry_built = true
+		"market": market_built = true
+		"lighthouse": lighthouse_built = true
+	_spawn_building(kind)
+	_spawn_feedback(_building_position(kind)+Vector3.UP*2.0,"ПОСТРОЕНО!",Color(1.0,0.84,0.48))
+	_show_message(BUILD_NAMES[kind]+" построена.")
+	_play_sfx("build")
+	_close_build_menu()
+	_update_quest()
+	_update_ui()
+	if lighthouse_built:
+		game_won = true
+		_show_victory()
+	_save_game(false)
+
+func _building_position(kind: String) -> Vector3:
+	match kind:
+		"sawmill": return Vector3(-1.0,0.2,-1.8)
+		"farm": return Vector3(3.4,0.2,2.5)
+		"house": return Vector3(-3.3,0.2,0.2)
+		"quarry": return Vector3(4.5,0.2,-4.4)
+		"market": return Vector3(-5.1,0.2,3.7)
+		"lighthouse": return Vector3(6.7,0.2,3.1)
+	return Vector3.ZERO
+
+func _model_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.85
+	mesh.material = mat
+	part.mesh = mesh
+	part.position = pos
+	parent.add_child(part)
+	return part
+
+func _spawn_building(kind: String) -> void:
+	var root := Node3D.new()
+	root.name = BUILD_NAMES[kind]
+	root.position = _building_position(kind)
+	world_root.add_child(root)
+	var wood_mat := Color(0.40,0.24,0.13)
+	var dark_mat := Color(0.24,0.15,0.09)
+	var roof_mat := Color(0.30,0.23,0.17)
+	var stone_mat := Color(0.43,0.45,0.44)
+	match kind:
+		"sawmill":
+			_model_part(root,Vector3(0,0.15,0),Vector3(2.25,0.25,1.8),dark_mat)
+			_model_part(root,Vector3(0,0.9,0),Vector3(1.75,1.25,1.35),wood_mat)
+			var roof := _model_part(root,Vector3(0,1.6,0),Vector3(2.05,0.18,1.7),roof_mat)
+			roof.rotation.z = -0.08
+			for i in range(3):
+				var log := MeshInstance3D.new()
+				var mesh := CylinderMesh.new()
+				mesh.top_radius = 0.10
+				mesh.bottom_radius = 0.11
+				mesh.height = 0.95
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.47,0.29,0.15)
+				mesh.material = mat
+				log.mesh = mesh
+				log.position = Vector3(-0.4+i*0.4,0.25,1.0)
+				log.rotation.x = PI/2
+				root.add_child(log)
+		"farm":
+			_model_part(root,Vector3(0,0.10,0),Vector3(2.7,0.15,2.3),Color(0.35,0.28,0.17))
+			for row in range(3):
+				for col in range(4):
+					_model_part(root,Vector3(-0.9+col*0.58,0.35,-0.7+row*0.55),Vector3(0.11,0.45,0.11),Color(0.38,0.62,0.23))
+		"house":
+			_model_part(root,Vector3(0,0.15,0),Vector3(2.2,0.22,1.9),stone_mat)
+			_model_part(root,Vector3(0,0.95,0),Vector3(1.9,1.35,1.55),wood_mat)
+			var r1 := _model_part(root,Vector3(-0.43,1.72,0),Vector3(1.2,0.18,1.75),roof_mat)
+			r1.rotation.z = -0.48
+			var r2 := _model_part(root,Vector3(0.43,1.72,0),Vector3(1.2,0.18,1.75),roof_mat)
+			r2.rotation.z = 0.48
+			_model_part(root,Vector3(0,0.62,0.82),Vector3(0.4,0.8,0.1),dark_mat)
+		"quarry":
+			_model_part(root,Vector3(0,0.12,0),Vector3(2.7,0.18,2.2),stone_mat)
+			for i in range(7):
+				var pile := MeshInstance3D.new()
+				var mesh := SphereMesh.new()
+				mesh.radius = rng.randf_range(0.25,0.47)
+				mesh.height = mesh.radius*1.3
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.39+rng.randf_range(0,0.08),0.42,0.44)
+				mesh.material = mat
+				pile.mesh = mesh
+				pile.position = Vector3(rng.randf_range(-1,1),mesh.radius*0.65,rng.randf_range(-0.8,0.8))
+				root.add_child(pile)
+		"market":
+			_model_part(root,Vector3(0,0.1,0),Vector3(2.5,0.18,2.0),dark_mat)
+			_model_part(root,Vector3(0,0.9,0),Vector3(2.1,1.25,1.6),wood_mat)
+			_model_part(root,Vector3(0,1.65,0),Vector3(2.55,0.18,2.1),Color(0.65,0.38,0.20))
+			for x in [-0.8,0,0.8]:
+				_model_part(root,Vector3(x,0.7,0.88),Vector3(0.1,1.1,0.1),dark_mat)
+		"lighthouse":
+			var tower := MeshInstance3D.new()
+			var mesh := CylinderMesh.new()
+			mesh.top_radius = 0.55
+			mesh.bottom_radius = 0.9
+			mesh.height = 4.5
+			mesh.radial_segments = 10
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.82,0.76,0.63)
+			mesh.material = mat
+			tower.mesh = mesh
+			tower.position = Vector3(0,2.45,0)
+			root.add_child(tower)
+			_model_part(root,Vector3(0,4.8,0),Vector3(1.4,0.2,1.4),dark_mat)
+			var glow := OmniLight3D.new()
+			glow.position = Vector3(0,5.1,0)
+			glow.light_color = Color(0.55,0.85,1.0)
+			glow.light_energy = 2.0
+			glow.omni_range = 12.0
+			root.add_child(glow)
+
+func _open_trade_menu() -> void:
+	if paused or not game_started: return
+	if not market_built:
+		_show_message("Сначала постройте торговую пристань.")
+		_play_sfx("deny")
+		return
+	var ui := _make_overlay("ТОРГОВАЯ ПРИСТАНЬ")
+	build_menu_overlay = ui.overlay
+	var column: VBoxContainer = ui.column
+	var grid := GridContainer.new()
+	grid.columns = 2
+	column.add_child(grid)
+	_menu_button(grid,"10 еды → 5 дерева",Callable(self,"_trade").bind("food_wood"),Vector2(190,42))
+	_menu_button(grid,"10 дерева → 5 камня",Callable(self,"_trade").bind("wood_stone"),Vector2(190,42))
+	_menu_button(grid,"5 камня → 1 кристалл",Callable(self,"_trade").bind("stone_crystal"),Vector2(190,42))
+	_menu_button(grid,"2 кристалла → 12 дерева",Callable(self,"_trade").bind("crystal_wood"),Vector2(190,42))
+	_menu_button(column,"Закрыть",Callable(self,"_close_build_menu"),Vector2(300,42))
+
+func _trade(kind: String) -> void:
+	match kind:
+		"food_wood":
+			if food < 10:
+				_show_message("Нужно 10 еды.")
+				return
+			food -= 10
+			wood += 5
+		"wood_stone":
+			if wood < 10:
+				_show_message("Нужно 10 дерева.")
+				return
+			wood -= 10
+			stone += 5
+		"stone_crystal":
+			if stone < 5:
+				_show_message("Нужно 5 камня.")
+				return
+			stone -= 5
+			crystals += 1
+		"crystal_wood":
+			if crystals < 2:
+				_show_message("Нужно 2 кристалла.")
+				return
+			crystals -= 2
+			wood += 12
+	_show_message("Обмен завершён.")
+	_play_sfx("build")
+	_update_ui()
+	_save_game(false)
+	_close_build_menu()
+
+func _open_settings_from_game() -> void:
+	paused = true
+	settings_return = "game"
+	_open_settings()
+
+func _open_settings_from_menu() -> void:
+	settings_return = "menu"
+	_open_settings()
+
+func _open_settings_from_pause() -> void:
+	settings_return = "pause"
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = false
+	_open_settings()
+
+func _open_settings() -> void:
+	if is_instance_valid(settings_overlay): settings_overlay.queue_free()
+	var ui := _make_overlay("НАСТРОЙКИ")
+	settings_overlay = ui.overlay
+	var column: VBoxContainer = ui.column
+	column.add_theme_constant_override("separation",6)
+	var music_check := CheckButton.new()
+	music_check.text = "Фоновая музыка"
+	music_check.button_pressed = music_enabled
+	music_check.toggled.connect(_toggle_music)
+	column.add_child(music_check)
+	var music_text := Label.new()
+	music_text.text = "Громкость музыки"
+	column.add_child(music_text)
+	var music_slider := HSlider.new()
+	music_slider.min_value = 0.0
+	music_slider.max_value = 1.0
+	music_slider.step = 0.01
+	music_slider.value = music_volume
+	music_slider.custom_minimum_size = Vector2(300,24)
+	music_slider.value_changed.connect(_on_music_volume)
+	column.add_child(music_slider)
+	var sfx_check := CheckButton.new()
+	sfx_check.text = "Звуковые эффекты"
+	sfx_check.button_pressed = sfx_enabled
+	sfx_check.toggled.connect(_toggle_sfx)
+	column.add_child(sfx_check)
+	var sfx_text := Label.new()
+	sfx_text.text = "Громкость эффектов"
+	column.add_child(sfx_text)
+	var sfx_slider := HSlider.new()
+	sfx_slider.min_value = 0.0
+	sfx_slider.max_value = 1.0
+	sfx_slider.step = 0.01
+	sfx_slider.value = sfx_volume
+	sfx_slider.custom_minimum_size = Vector2(300,24)
+	sfx_slider.value_changed.connect(_on_sfx_volume)
+	column.add_child(sfx_slider)
+	_menu_button(column,"Назад",Callable(self,"_close_settings"),Vector2(300,42))
+
+func _close_settings() -> void:
+	if is_instance_valid(settings_overlay):
+		settings_overlay.queue_free()
+		settings_overlay = null
+	match settings_return:
+		"pause":
+			if is_instance_valid(pause_overlay): pause_overlay.visible = true
+			paused = true
+		"game":
+			paused = false
+		"menu":
+			paused = true
+
+func _toggle_music(value: bool) -> void:
+	music_enabled = value
+	if value:
+		if is_instance_valid(music_player) and not music_player.playing:
+			music_player.play()
+	else:
+		if is_instance_valid(music_player): music_player.stop()
+	_save_settings()
+
+func _toggle_sfx(value: bool) -> void:
+	sfx_enabled = value
+	_save_settings()
+
+func _on_music_volume(value: float) -> void:
+	music_volume = value
+	if is_instance_valid(music_player):
+		music_player.volume_db = linear_to_db(maxf(value,0.001))
+	_save_settings()
+
+func _on_sfx_volume(value: float) -> void:
+	sfx_volume = value
+	for player in sfx_players:
+		player.volume_db = linear_to_db(maxf(value,0.001))
+	_save_settings()
+
+func _return_to_menu() -> void:
+	_save_game(false)
+	game_started = false
+	paused = true
+	for item in [pause_overlay,build_menu_overlay,settings_overlay,victory_overlay]:
+		if is_instance_valid(item): item.queue_free()
+	pause_overlay = null
+	build_menu_overlay = null
+	settings_overlay = null
+	victory_overlay = null
+	_show_main_menu()
+
+func _show_victory() -> void:
+	paused = true
+	var ui := _make_overlay("МАЯК СНОВА ГОРИТ")
+	victory_overlay = ui.overlay
+	var column: VBoxContainer = ui.column
+	var text := Label.new()
+	text.text = "Сигнал замечен в открытом море.\nПервая глава восстановления острова завершена!"
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(text)
+	_menu_button(column,"Продолжить развитие",Callable(self,"_close_victory"))
+	_menu_button(column,"В главное меню",Callable(self,"_return_to_menu"))
+	_save_game(false)
+
+func _close_victory() -> void:
+	if is_instance_valid(victory_overlay):
+		victory_overlay.queue_free()
+		victory_overlay = null
+	paused = false
+
+func _manual_save() -> void:
+	_save_game(true)
+	_show_message("Игра сохранена.")
+
+func _save_game(show_feedback := false) -> void:
+	if not game_started and not show_feedback: return
+	var cfg := ConfigFile.new()
+	cfg.set_value("game","wood",wood)
+	cfg.set_value("game","stone",stone)
+	cfg.set_value("game","food",food)
+	cfg.set_value("game","crystals",crystals)
+	cfg.set_value("game","workers",workers)
+	cfg.set_value("game","worker_capacity",worker_capacity)
+	cfg.set_value("game","morale",morale)
+	cfg.set_value("game","day",day)
+	cfg.set_value("game","day_clock",day_clock)
+	cfg.set_value("game","sawmill",sawmill_built)
+	cfg.set_value("game","farm",farm_built)
+	cfg.set_value("game","house",house_built)
+	cfg.set_value("game","quarry",quarry_built)
+	cfg.set_value("game","market",market_built)
+	cfg.set_value("game","lighthouse",lighthouse_built)
+	cfg.set_value("game","game_won",game_won)
+	cfg.save(SAVE_PATH)
+	if show_feedback: _show_message("Сохранение выполнено.")
+
+func _load_game() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK: return false
+	wood = int(cfg.get_value("game","wood",STARTING_WOOD))
+	stone = int(cfg.get_value("game","stone",0))
+	food = int(cfg.get_value("game","food",STARTING_FOOD))
+	crystals = int(cfg.get_value("game","crystals",0))
+	workers = int(cfg.get_value("game","workers",3))
+	worker_capacity = int(cfg.get_value("game","worker_capacity",5))
+	morale = int(cfg.get_value("game","morale",75))
+	day = int(cfg.get_value("game","day",1))
+	day_clock = float(cfg.get_value("game","day_clock",0.0))
+	sawmill_built = bool(cfg.get_value("game","sawmill",false))
+	farm_built = bool(cfg.get_value("game","farm",false))
+	house_built = bool(cfg.get_value("game","house",false))
+	quarry_built = bool(cfg.get_value("game","quarry",false))
+	market_built = bool(cfg.get_value("game","market",false))
+	lighthouse_built = bool(cfg.get_value("game","lighthouse",false))
+	game_won = bool(cfg.get_value("game","game_won",false))
+	return true
+
+func _has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		music_volume = float(cfg.get_value("audio","music_volume",0.42))
+		sfx_volume = float(cfg.get_value("audio","sfx_volume",0.72))
+		music_enabled = bool(cfg.get_value("audio","music_enabled",true))
+		sfx_enabled = bool(cfg.get_value("audio","sfx_enabled",true))
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio","music_volume",music_volume)
+	cfg.set_value("audio","sfx_volume",sfx_volume)
+	cfg.set_value("audio","music_enabled",music_enabled)
+	cfg.set_value("audio","sfx_enabled",sfx_enabled)
+	cfg.save(SETTINGS_PATH)
