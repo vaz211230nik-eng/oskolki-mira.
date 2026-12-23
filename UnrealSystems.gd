@@ -39,6 +39,9 @@ var world_root: Node3D
 var camera: Camera3D
 var build_layer: CanvasLayer
 var build_panel: PanelContainer
+var catalog_panel: PanelContainer
+var catalog_list: GridContainer
+var catalog_category := "Ресурсы"
 var placement_preview: Node3D
 var placement_kind := ""
 var placement_valid := false
@@ -65,11 +68,12 @@ func _process(delta: float) -> void:
 	_update_orbit_from_touches()
 	_update_orbit_camera()
 	if is_instance_valid(build_panel):
-		build_panel.visible = bool(game.get("game_started"))
+		build_panel.visible = is_placing() and bool(game.get("game_started"))
+	if is_instance_valid(catalog_panel):
+		catalog_panel.visible = not is_placing() and catalog_panel.visible and bool(game.get("game_started"))
 	if is_instance_valid(placement_preview):
 		_update_placement_preview()
 	_tick_production(delta)
-
 func is_placing() -> bool:
 	return placement_kind != "" and is_instance_valid(placement_preview)
 
@@ -216,6 +220,9 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 		parent.add_child(crown)
 
 func _update_orbit_from_touches() -> void:
+	if not is_instance_valid(game) or is_placing():
+		has_last_midpoint = false
+		return
 	var touches: Dictionary = game.get("active_touches")
 	if touches.size() < 2:
 		has_last_midpoint = false
@@ -226,11 +233,10 @@ func _update_orbit_from_touches() -> void:
 	var midpoint := (first + second) * 0.5
 	if has_last_midpoint:
 		var delta := midpoint - last_midpoint
-		orbit_yaw = wrapf(orbit_yaw - delta.x * 0.075, -180.0, 180.0)
-		orbit_pitch = clampf(orbit_pitch + delta.y * 0.055, -70.0, -25.0)
+		orbit_yaw = wrapf(orbit_yaw - delta.x * 0.045, -180.0, 180.0)
+		orbit_pitch = clampf(orbit_pitch + delta.y * 0.032, -62.0, -30.0)
 	last_midpoint = midpoint
 	has_last_midpoint = true
-
 func _update_orbit_camera() -> void:
 	if not is_instance_valid(game):
 		return
@@ -241,22 +247,17 @@ func _update_orbit_camera() -> void:
 	var target: Vector3 = game.get("camera_target")
 	var yaw := deg_to_rad(orbit_yaw)
 	var pitch := deg_to_rad(orbit_pitch)
-	var distance := 30.0
-	var offset := Vector3(
-		cos(pitch) * sin(yaw),
-		-sin(pitch),
-		cos(pitch) * cos(yaw)
-	) * distance
+	var distance := 34.0
+	var offset := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
 	camera.global_position = target + offset
 	camera.look_at(target, Vector3.UP)
-
 func _build_placement_ui() -> void:
 	if not is_instance_valid(game) or not is_instance_valid(game.get("ui_layer")):
 		return
 	if is_instance_valid(build_layer):
 		build_layer.queue_free()
 	build_layer = CanvasLayer.new()
-	build_layer.name = "UnrealBuildControls"
+	build_layer.name = "IslandConstructionUI"
 	build_layer.layer = 12
 	game.get("ui_layer").add_child(build_layer)
 
@@ -265,54 +266,134 @@ func _build_placement_ui() -> void:
 	build_panel.anchor_right = 0.5
 	build_panel.anchor_top = 1.0
 	build_panel.anchor_bottom = 1.0
-	build_panel.offset_left = -330
-	build_panel.offset_right = 330
-	build_panel.offset_top = -210
-	build_panel.offset_bottom = -82
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.018, 0.055, 0.07, 0.94)
-	panel_style.border_color = Color(0.36, 0.68, 0.65, 0.85)
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(13)
-	panel_style.content_margin_left = 5
-	panel_style.content_margin_right = 5
-	panel_style.content_margin_top = 4
-	panel_style.content_margin_bottom = 4
-	build_panel.add_theme_stylebox_override("panel", panel_style)
+	build_panel.offset_left = -220
+	build_panel.offset_right = 220
+	build_panel.offset_top = -82
+	build_panel.offset_bottom = -10
+	var placement_style := StyleBoxFlat.new()
+	placement_style.bg_color = Color(0.018, 0.055, 0.07, 0.97)
+	placement_style.border_color = Color(0.55, 0.78, 0.61, 0.95)
+	placement_style.set_border_width_all(1)
+	placement_style.set_corner_radius_all(16)
+	placement_style.content_margin_left = 8
+	placement_style.content_margin_right = 8
+	placement_style.content_margin_top = 6
+	placement_style.content_margin_bottom = 6
+	build_panel.add_theme_stylebox_override("panel", placement_style)
 	build_layer.add_child(build_panel)
+	var controls := HBoxContainer.new()
+	controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	controls.add_theme_constant_override("separation", 8)
+	build_panel.add_child(controls)
+	_add_build_button(controls, "↻ ПОВОРОТ", Callable(self, "_rotate_preview"), Vector2(112, 46))
+	_add_build_button(controls, "✓ ПОСТРОИТЬ", Callable(self, "_confirm_placement"), Vector2(142, 46))
+	_add_build_button(controls, "ОТМЕНА", Callable(self, "_cancel_placement"), Vector2(100, 46))
+	build_panel.visible = false
 
-	var columns := VBoxContainer.new()
-	columns.add_theme_constant_override("separation", 4)
-	build_panel.add_child(columns)
-	var row_one := HBoxContainer.new()
-	row_one.alignment = BoxContainer.ALIGNMENT_CENTER
-	row_one.add_theme_constant_override("separation", 4)
-	columns.add_child(row_one)
-	_add_build_button(row_one, "ЛЕСОПИЛКА", Callable(self, "_begin_placement").bind("sawmill"))
-	_add_build_button(row_one, "КАРЬЕР", Callable(self, "_begin_placement").bind("quarry"))
-	_add_build_button(row_one, "ФЕРМА", Callable(self, "_begin_placement").bind("farm"))
-	_add_build_button(row_one, "ДОМ", Callable(self, "_begin_placement").bind("house"))
-	var row_two := HBoxContainer.new()
-	row_two.alignment = BoxContainer.ALIGNMENT_CENTER
-	row_two.add_theme_constant_override("separation", 4)
-	columns.add_child(row_two)
-	_add_build_button(row_two, "РЫБАК", Callable(self, "_begin_placement").bind("fishing_hut"))
-	_add_build_button(row_two, "МАСТЕРСКАЯ", Callable(self, "_begin_placement").bind("workshop"))
-	_add_build_button(row_two, "РЫНОК", Callable(self, "_begin_placement").bind("market_stall"))
-	_add_build_button(row_two, "ТАВЕРНА", Callable(self, "_begin_placement").bind("inn"))
-	var row_three := HBoxContainer.new()
-	row_three.alignment = BoxContainer.ALIGNMENT_CENTER
-	row_three.add_theme_constant_override("separation", 4)
-	columns.add_child(row_three)
-	_add_build_button(row_three, "ПРИСТАНЬ", Callable(self, "_begin_placement").bind("dock"))
-	_add_build_button(row_three, "ПОВОРОТ", Callable(self, "_rotate_preview"))
-	_add_build_button(row_three, "ПОСТРОИТЬ", Callable(self, "_confirm_placement"))
-	_add_build_button(row_three, "ОТМЕНА", Callable(self, "_cancel_placement"))
+	catalog_panel = PanelContainer.new()
+	catalog_panel.anchor_left = 0.5
+	catalog_panel.anchor_right = 0.5
+	catalog_panel.anchor_top = 0.5
+	catalog_panel.anchor_bottom = 0.5
+	catalog_panel.offset_left = -285
+	catalog_panel.offset_right = 285
+	catalog_panel.offset_top = -205
+	catalog_panel.offset_bottom = 205
+	var catalog_style := StyleBoxFlat.new()
+	catalog_style.bg_color = Color(0.018, 0.045, 0.065, 0.97)
+	catalog_style.border_color = Color(0.42, 0.72, 0.67, 0.95)
+	catalog_style.set_border_width_all(1)
+	catalog_style.set_corner_radius_all(18)
+	catalog_style.content_margin_left = 12
+	catalog_style.content_margin_right = 12
+	catalog_style.content_margin_top = 10
+	catalog_style.content_margin_bottom = 10
+	catalog_panel.add_theme_stylebox_override("panel", catalog_style)
+	build_layer.add_child(catalog_panel)
+	var catalog_column := VBoxContainer.new()
+	catalog_column.add_theme_constant_override("separation", 8)
+	catalog_panel.add_child(catalog_column)
+	var heading := Label.new()
+	heading.text = "АРХИТЕКТУРНОЕ БЮРО"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 18)
+	heading.add_theme_color_override("font_color", Color(0.91, 0.82, 0.59))
+	catalog_column.add_child(heading)
+	var subtitle := Label.new()
+	subtitle.text = "Выберите направление развития острова"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.add_theme_color_override("font_color", Color(0.72, 0.82, 0.81))
+	catalog_column.add_child(subtitle)
+	var categories := HBoxContainer.new()
+	categories.alignment = BoxContainer.ALIGNMENT_CENTER
+	categories.add_theme_constant_override("separation", 5)
+	catalog_column.add_child(categories)
+	for category in ["Ресурсы", "Поселение", "Торговля"]:
+		_add_build_button(categories, category, Callable(self, "_populate_catalog").bind(category), Vector2(165, 36))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	catalog_column.add_child(scroll)
+	catalog_list = GridContainer.new()
+	catalog_list.columns = 2
+	catalog_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	catalog_list.add_theme_constant_override("h_separation", 8)
+	catalog_list.add_theme_constant_override("v_separation", 8)
+	scroll.add_child(catalog_list)
+	var close_row := HBoxContainer.new()
+	close_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	catalog_column.add_child(close_row)
+	_add_build_button(close_row, "ЗАКРЫТЬ БЮРО", Callable(self, "_close_catalog"), Vector2(220, 38))
+	catalog_panel.visible = false
+	_populate_catalog(catalog_category)
 
-func _add_build_button(parent: Node, caption: String, callback: Callable) -> void:
+func open_catalog() -> void:
+	if not is_instance_valid(game) or bool(game.get("paused")) or not bool(game.get("game_started")):
+		return
+	if is_placing():
+		_cancel_placement()
+	if is_instance_valid(catalog_panel):
+		catalog_panel.visible = true
+		_populate_catalog(catalog_category)
+
+func _close_catalog() -> void:
+	if is_instance_valid(catalog_panel):
+		catalog_panel.visible = false
+
+func _populate_catalog(category: String) -> void:
+	catalog_category = category
+	if not is_instance_valid(catalog_list):
+		return
+	for child in catalog_list.get_children():
+		child.queue_free()
+	var groups := {
+		"Ресурсы": ["sawmill", "quarry", "farm", "workshop"],
+		"Поселение": ["house", "inn"],
+		"Торговля": ["fishing_hut", "market_stall", "dock"]
+	}
+	for kind in groups.get(category, []):
+		var data: Dictionary = BUILDINGS[kind]
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(245, 76)
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color(0.075, 0.14, 0.16, 0.96)
+		card_style.border_color = Color(0.27, 0.48, 0.46, 0.85)
+		card_style.set_border_width_all(1)
+		card_style.set_corner_radius_all(10)
+		card.add_theme_stylebox_override("panel", card_style)
+		catalog_list.add_child(card)
+		var item := Button.new()
+		item.text = "%s\nДерево %d • Камень %d • Кристалл %d • Монеты %d" % [str(data.title), int(data.wood), int(data.stone), int(data.crystals), int(data.coins)]
+		item.custom_minimum_size = Vector2(240, 70)
+		item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		item.focus_mode = Control.FOCUS_NONE
+		item.add_theme_font_size_override("font_size", 12)
+		item.pressed.connect(Callable(self, "_begin_placement").bind(kind))
+		card.add_child(item)
+func _add_build_button(parent: Node, caption: String, callback: Callable, min_size: Vector2 = Vector2(112, 42)) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(76, 34)
+	button.custom_minimum_size = min_size
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", 11)
 	button.pressed.connect(callback)
@@ -320,31 +401,33 @@ func _add_build_button(parent: Node, caption: String, callback: Callable) -> voi
 	normal.bg_color = Color(0.08, 0.19, 0.21, 1.0)
 	normal.border_color = Color(0.29, 0.54, 0.52, 0.9)
 	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(8)
+	normal.set_corner_radius_all(9)
 	button.add_theme_stylebox_override("normal", normal)
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = Color(0.14, 0.29, 0.30, 1.0)
 	button.add_theme_stylebox_override("hover", hover)
 	parent.add_child(button)
-
 func _begin_placement(kind: String) -> void:
 	if not is_instance_valid(game) or not BUILDINGS.has(kind) or bool(game.get("paused")):
 		return
 	var data: Dictionary = BUILDINGS[kind]
 	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
-		game.call("_show_message", "Недостаточно ресурсов для постройки.")
+		game.call("_show_message", "Недостаточно ресурсов для этой постройки.")
 		game.call("_play_sfx", "deny")
 		return
+	_close_catalog()
 	_cancel_placement()
 	placement_kind = kind
 	game.set("camera_dragging", false)
 	game.set("pointer_moved", true)
+	pointer_position = get_viewport().get_visible_rect().size * 0.5
 	placement_preview = _make_building_model(kind, true)
 	placement_preview.name = "BuildingPlacementPreview"
 	world_root.add_child(placement_preview)
+	if is_instance_valid(build_panel):
+		build_panel.visible = true
 	_update_placement_preview()
-	game.call("_show_message", "Перемещайте призрак здания по острову. Поворот — 15°; ✓ — построить.")
-
+	game.call("_show_message", "Передвиньте призрак на свободное место, затем нажмите «ПОСТРОИТЬ».")
 func _make_building_model(kind: String, preview: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = str(BUILDINGS[kind].title)
@@ -450,6 +533,9 @@ func _set_preview_material(root: Node3D, tint: Color) -> void:
 func _update_placement_preview() -> void:
 	if not is_instance_valid(placement_preview) or not is_instance_valid(camera):
 		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	if pointer_position == Vector2.ZERO:
+		pointer_position = viewport_size * 0.5
 	var origin := camera.project_ray_origin(pointer_position)
 	var direction := camera.project_ray_normal(pointer_position)
 	var intersection = Plane(Vector3.UP, 0.0).intersects_ray(origin, direction)
@@ -460,8 +546,7 @@ func _update_placement_preview() -> void:
 	var point: Vector3 = intersection
 	placement_preview.position = Vector3(point.x, 0.04, point.z)
 	placement_valid = _is_valid_placement(point)
-	_set_preview_material(placement_preview, Color(0.18, 0.92, 0.45, 0.48) if placement_valid else Color(0.95, 0.18, 0.16, 0.48))
-
+	_set_preview_material(placement_preview, Color(0.18, 0.92, 0.45, 0.55) if placement_valid else Color(0.95, 0.18, 0.16, 0.55))
 func _is_valid_placement(point: Vector3) -> bool:
 	if absf(point.x) > 17.0 or absf(point.z) > 13.0:
 		return false
@@ -479,16 +564,23 @@ func _rotate_preview() -> void:
 		placement_preview.rotate_y(deg_to_rad(15.0))
 
 func _confirm_placement() -> void:
-	if not is_instance_valid(placement_preview) or not placement_valid:
+	if not is_instance_valid(placement_preview) or placement_kind == "":
+		return
+	_update_placement_preview()
+	if not placement_valid:
 		if is_instance_valid(game):
-			game.call("_show_message", "Здесь строить нельзя. Выберите свободное место на острове.")
+			game.call("_show_message", "Место занято или находится за пределами острова. Переместите здание.")
+			game.call("_play_sfx", "deny")
 		return
 	var data: Dictionary = BUILDINGS[placement_kind]
+	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
+		game.call("_show_message", "Ресурсов уже недостаточно.")
+		_cancel_placement()
+		return
 	game.set("wood", int(game.get("wood")) - int(data.wood))
 	game.set("stone", int(game.get("stone")) - int(data.stone))
 	game.set("crystals", int(game.get("crystals")) - int(data.crystals))
 	game.set("coins", int(game.get("coins")) - int(data.coins))
-
 	var building := _make_building_model(placement_kind, false)
 	building.position = placement_preview.position
 	building.rotation = placement_preview.rotation
@@ -501,16 +593,18 @@ func _confirm_placement() -> void:
 	world_root.add_child(building)
 	placed_buildings.append(building)
 	_set_story_flag(placement_kind)
+	var title: String = str(data.title)
 	placement_preview.queue_free()
 	placement_preview = null
-	var title: String = str(data.title)
+	placement_kind = ""
+	placement_valid = false
+	if is_instance_valid(build_panel):
+		build_panel.visible = false
 	game.call("_show_message", title + " построена. Производство началось.")
 	game.call("_play_sfx", "build")
 	game.call("_update_quest")
 	game.call("_update_ui")
 	game.call("_save_game", false)
-	placement_kind = ""
-
 func _set_story_flag(kind: String) -> void:
 	match kind:
 		"sawmill": game.set("sawmill_built", true)
@@ -528,10 +622,11 @@ func _cancel_placement() -> void:
 	placement_preview = null
 	placement_kind = ""
 	placement_valid = false
+	if is_instance_valid(build_panel):
+		build_panel.visible = false
 	if is_instance_valid(game):
 		game.set("camera_dragging", false)
 		game.set("pointer_moved", false)
-
 func _tick_production(delta: float) -> void:
 	if not is_instance_valid(game) or bool(game.get("paused")) or not bool(game.get("game_started")):
 		return
