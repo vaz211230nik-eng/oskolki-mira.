@@ -36,6 +36,7 @@ var build_panel: PanelContainer
 var placement_preview: Node3D
 var placement_kind := ""
 var placement_valid := false
+var preview_material: StandardMaterial3D
 var pointer_position := Vector2.ZERO
 var orbit_yaw := 34.0
 var orbit_pitch := -43.0
@@ -382,14 +383,15 @@ func _add_sphere_part(parent: Node3D, position: Vector3, radius: float, color: C
 	parent.add_child(mesh_instance)
 
 func _set_preview_material(root: Node3D, tint: Color) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	material.no_depth_test = false
+	if not is_instance_valid(preview_material):
+		preview_material = StandardMaterial3D.new()
+		preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		preview_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		preview_material.no_depth_test = false
+	preview_material.albedo_color = tint
 	for child in root.get_children():
 		if child is MeshInstance3D:
-			child.material_override = material
+			child.material_override = preview_material
 			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _update_placement_preview() -> void:
