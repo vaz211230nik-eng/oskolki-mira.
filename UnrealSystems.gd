@@ -1,0 +1,511 @@
+extends Node
+## Перенос систем из Unreal-прототипа в рабочую Godot-ветку.
+## Не заменяет существующий сюжет/сохранения: подключает архипелаг, орбитальную камеру,
+## свободное размещение и циклическое производство поверх существующего Main.gd.
+
+const BUILDINGS := {
+	"sawmill": {"title": "Лесопилка", "wood": 10, "stone": 0, "crystals": 0, "amount": 2, "interval": 8.0, "capacity": 60},
+	"quarry": {"title": "Каменоломня", "wood": 15, "stone": 10, "crystals": 0, "amount": 1, "interval": 12.0, "capacity": 45},
+	"farm": {"title": "Ферма", "wood": 16, "stone": 5, "crystals": 0, "amount": 3, "interval": 10.0, "capacity": 75}
+}
+
+const WATER_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec4 shallow_color : source_color = vec4(0.10, 0.48, 0.54, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.025, 0.16, 0.27, 1.0);
+void vertex() {
+	float wave_a = sin(VERTEX.x * 0.22 + TIME * 0.72) * 0.035;
+	float wave_b = cos(VERTEX.z * 0.19 + TIME * 0.58) * 0.028;
+	VERTEX.y += wave_a + wave_b;
+}
+void fragment() {
+	float pattern = 0.5 + 0.5 * sin(UV.x * 28.0 + UV.y * 19.0 + TIME * 0.35);
+	ALBEDO = mix(deep_color.rgb, shallow_color.rgb, 0.48 + pattern * 0.12);
+	METALLIC = 0.22;
+	ROUGHNESS = 0.24;
+	SPECULAR = 0.82;
+}
+"""
+
+var game: Node3D
+var world_root: Node3D
+var camera: Camera3D
+var build_layer: CanvasLayer
+var build_panel: PanelContainer
+var placement_preview: Node3D
+var placement_kind := ""
+var placement_valid := false
+var pointer_position := Vector2.ZERO
+var orbit_yaw := 34.0
+var orbit_pitch := -43.0
+var last_midpoint := Vector2.ZERO
+var has_last_midpoint := false
+var placed_buildings: Array[Node3D] = []
+var economy_accumulator := 0.0
+var resource_accumulator := 0.0
+var generated_world: Node3D
+
+func _ready() -> void:
+	process_priority = 100
+	call_deferred("_attach_to_game")
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(game):
+		_attach_to_game()
+		return
+	_sync_world()
+	_update_orbit_from_touches()
+	_update_orbit_camera()
+	if is_instance_valid(build_panel):
+		build_panel.visible = bool(game.get("game_started"))
+	if is_instance_valid(placement_preview):
+		_update_placement_preview()
+	_tick_production(delta)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		pointer_position = event.position
+	elif event is InputEventScreenDrag:
+		pointer_position = event.position
+	elif event is InputEventMouseButton and event.pressed:
+		pointer_position = event.position
+	elif event is InputEventScreenTouch and event.pressed:
+		pointer_position = event.position
+
+func _attach_to_game() -> void:
+	var candidate := get_tree().current_scene
+	if candidate is Node3D and candidate.has_method("_build_world"):
+		game = candidate
+		_sync_world()
+		_build_placement_ui()
+
+func _sync_world() -> void:
+	if not is_instance_valid(game):
+		return
+	var candidate = game.get("world_root")
+	if not candidate is Node3D:
+		return
+	if candidate == world_root:
+		return
+	world_root = candidate
+	placed_buildings.clear()
+	placement_preview = null
+	placement_kind = ""
+	_build_archipelago()
+	_build_placement_ui()
+
+func _build_archipelago() -> void:
+	if not is_instance_valid(world_root):
+		return
+	generated_world = Node3D.new()
+	generated_world.name = "UnrealSystems_Archipelago"
+	world_root.add_child(generated_world)
+
+	var water := MeshInstance3D.new()
+	water.name = "AnimatedOcean"
+	var water_mesh := PlaneMesh.new()
+	water_mesh.size = Vector2(110.0, 110.0)
+	water.mesh = water_mesh
+	water.position = Vector3(0.0, -2.38, 0.0)
+	var water_shader := Shader.new()
+	water_shader.code = WATER_SHADER
+	var water_material := ShaderMaterial.new()
+	water_material.shader = water_shader
+	water.mesh.material = water_material
+	generated_world.add_child(water)
+
+	_make_island(Vector3(12.0, -0.22, 0.5), 4.6, 41, 7)
+	_make_island(Vector3(-12.2, -0.35, 3.5), 3.7, 73, 6)
+	_make_island(Vector3(0.0, -0.45, -12.0), 4.2, 97, 8)
+
+func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) -> void:
+	var island := Node3D.new()
+	island.name = "SatelliteIsland"
+	island.position = center
+	generated_world.add_child(island)
+
+	var rock_mesh := CylinderMesh.new()
+	rock_mesh.top_radius = radius * 0.82
+	rock_mesh.bottom_radius = radius
+	rock_mesh.height = 2.25
+	rock_mesh.radial_segments = 12
+	var rock_material := StandardMaterial3D.new()
+	rock_material.albedo_color = Color(0.31, 0.29, 0.25)
+	rock_material.roughness = 0.94
+	rock_mesh.material = rock_material
+	var rock := MeshInstance3D.new()
+	rock.mesh = rock_mesh
+	rock.position.y = -0.92
+	island.add_child(rock)
+
+	var turf_mesh := CylinderMesh.new()
+	turf_mesh.top_radius = radius * 0.82
+	turf_mesh.bottom_radius = radius * 0.82
+	turf_mesh.height = 0.28
+	turf_mesh.radial_segments = 12
+	var turf_material := StandardMaterial3D.new()
+	turf_material.albedo_color = Color(0.28, 0.43, 0.27)
+	turf_material.roughness = 0.96
+	turf_mesh.material = turf_material
+	var turf := MeshInstance3D.new()
+	turf.mesh = turf_mesh
+	turf.position.y = 0.19
+	island.add_child(turf)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for i in range(tree_count):
+		var angle := rng.randf_range(0.0, TAU)
+		var distance := rng.randf_range(radius * 0.18, radius * 0.67)
+		var tree_pos := Vector3(cos(angle) * distance, 0.34, sin(angle) * distance)
+		_add_tree(island, tree_pos, rng.randf_range(0.78, 1.22), rng)
+
+	for i in range(5):
+		var pebble := MeshInstance3D.new()
+		var pebble_mesh := SphereMesh.new()
+		pebble_mesh.radius = rng.randf_range(0.18, 0.38)
+		pebble_mesh.height = pebble_mesh.radius * 1.2
+		var pebble_material := StandardMaterial3D.new()
+		pebble_material.albedo_color = Color(0.42, 0.43, 0.40)
+		pebble_mesh.material = pebble_material
+		pebble.mesh = pebble_mesh
+		pebble.position = Vector3(rng.randf_range(-radius * 0.65, radius * 0.65), 0.38, rng.randf_range(-radius * 0.65, radius * 0.65))
+		island.add_child(pebble)
+
+func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: RandomNumberGenerator) -> void:
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.10 * scale_factor
+	trunk_mesh.bottom_radius = 0.15 * scale_factor
+	trunk_mesh.height = 1.0 * scale_factor
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.29, 0.17, 0.10)
+	trunk_mesh.material = trunk_material
+	trunk.mesh = trunk_mesh
+	trunk.position = position + Vector3(0.0, 0.48 * scale_factor, 0.0)
+	parent.add_child(trunk)
+
+	for layer in range(3):
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radius = (0.48 - layer * 0.055) * scale_factor
+		crown_mesh.height = crown_mesh.radius * 1.7
+		var crown_material := StandardMaterial3D.new()
+		crown_material.albedo_color = Color(
+			rng.randf_range(0.10, 0.16),
+			rng.randf_range(0.30, 0.43),
+			rng.randf_range(0.14, 0.20)
+		)
+		crown_material.roughness = 0.92
+		crown_mesh.material = crown_material
+		crown.mesh = crown_mesh
+		crown.position = position + Vector3(rng.randf_range(-0.12, 0.12), (1.08 + layer * 0.22) * scale_factor, rng.randf_range(-0.12, 0.12))
+		parent.add_child(crown)
+
+func _update_orbit_from_touches() -> void:
+	var touches: Dictionary = game.get("active_touches")
+	if touches.size() < 2:
+		has_last_midpoint = false
+		return
+	var ids := touches.keys()
+	var first: Vector2 = touches[ids[0]]
+	var second: Vector2 = touches[ids[1]]
+	var midpoint := (first + second) * 0.5
+	if has_last_midpoint:
+		var delta := midpoint - last_midpoint
+		orbit_yaw = wrapf(orbit_yaw - delta.x * 0.22, -180.0, 180.0)
+		orbit_pitch = clampf(orbit_pitch + delta.y * 0.16, -70.0, -25.0)
+	last_midpoint = midpoint
+	has_last_midpoint = true
+
+func _update_orbit_camera() -> void:
+	if not is_instance_valid(game):
+		return
+	var candidate = game.get("camera")
+	if not candidate is Camera3D:
+		return
+	camera = candidate
+	var target: Vector3 = game.get("camera_target")
+	var yaw := deg_to_rad(orbit_yaw)
+	var pitch := deg_to_rad(orbit_pitch)
+	var distance := 34.0
+	var offset := Vector3(
+		cos(pitch) * sin(yaw),
+		-sin(pitch),
+		cos(pitch) * cos(yaw)
+	) * distance
+	camera.global_position = target + offset
+	camera.look_at(target, Vector3.UP)
+
+func _build_placement_ui() -> void:
+	if not is_instance_valid(game) or not is_instance_valid(game.get("ui_layer")):
+		return
+	if is_instance_valid(build_layer):
+		build_layer.queue_free()
+	build_layer = CanvasLayer.new()
+	build_layer.name = "UnrealBuildControls"
+	build_layer.layer = 12
+	game.get("ui_layer").add_child(build_layer)
+
+	build_panel = PanelContainer.new()
+	build_panel.anchor_left = 0.5
+	build_panel.anchor_right = 0.5
+	build_panel.anchor_top = 1.0
+	build_panel.anchor_bottom = 1.0
+	build_panel.offset_left = -258
+	build_panel.offset_right = 258
+	build_panel.offset_top = -128
+	build_panel.offset_bottom = -82
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.018, 0.055, 0.07, 0.94)
+	panel_style.border_color = Color(0.36, 0.68, 0.65, 0.85)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(13)
+	panel_style.content_margin_left = 5
+	panel_style.content_margin_right = 5
+	panel_style.content_margin_top = 4
+	panel_style.content_margin_bottom = 4
+	build_panel.add_theme_stylebox_override("panel", panel_style)
+	build_layer.add_child(build_panel)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	build_panel.add_child(row)
+	_add_build_button(row, "ПИЛОРАМА", Callable(self, "_begin_placement").bind("sawmill"))
+	_add_build_button(row, "КАРЬЕР", Callable(self, "_begin_placement").bind("quarry"))
+	_add_build_button(row, "ФЕРМА", Callable(self, "_begin_placement").bind("farm"))
+	_add_build_button(row, "↻ 15°", Callable(self, "_rotate_preview"))
+	_add_build_button(row, "✓", Callable(self, "_confirm_placement"))
+	_add_build_button(row, "✕", Callable(self, "_cancel_placement"))
+
+func _add_build_button(parent: Node, caption: String, callback: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(77, 36)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 11)
+	button.pressed.connect(callback)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.08, 0.19, 0.21, 1.0)
+	normal.border_color = Color(0.29, 0.54, 0.52, 0.9)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(8)
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.14, 0.29, 0.30, 1.0)
+	button.add_theme_stylebox_override("hover", hover)
+	parent.add_child(button)
+
+func _begin_placement(kind: String) -> void:
+	if not is_instance_valid(game) or not BUILDINGS.has(kind) or bool(game.get("paused")):
+		return
+	var data: Dictionary = BUILDINGS[kind]
+	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals):
+		game.call("_show_message", "Недостаточно ресурсов для постройки.")
+		game.call("_play_sfx", "deny")
+		return
+	_cancel_placement()
+	placement_kind = kind
+	placement_preview = _make_building_model(kind, true)
+	placement_preview.name = "BuildingPlacementPreview"
+	world_root.add_child(placement_preview)
+	_update_placement_preview()
+	game.call("_show_message", "Перемещайте призрак здания по острову. Поворот — 15°; ✓ — построить.")
+
+func _make_building_model(kind: String, preview: bool) -> Node3D:
+	var root := Node3D.new()
+	root.name = str(BUILDINGS[kind].title)
+	var wood := Color(0.43, 0.27, 0.15)
+	var dark_wood := Color(0.25, 0.16, 0.10)
+	var roof := Color(0.34, 0.24, 0.18)
+	var stone := Color(0.47, 0.49, 0.47)
+	match kind:
+		"sawmill":
+			_add_box_part(root, Vector3(0, 0.16, 0), Vector3(2.1, 0.28, 1.8), dark_wood)
+			_add_box_part(root, Vector3(0, 0.88, 0), Vector3(1.65, 1.15, 1.35), wood)
+			_add_box_part(root, Vector3(0, 1.52, 0), Vector3(1.95, 0.18, 1.62), roof)
+			for i in range(3):
+				_add_cylinder_part(root, Vector3(-0.42 + i * 0.42, 0.25, 0.95), 0.11, 0.95, Color(0.55, 0.34, 0.18))
+		"quarry":
+			_add_box_part(root, Vector3(0, 0.12, 0), Vector3(2.5, 0.2, 2.0), stone)
+			for i in range(7):
+				var angle := float(i) * TAU / 7.0
+				_add_sphere_part(root, Vector3(cos(angle) * 0.65, 0.42, sin(angle) * 0.55), 0.35, Color(0.48, 0.51, 0.52))
+		"farm":
+			_add_box_part(root, Vector3(0, 0.08, 0), Vector3(2.6, 0.16, 2.25), Color(0.35, 0.28, 0.17))
+			for r in range(3):
+				for c in range(4):
+					_add_box_part(root, Vector3(-0.88 + c * 0.58, 0.34, -0.68 + r * 0.56), Vector3(0.13, 0.42, 0.13), Color(0.35, 0.62, 0.24))
+	if preview:
+		_set_preview_material(root, Color(0.20, 0.92, 0.53, 0.48))
+	return root
+
+func _add_box_part(parent: Node3D, position: Vector3, size: Vector3, color: Color) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.86
+	mesh_instance.material_override = material
+	mesh_instance.position = position
+	parent.add_child(mesh_instance)
+
+func _add_cylinder_part(parent: Node3D, position: Vector3, radius: float, height: float, color: Color) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.9
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 9
+	mesh_instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh_instance.material_override = material
+	mesh_instance.position = position
+	mesh_instance.rotation.x = PI * 0.5
+	parent.add_child(mesh_instance)
+
+func _add_sphere_part(parent: Node3D, position: Vector3, radius: float, color: Color) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 1.35
+	mesh_instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh_instance.material_override = material
+	mesh_instance.position = position
+	parent.add_child(mesh_instance)
+
+func _set_preview_material(root: Node3D, tint: Color) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	material.no_depth_test = false
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			child.material_override = material
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _update_placement_preview() -> void:
+	if not is_instance_valid(placement_preview) or not is_instance_valid(camera):
+		return
+	var origin := camera.project_ray_origin(pointer_position)
+	var direction := camera.project_ray_normal(pointer_position)
+	var intersection = Plane(Vector3.UP, 0.0).intersects_ray(origin, direction)
+	if intersection == null:
+		placement_valid = false
+		_set_preview_material(placement_preview, Color(0.95, 0.18, 0.16, 0.48))
+		return
+	var point: Vector3 = intersection
+	placement_preview.position = Vector3(point.x, 0.04, point.z)
+	placement_valid = _is_valid_placement(point)
+	_set_preview_material(placement_preview, Color(0.18, 0.92, 0.45, 0.48) if placement_valid else Color(0.95, 0.18, 0.16, 0.48))
+
+func _is_valid_placement(point: Vector3) -> bool:
+	if absf(point.x) > 8.0 or absf(point.z) > 6.0:
+		return false
+	for building in placed_buildings:
+		if is_instance_valid(building) and Vector2(building.position.x, building.position.z).distance_to(Vector2(point.x, point.z)) < 2.7:
+			return false
+	var resources: Array = game.get("resource_nodes")
+	for resource in resources:
+		if is_instance_valid(resource) and Vector2(resource.position.x, resource.position.z).distance_to(Vector2(point.x, point.z)) < 1.45:
+			return false
+	return true
+
+func _rotate_preview() -> void:
+	if is_instance_valid(placement_preview):
+		placement_preview.rotate_y(deg_to_rad(15.0))
+
+func _confirm_placement() -> void:
+	if not is_instance_valid(placement_preview) or not placement_valid:
+		if is_instance_valid(game):
+			game.call("_show_message", "Здесь строить нельзя. Выберите свободное место на острове.")
+		return
+	var data: Dictionary = BUILDINGS[placement_kind]
+	game.set("wood", int(game.get("wood")) - int(data.wood))
+	game.set("stone", int(game.get("stone")) - int(data.stone))
+	game.set("crystals", int(game.get("crystals")) - int(data.crystals))
+
+	var building := _make_building_model(placement_kind, false)
+	building.position = placement_preview.position
+	building.rotation = placement_preview.rotation
+	building.set_meta("building_type", placement_kind)
+	building.set_meta("production_amount", int(data.amount))
+	building.set_meta("production_interval", float(data.interval))
+	building.set_meta("storage_capacity", int(data.capacity))
+	building.set_meta("stored_output", 0)
+	building.set_meta("production_progress", 0.0)
+	world_root.add_child(building)
+	placed_buildings.append(building)
+	_set_story_flag(placement_kind)
+	placement_preview.queue_free()
+	placement_preview = null
+	var title: String = str(data.title)
+	game.call("_show_message", title + " построена. Производство началось.")
+	game.call("_play_sfx", "build")
+	game.call("_update_quest")
+	game.call("_update_ui")
+	game.call("_save_game", false)
+	placement_kind = ""
+
+func _set_story_flag(kind: String) -> void:
+	match kind:
+		"sawmill": game.set("sawmill_built", true)
+		"quarry": game.set("quarry_built", true)
+		"farm": game.set("farm_built", true)
+
+func _cancel_placement() -> void:
+	if is_instance_valid(placement_preview):
+		placement_preview.queue_free()
+	placement_preview = null
+	placement_kind = ""
+	placement_valid = false
+
+func _tick_production(delta: float) -> void:
+	if not is_instance_valid(game) or bool(game.get("paused")) or not bool(game.get("game_started")):
+		return
+	for building in placed_buildings:
+		if not is_instance_valid(building):
+			continue
+		if int(building.get_meta("stored_output", 0)) >= int(building.get_meta("storage_capacity", 0)):
+			continue
+		var progress := float(building.get_meta("production_progress", 0.0)) + delta
+		var interval := float(building.get_meta("production_interval", 10.0))
+		var stored := int(building.get_meta("stored_output", 0))
+		while progress >= interval and stored < int(building.get_meta("storage_capacity", 0)):
+			progress -= interval
+			stored = mini(int(building.get_meta("storage_capacity", 0)), stored + int(building.get_meta("production_amount", 1)))
+		building.set_meta("production_progress", progress)
+		building.set_meta("stored_output", stored)
+
+	economy_accumulator += delta
+	if economy_accumulator < 1.0:
+		return
+	economy_accumulator = 0.0
+	var changed := false
+	for building in placed_buildings:
+		if not is_instance_valid(building):
+			continue
+		var stored := int(building.get_meta("stored_output", 0))
+		if stored <= 0:
+			continue
+		var kind := str(building.get_meta("building_type", ""))
+		match kind:
+			"sawmill":
+				game.set("wood", mini(9999, int(game.get("wood")) + stored))
+			"quarry":
+				game.set("stone", mini(9999, int(game.get("stone")) + stored))
+			"farm":
+				game.set("food", mini(9999, int(game.get("food")) + stored))
+		building.set_meta("stored_output", 0)
+		changed = true
+	if changed:
+		game.call("_update_ui")
+		game.call("_save_game", false)
