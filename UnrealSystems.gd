@@ -911,7 +911,7 @@ func _add_glow(parent: Node3D, position: Vector3, radius: float, color: Color) -
 	light.omni_range = 2.4
 	parent.add_child(light)
 
-func _add_vertical_cylinder(parent: Node3D, position: Vector3, radius: float, height: float, color: Color, surface: String = "wood") -> void:
+func _add_cylinder_vertical(parent: Node3D, position: Vector3, radius: float, height: float, color: Color, surface: String = "wood") -> void:
 	var cylinder := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius * 0.92
