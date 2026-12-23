@@ -143,12 +143,12 @@ func _build_world() -> void:
 	_add_box("Остров", Vector3(0, -0.65, 0), Vector3(40, 1.2, 32), Color(0.24, 0.38, 0.27), false)
 	_add_box("Скала острова", Vector3(0, -1.65, 0), Vector3(38, 1.2, 30), Color(0.28, 0.25, 0.23), false)
 
-	for x in range(-19, 20, 2):
-		for z in range(-15, 16, 2):
+	for x in range(-19, 20, 4):
+		for z in range(-15, 16, 4):
 			if abs(x) < 2 and abs(z) < 2:
 				continue
 			var tile_color := Color(0.29, 0.43, 0.29) if ((x + z) % 4 == 0) else Color(0.32, 0.46, 0.31)
-			_add_box("Трава", Vector3(x, 0.02, z), Vector3(1.92, 0.08, 1.92), tile_color, false)
+			_add_box("Трава", Vector3(x, 0.02, z), Vector3(3.85, 0.08, 3.85), tile_color, false)
 
 	_add_resource("Лесной участок", Vector3(-4, 0.35, -2), Color(0.12, 0.36, 0.19), "forest")
 	_add_resource("Лесной участок", Vector3(-5, 0.35, 2), Color(0.12, 0.36, 0.19), "forest")
@@ -910,6 +910,14 @@ func _advance_day() -> void:
 			_show_message("Глава V • Архипелаг надежды. Теперь задача — превратить остров в процветающий портовый город.")
 		25:
 			_show_message("К острову прибывают первые переселенцы. Развивайте жильё, ремесло, рыболовство и торговлю.")
+		12:
+			_show_message("Глава IV • За горизонтом. Сигнал маяка привлёк торговое судно. Капитан предлагает наладить постоянную торговлю.")
+		15:
+			_show_message("Рыбаки нашли обломок карты: на дальних островах есть залежи редкой руды и старые поселения.")
+		20:
+			_show_message("Глава V • Архипелаг надежды. Теперь задача — превратить остров в процветающий портовый город.")
+		25:
+			_show_message("К острову прибывают первые переселенцы. Развивайте жильё, ремесло, рыболовство и торговлю.")
 	_update_quest()
 	_update_ui()
 	_play_sfx("new_day")
@@ -1462,7 +1470,6 @@ func _save_game(show_feedback := false) -> void:
 	cfg.set_value("game","food",food)
 	cfg.set_value("game","crystals",crystals)
 	cfg.set_value("game","coins",coins)
-	cfg.set_value("game","coins",coins)
 	cfg.set_value("game","workers",workers)
 	cfg.set_value("game","worker_capacity",worker_capacity)
 	cfg.set_value("game","morale",morale)
@@ -1485,7 +1492,6 @@ func _load_game() -> bool:
 	stone = int(cfg.get_value("game","stone",0))
 	food = int(cfg.get_value("game","food",STARTING_FOOD))
 	crystals = int(cfg.get_value("game","crystals",0))
-	coins = int(cfg.get_value("game","coins",20))
 	coins = int(cfg.get_value("game","coins",20))
 	workers = int(cfg.get_value("game","workers",3))
 	worker_capacity = int(cfg.get_value("game","worker_capacity",5))
