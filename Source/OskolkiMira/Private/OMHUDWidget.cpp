@@ -18,7 +18,7 @@ namespace
         UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
         Text->SetText(FText::FromString(Label));
         Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.96f, 0.94f)));
-        Text->SetFont(FSlateFontInfo(FName("Roboto"), 16));
+        Text->SetFont(FSlateFontInfo(FName("Roboto"), 13));
         Button->SetContent(Text);
         Button->SetBackgroundColor(FLinearColor(0.08f, 0.19f, 0.22f, 0.96f));
         if (UHorizontalBoxSlot* Slot = Row->AddChildToHorizontalBox(Button))
@@ -52,7 +52,7 @@ void UOMHUDWidget::NativeConstruct()
     ResourceText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ResourceValues"));
     ResourceText->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.94f, 0.93f)));
     ResourceText->SetFont(FSlateFontInfo(FName("Roboto"), 16));
-    ResourceText->SetText(FText::FromString(TEXT("ДЕРЕВО 24   КАМЕНЬ 0   ЕДА 24   КРИСТАЛЛЫ 0   ЖИТЕЛИ 3")));
+    ResourceText->SetText(FText::FromString(TEXT("🪵 24   🪨 0   🌾 24   ◆ 0   👥 3")));
     ResourceRow->AddChild(ResourceText);
 
     UBorder* BuildBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("BuildBar"));
@@ -69,12 +69,12 @@ void UOMHUDWidget::NativeConstruct()
 
     UHorizontalBox* Actions = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BuildActions"));
     BuildBar->SetContent(Actions);
-    UButton* Sawmill = AddActionButton(WidgetTree, Actions, TEXT("Лесопилка"));
+    UButton* Sawmill = AddActionButton(WidgetTree, Actions, TEXT("Лесоп."));
     UButton* Quarry = AddActionButton(WidgetTree, Actions, TEXT("Карьер"));
     UButton* Farm = AddActionButton(WidgetTree, Actions, TEXT("Ферма"));
     UButton* Rotate = AddActionButton(WidgetTree, Actions, TEXT("↻"));
-    UButton* Confirm = AddActionButton(WidgetTree, Actions, TEXT("Построить"));
-    UButton* Cancel = AddActionButton(WidgetTree, Actions, TEXT("Отмена"));
+    UButton* Confirm = AddActionButton(WidgetTree, Actions, TEXT("✓"));
+    UButton* Cancel = AddActionButton(WidgetTree, Actions, TEXT("✕"));
     Sawmill->OnClicked.AddDynamic(this, &UOMHUDWidget::OnSawmillClicked);
     Quarry->OnClicked.AddDynamic(this, &UOMHUDWidget::OnQuarryClicked);
     Farm->OnClicked.AddDynamic(this, &UOMHUDWidget::OnFarmClicked);
@@ -86,7 +86,7 @@ void UOMHUDWidget::NativeConstruct()
 void UOMHUDWidget::SetResources(int32 Wood, int32 Stone, int32 Food, int32 Crystals, int32 Population)
 {
     if (!ResourceText) return;
-    const FString Values = FString::Printf(TEXT("ДЕРЕВО %d   КАМЕНЬ %d   ЕДА %d   КРИСТАЛЛЫ %d   ЖИТЕЛИ %d"),
+    const FString Values = FString::Printf(TEXT("🪵 %d   🪨 %d   🌾 %d   ◆ %d   👥 %d"),
         Wood, Stone, Food, Crystals, Population);
     ResourceText->SetText(FText::FromString(Values));
 }
