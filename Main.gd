@@ -248,12 +248,21 @@ func _add_box(label: String, pos: Vector3, size: Vector3, color: Color, collisio
 	mesh.size = size
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	if label == "Трава":
-		var grass_texture := load("res://assets/textures/grass_mottled.svg") as Texture2D
-		if grass_texture != null:
-			material.albedo_texture = grass_texture
+	var terrain_texture_path := ""
+	match label:
+		"Трава", "Остров":
+			terrain_texture_path = "res://assets/textures/grass_mottled.svg"
+		"Скала острова":
+			terrain_texture_path = "res://assets/textures/cliff_layers.svg"
+		"Песчаный берег":
+			terrain_texture_path = "res://assets/textures/sand_silt.svg"
+	if not terrain_texture_path.is_empty():
+		var terrain_texture := load(terrain_texture_path) as Texture2D
+		if terrain_texture != null:
+			material.albedo_texture = terrain_texture
 			material.uv1_triplanar = true
-			material.uv1_scale = Vector3(0.5, 0.5, 0.5)
+			material.uv1_scale = Vector3(0.34, 0.34, 0.34)
+			material.roughness = 0.92
 	mesh.material = material
 	if body is MeshInstance3D:
 		body.mesh = mesh
@@ -604,6 +613,8 @@ func _make_action_button(caption: String) -> Button:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if paused or not game_started:
+		return
+	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("is_catalog_open") and UnrealSystems.is_catalog_open():
 		return
 	if is_instance_valid(UnrealSystems) and UnrealSystems.is_placing():
 		if event is InputEventScreenTouch and event.pressed:
