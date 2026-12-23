@@ -265,14 +265,14 @@ func _build_placement_ui() -> void:
 	game.get("ui_layer").add_child(build_layer)
 
 	build_panel = PanelContainer.new()
-	build_panel.anchor_left = 0.5
-	build_panel.anchor_right = 0.5
+	build_panel.anchor_left = 0.03
+	build_panel.anchor_right = 0.97
 	build_panel.anchor_top = 1.0
 	build_panel.anchor_bottom = 1.0
-	build_panel.offset_left = -220
-	build_panel.offset_right = 220
-	build_panel.offset_top = -82
-	build_panel.offset_bottom = -10
+	build_panel.offset_left = 0
+	build_panel.offset_right = 0
+	build_panel.offset_top = -68
+	build_panel.offset_bottom = -8
 	var placement_style := StyleBoxFlat.new()
 	placement_style.bg_color = Color(0.018, 0.055, 0.07, 0.97)
 	placement_style.border_color = Color(0.55, 0.78, 0.61, 0.95)
@@ -286,22 +286,22 @@ func _build_placement_ui() -> void:
 	build_layer.add_child(build_panel)
 	var controls := HBoxContainer.new()
 	controls.alignment = BoxContainer.ALIGNMENT_CENTER
-	controls.add_theme_constant_override("separation", 8)
+	controls.add_theme_constant_override("separation", 4)
 	build_panel.add_child(controls)
-	_add_build_button(controls, "↻ ПОВОРОТ", Callable(self, "_rotate_preview"), Vector2(112, 46))
-	_add_build_button(controls, "✓ ПОСТРОИТЬ", Callable(self, "_confirm_placement"), Vector2(142, 46))
-	_add_build_button(controls, "ОТМЕНА", Callable(self, "_cancel_placement"), Vector2(100, 46))
+	_add_build_button(controls, "↻ ПОВОРОТ", Callable(self, "_rotate_preview"), Vector2(88, 44))
+	_add_build_button(controls, "✓ ПОСТРОИТЬ", Callable(self, "_confirm_placement"), Vector2(124, 44))
+	_add_build_button(controls, "ОТМЕНА", Callable(self, "_cancel_placement"), Vector2(76, 44))
 	build_panel.visible = false
 
 	catalog_panel = PanelContainer.new()
-	catalog_panel.anchor_left = 0.5
-	catalog_panel.anchor_right = 0.5
-	catalog_panel.anchor_top = 0.5
-	catalog_panel.anchor_bottom = 0.5
-	catalog_panel.offset_left = -285
-	catalog_panel.offset_right = 285
-	catalog_panel.offset_top = -205
-	catalog_panel.offset_bottom = 205
+	catalog_panel.anchor_left = 0.04
+	catalog_panel.anchor_right = 0.96
+	catalog_panel.anchor_top = 0.12
+	catalog_panel.anchor_bottom = 0.88
+	catalog_panel.offset_left = 0
+	catalog_panel.offset_right = 0
+	catalog_panel.offset_top = 0
+	catalog_panel.offset_bottom = 0
 	var catalog_style := StyleBoxFlat.new()
 	catalog_style.bg_color = Color(0.018, 0.045, 0.065, 0.97)
 	catalog_style.border_color = Color(0.42, 0.72, 0.67, 0.95)
@@ -333,12 +333,12 @@ func _build_placement_ui() -> void:
 	categories.add_theme_constant_override("separation", 5)
 	catalog_column.add_child(categories)
 	for category in ["Ресурсы", "Поселение", "Торговля"]:
-		_add_build_button(categories, category, Callable(self, "_populate_catalog").bind(category), Vector2(165, 36))
+		_add_build_button(categories, category, Callable(self, "_populate_catalog").bind(category), Vector2(92, 36))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	catalog_column.add_child(scroll)
 	catalog_list = GridContainer.new()
-	catalog_list.columns = 2
+	catalog_list.columns = 1
 	catalog_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	catalog_list.add_theme_constant_override("h_separation", 8)
 	catalog_list.add_theme_constant_override("v_separation", 8)
@@ -377,7 +377,8 @@ func _populate_catalog(category: String) -> void:
 	for kind in groups.get(category, []):
 		var data: Dictionary = BUILDINGS[kind]
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(245, 82)
+		card.custom_minimum_size = Vector2(0, 80)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var card_style := StyleBoxFlat.new()
 		card_style.bg_color = Color(0.075, 0.14, 0.16, 0.96)
 		card_style.border_color = Color(0.27, 0.48, 0.46, 0.85)
@@ -402,7 +403,8 @@ func _populate_catalog(category: String) -> void:
 		item_column.add_child(cost_label)
 		var choose := Button.new()
 		choose.text = "Выбрать постройку"
-		choose.custom_minimum_size = Vector2(220, 30)
+		choose.custom_minimum_size = Vector2(0, 30)
+		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		choose.focus_mode = Control.FOCUS_NONE
 		choose.add_theme_font_size_override("font_size", 10)
 		choose.pressed.connect(Callable(self, "_begin_placement").bind(kind))
