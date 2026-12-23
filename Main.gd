@@ -206,6 +206,12 @@ func _add_box(label: String, pos: Vector3, size: Vector3, color: Color, collisio
 	mesh.size = size
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	if label == "Трава":
+		var grass_texture := load("res://assets/textures/grass_mottled.svg") as Texture2D
+		if grass_texture != null:
+			material.albedo_texture = grass_texture
+			material.uv1_triplanar = true
+			material.uv1_scale = Vector3(0.5, 0.5, 0.5)
 	mesh.material = material
 	if body is MeshInstance3D:
 		body.mesh = mesh
@@ -886,7 +892,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 	body.position = pos
 	body.set_meta("resource_kind",kind)
 	body.set_meta("depleted",false)
-	body.set_meta("charges",5 if kind=="berries" else 3)
+	body.set_meta("charges",6 if kind=="berries" else 3)
 	body.set_meta("depleted_until",0.0)
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -1276,6 +1282,12 @@ func _advance_day() -> void:
 			_show_message("Глава V • Архипелаг надежды. Теперь задача — превратить остров в процветающий портовый город.")
 		25:
 			_show_message("К острову прибывают первые переселенцы. Развивайте жильё, ремесло, рыболовство и торговлю.")
+		28:
+			_show_message("Глава VI • РУДНЫЙ ПЕРЕВАЛ. Картографы отмечают железные жилы на соседних берегах. Не забывайте осваивать маленькие острова.")
+		32:
+			_show_message("Кузнец предлагает новый договор: железо можно превращать в монеты, но для работы кузницы нужен постоянный запас руды.")
+		38:
+			_show_message("На горизонте замечен караванный корабль. Торговая пристань теперь связывает поселение с дальними рынками.")
 
 	_update_quest()
 	_update_ui()
@@ -1378,7 +1390,7 @@ func _show_main_menu() -> void:
 	main_menu_overlay = ui.overlay
 	var column: VBoxContainer = ui.column
 	var subtitle := Label.new()
-	subtitle.text = "ВОССТАНОВИТЕ ОСТРОВ  •  ВЕРСИЯ 0.1"
+	subtitle.text = "ВОССТАНОВИТЕ ОСТРОВ  •  ВЕРСИЯ 0.11"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_color_override("font_color",Color(0.78,0.84,0.78))
 	column.add_child(subtitle)
