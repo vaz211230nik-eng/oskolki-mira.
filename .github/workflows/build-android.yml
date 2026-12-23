@@ -106,13 +106,13 @@ jobs:
       - name: Export debug APK
         run: |
           mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira-0.1.apk
-          test -s build/OskolkiMira-0.1.apk
+          godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira-0.11.apk
+          test -s build/OskolkiMira-0.11.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: OskolkiMira-0.1-Android
-          path: build/OskolkiMira-0.1.apk
+          name: OskolkiMira-0.11-Android
+          path: build/OskolkiMira-0.11.apk
           if-no-files-found: error
           retention-days: 14
