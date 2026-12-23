@@ -518,7 +518,7 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 	_save_game(false)
 
 func _pan_camera(delta: Vector2) -> void:
-	var scale := camera_zoom / 700.0
+	var scale := camera_zoom / 950.0
 	camera_target += (-camera.global_transform.basis.x * delta.x + camera.global_transform.basis.z * delta.y) * scale
 	camera_target.x = clampf(camera_target.x, -9.0, 9.0)
 	camera_target.z = clampf(camera_target.z, -8.0, 8.0)
