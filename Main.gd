@@ -55,6 +55,7 @@ var sfx_enabled := true
 
 var camera: Camera3D
 var hud_label: Label
+var resource_value_labels: Dictionary = {}
 var message_label: Label
 var pause_button: Button
 var build_button: Button
@@ -289,11 +290,54 @@ func _build_ui() -> void:
 	top.add_theme_stylebox_override("panel", top_style)
 	layer.add_child(top)
 	hud_label = Label.new()
-	hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud_label.add_theme_font_size_override("font_size", 16)
-	hud_label.add_theme_color_override("font_color", Color(0.96, 0.97, 0.89))
+	hud_label.visible = false
 	top.add_child(hud_label)
+	resource_value_labels.clear()
+	var resource_row := HBoxContainer.new()
+	resource_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	resource_row.add_theme_constant_override("separation", 5)
+	top.add_child(resource_row)
+	var hud_items := [
+		{"key":"day","title":"ДЕНЬ","value":"1"},
+		{"key":"wood","title":"ДЕРЕВО","value":"0"},
+		{"key":"stone","title":"КАМЕНЬ","value":"0"},
+		{"key":"food","title":"ПРОВИЗИЯ","value":"0"},
+		{"key":"crystals","title":"КРИСТАЛЛЫ","value":"0"},
+		{"key":"coins","title":"МОНЕТЫ","value":"0"},
+		{"key":"workers","title":"ЖИТЕЛИ","value":"0/0"},
+		{"key":"morale","title":"НАСТРОЕНИЕ","value":"0%"}
+	]
+	for item in hud_items:
+		var resource_card := PanelContainer.new()
+		resource_card.custom_minimum_size = Vector2(137, 48)
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color(0.045, 0.105, 0.12, 0.96)
+		card_style.border_color = Color(0.23, 0.43, 0.42, 0.88)
+		card_style.set_border_width_all(1)
+		card_style.set_corner_radius_all(9)
+		card_style.content_margin_left = 5
+		card_style.content_margin_right = 5
+		card_style.content_margin_top = 2
+		card_style.content_margin_bottom = 2
+		resource_card.add_theme_stylebox_override("panel", card_style)
+		resource_row.add_child(resource_card)
+		var card_column := VBoxContainer.new()
+		card_column.alignment = BoxContainer.ALIGNMENT_CENTER
+		card_column.add_theme_constant_override("separation", 0)
+		resource_card.add_child(card_column)
+		var title_label := Label.new()
+		title_label.text = str(item.title)
+		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title_label.add_theme_font_size_override("font_size", 8)
+		title_label.add_theme_color_override("font_color", Color(0.63, 0.79, 0.75))
+		card_column.add_child(title_label)
+		var value_label := Label.new()
+		value_label.text = str(item.value)
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value_label.add_theme_font_size_override("font_size", 15)
+		value_label.add_theme_color_override("font_color", Color(0.97, 0.91, 0.73))
+		card_column.add_child(value_label)
+		resource_value_labels[str(item.key)] = value_label
 	var quest_card := PanelContainer.new()
 	quest_card.position = Vector2(16, 90)
 	quest_card.custom_minimum_size = Vector2(290, 0)
@@ -585,8 +629,8 @@ func _pan_camera(delta: Vector2) -> void:
 	backward = backward.normalized()
 	var sensitivity := camera_zoom / 2350.0
 	camera_target += (-right * delta.x + backward * delta.y) * sensitivity
-	camera_target.x = clampf(camera_target.x, -15.0, 15.0)
-	camera_target.z = clampf(camera_target.z, -12.0, 12.0)
+	camera_target.x = clampf(camera_target.x, -29.0, 29.0)
+	camera_target.z = clampf(camera_target.z, -29.0, 29.0)
 	_update_camera_transform()
 func _set_zoom(value: float) -> void:
 	camera_zoom = clampf(value, 7.0, 30.0)
@@ -681,8 +725,20 @@ func _show_message(value: String) -> void:
 		message_label.text = value
 
 func _update_ui() -> void:
-	if is_instance_valid(hud_label):
-		hud_label.text = "ДЕНЬ %d     ДЕРЕВО %d     КАМЕНЬ %d     ЕДА %d     КРИСТАЛЛЫ %d     МОНЕТЫ %d     ЖИТЕЛИ %d/%d     НАСТРОЕНИЕ %d%%" % [day,wood,stone,food,crystals,coins,workers,worker_capacity,morale]
+	var values := {
+		"day": str(day),
+		"wood": str(wood),
+		"stone": str(stone),
+		"food": str(food),
+		"crystals": str(crystals),
+		"coins": str(coins),
+		"workers": "%d/%d" % [workers, worker_capacity],
+		"morale": "%d%%" % morale
+	}
+	for key in resource_value_labels:
+		var value_label: Label = resource_value_labels[key]
+		if is_instance_valid(value_label):
+			value_label.text = str(values.get(key, ""))
 	if is_instance_valid(quest_label):
 		quest_label.text = current_objective
 
