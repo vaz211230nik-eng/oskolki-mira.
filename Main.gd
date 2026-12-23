@@ -212,6 +212,10 @@ func _build_world() -> void:
 				continue
 			var tile_color := Color(0.29, 0.43, 0.29) if ((x + z) % 4 == 0) else Color(0.32, 0.46, 0.31)
 			_add_box("Трава", Vector3(x, 0.02, z), Vector3(3.85, 0.08, 3.85), tile_color, false)
+	_add_box("Песчаный берег", Vector3(0.0, 0.055, -15.05), Vector3(39.2, 0.07, 1.18), Color(0.78, 0.69, 0.48), false)
+	_add_box("Песчаный берег", Vector3(0.0, 0.055, 15.05), Vector3(39.2, 0.07, 1.18), Color(0.78, 0.69, 0.48), false)
+	_add_box("Песчаный берег", Vector3(-19.05, 0.055, 0.0), Vector3(1.18, 0.07, 30.0), Color(0.78, 0.69, 0.48), false)
+	_add_box("Песчаный берег", Vector3(19.05, 0.055, 0.0), Vector3(1.18, 0.07, 30.0), Color(0.78, 0.69, 0.48), false)
 
 	_add_box("Площадь поселения", Vector3(0, 0.12, 0), Vector3(3.2, 0.12, 3.2), Color(0.55, 0.43, 0.29), false)
 	_add_main_build_plot_markers()
