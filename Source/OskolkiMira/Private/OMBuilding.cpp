@@ -40,12 +40,17 @@ void AOMBuilding::SetPreviewValidity(bool bValid)
 {
     if (!DynamicMaterial && Visual) DynamicMaterial = Visual->CreateAndSetMaterialInstanceDynamic(0);
     if (DynamicMaterial) DynamicMaterial->SetVectorParameterValue(TEXT("BaseColor"), bValid ? FLinearColor(0.1f, 0.9f, 0.35f, 0.45f) : FLinearColor(0.9f, 0.1f, 0.1f, 0.45f));
-    if (Visual) Visual->SetRenderCustomDepth(true);
+    if (Visual)
+    {
+        Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Visual->SetRenderCustomDepth(true);
+    }
 }
 
 void AOMBuilding::ConfirmPlacement()
 {
     bIsPreview = false;
+    Tags.AddUnique(FName(TEXT("PlacedBuilding")));
     if (Visual)
     {
         Visual->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
