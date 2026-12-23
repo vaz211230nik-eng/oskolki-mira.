@@ -560,6 +560,7 @@ func _begin_placement(kind: String) -> void:
 	_update_placement_preview()
 	game.call("_show_message", "Наведите призрак на свободный квадрат с золотой рамкой и нажмите «ПОСТРОИТЬ».")
 func _tick_building_visuals(delta: float) -> void:
+	var visual_time := float(Time.get_ticks_msec()) * 0.001
 	for building in placed_buildings:
 		if not is_instance_valid(building):
 			continue
@@ -568,19 +569,16 @@ func _tick_building_visuals(delta: float) -> void:
 			wheel.rotate_z(delta * 1.65)
 		var forge_light := building.get_node_or_null("ForgeFlickerLight") as OmniLight3D
 		if is_instance_valid(forge_light):
-			var phase := float(Time.get_ticks_msec()) * 0.001
-			forge_light.light_energy = 0.72 + sin(phase * 7.0) * 0.12 + sin(phase * 13.0) * 0.07
+			forge_light.light_energy = 0.72 + sin(visual_time * 7.0) * 0.12 + sin(visual_time * 13.0) * 0.07
 		var beacon := building.get_node_or_null("LighthouseBeacon") as OmniLight3D
 		if is_instance_valid(beacon):
-			var phase := float(Time.get_ticks_msec()) * 0.001
-			beacon.light_energy = 1.75 + sin(phase * 1.6) * 0.18
+			beacon.light_energy = 1.75 + sin(visual_time * 1.6) * 0.18
 		for child in building.get_children():
 			if child is MeshInstance3D and str(child.name).begins_with("ChimneyPuff"):
 				var base_y := float(child.get_meta("base_y", child.position.y))
-				var phase := float(child.get_meta("phase", 0.0))
-				var t := float(Time.get_ticks_msec()) * 0.001
-				child.position.y = base_y + sin(t * 1.1 + phase) * 0.10
-				var fade := 0.85 + sin(t * 0.8 + phase) * 0.10
+				var puff_phase := float(child.get_meta("phase", 0.0))
+				child.position.y = base_y + sin(visual_time * 1.1 + puff_phase) * 0.10
+				var fade := 0.85 + sin(visual_time * 0.8 + puff_phase) * 0.10
 				child.scale = Vector3.ONE * fade
 
 func _make_building_model(kind: String, preview: bool) -> Node3D:
