@@ -55,6 +55,7 @@ var placed_buildings: Array[Node3D] = []
 var economy_accumulator := 0.0
 var resource_accumulator := 0.0
 var generated_world: Node3D
+var nature_scene_cache: Dictionary = {}
 
 func _ready() -> void:
 	process_priority = 100
@@ -180,6 +181,21 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 		island.add_child(pebble)
 
 func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: RandomNumberGenerator) -> void:
+	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
+	var path := "res://assets/nature/%s.glb" % asset_name
+	var packed := nature_scene_cache.get(path) as PackedScene
+	if packed == null:
+		packed = load(path) as PackedScene
+		if packed != null:
+			nature_scene_cache[path] = packed
+	if packed != null:
+		var instance := packed.instantiate() as Node3D
+		if instance != null:
+			instance.position = position
+			instance.scale = Vector3.ONE * scale_factor * 0.56
+			instance.rotation.y = rng.randf_range(0.0, TAU)
+			parent.add_child(instance)
+			return
 	var trunk := MeshInstance3D.new()
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.10 * scale_factor
@@ -191,7 +207,6 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	trunk.mesh = trunk_mesh
 	trunk.position = position + Vector3(0.0, 0.48 * scale_factor, 0.0)
 	parent.add_child(trunk)
-
 	for layer in range(3):
 		var crown := MeshInstance3D.new()
 		var crown_mesh := CylinderMesh.new()
@@ -200,11 +215,7 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 		crown_mesh.height = (0.82 - layer * 0.06) * scale_factor
 		crown_mesh.radial_segments = 9
 		var crown_material := StandardMaterial3D.new()
-		crown_material.albedo_color = Color(
-			rng.randf_range(0.10, 0.16),
-			rng.randf_range(0.30, 0.43),
-			rng.randf_range(0.14, 0.20)
-		)
+		crown_material.albedo_color = Color(rng.randf_range(0.10, 0.16), rng.randf_range(0.30, 0.43), rng.randf_range(0.14, 0.20))
 		crown_material.roughness = 0.92
 		crown_mesh.material = crown_material
 		crown.mesh = crown_mesh
