@@ -4,9 +4,15 @@ extends Node
 ## свободное размещение и циклическое производство поверх существующего Main.gd.
 
 const BUILDINGS := {
-	"sawmill": {"title": "Лесопилка", "wood": 10, "stone": 0, "crystals": 0, "amount": 2, "interval": 8.0, "capacity": 60},
-	"quarry": {"title": "Каменоломня", "wood": 15, "stone": 10, "crystals": 0, "amount": 1, "interval": 12.0, "capacity": 45},
-	"farm": {"title": "Ферма", "wood": 16, "stone": 5, "crystals": 0, "amount": 3, "interval": 10.0, "capacity": 75}
+	"sawmill": {"title": "Лесопилка", "wood": 10, "stone": 0, "crystals": 0, "coins": 0, "amount": 2, "interval": 8.0, "capacity": 60},
+	"quarry": {"title": "Каменоломня", "wood": 15, "stone": 10, "crystals": 0, "coins": 0, "amount": 1, "interval": 12.0, "capacity": 45},
+	"farm": {"title": "Ферма", "wood": 16, "stone": 5, "crystals": 0, "coins": 0, "amount": 3, "interval": 10.0, "capacity": 75},
+	"house": {"title": "Жилой дом", "wood": 18, "stone": 8, "crystals": 0, "coins": 0, "amount": 1, "interval": 45.0, "capacity": 1},
+	"fishing_hut": {"title": "Рыбацкая хижина", "wood": 14, "stone": 3, "crystals": 0, "coins": 0, "amount": 4, "interval": 16.0, "capacity": 40},
+	"workshop": {"title": "Мастерская", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
+	"market_stall": {"title": "Торговые ряды", "wood": 20, "stone": 8, "crystals": 0, "coins": 0, "amount": 5, "interval": 22.0, "capacity": 50},
+	"inn": {"title": "Прибрежная таверна", "wood": 30, "stone": 14, "crystals": 1, "coins": 0, "amount": 8, "interval": 30.0, "capacity": 80},
+	"dock": {"title": "Пристань", "wood": 26, "stone": 10, "crystals": 0, "coins": 0, "amount": 2, "interval": 35.0, "capacity": 20}
 }
 
 const WATER_SHADER := """
@@ -259,9 +265,9 @@ func _build_placement_ui() -> void:
 	build_panel.anchor_right = 0.5
 	build_panel.anchor_top = 1.0
 	build_panel.anchor_bottom = 1.0
-	build_panel.offset_left = -258
-	build_panel.offset_right = 258
-	build_panel.offset_top = -128
+	build_panel.offset_left = -330
+	build_panel.offset_right = 330
+	build_panel.offset_top = -176
 	build_panel.offset_bottom = -82
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.018, 0.055, 0.07, 0.94)
@@ -275,21 +281,38 @@ func _build_placement_ui() -> void:
 	build_panel.add_theme_stylebox_override("panel", panel_style)
 	build_layer.add_child(build_panel)
 
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 4)
-	build_panel.add_child(row)
-	_add_build_button(row, "ПИЛОРАМА", Callable(self, "_begin_placement").bind("sawmill"))
-	_add_build_button(row, "КАРЬЕР", Callable(self, "_begin_placement").bind("quarry"))
-	_add_build_button(row, "ФЕРМА", Callable(self, "_begin_placement").bind("farm"))
-	_add_build_button(row, "↻ 15°", Callable(self, "_rotate_preview"))
-	_add_build_button(row, "✓", Callable(self, "_confirm_placement"))
-	_add_build_button(row, "✕", Callable(self, "_cancel_placement"))
+	var columns := VBoxContainer.new()
+	columns.add_theme_constant_override("separation", 4)
+	build_panel.add_child(columns)
+	var row_one := HBoxContainer.new()
+	row_one.alignment = BoxContainer.ALIGNMENT_CENTER
+	row_one.add_theme_constant_override("separation", 4)
+	columns.add_child(row_one)
+	_add_build_button(row_one, "ЛЕСОПИЛКА", Callable(self, "_begin_placement").bind("sawmill"))
+	_add_build_button(row_one, "КАРЬЕР", Callable(self, "_begin_placement").bind("quarry"))
+	_add_build_button(row_one, "ФЕРМА", Callable(self, "_begin_placement").bind("farm"))
+	_add_build_button(row_one, "ДОМ", Callable(self, "_begin_placement").bind("house"))
+	var row_two := HBoxContainer.new()
+	row_two.alignment = BoxContainer.ALIGNMENT_CENTER
+	row_two.add_theme_constant_override("separation", 4)
+	columns.add_child(row_two)
+	_add_build_button(row_two, "РЫБАК", Callable(self, "_begin_placement").bind("fishing_hut"))
+	_add_build_button(row_two, "МАСТЕРСКАЯ", Callable(self, "_begin_placement").bind("workshop"))
+	_add_build_button(row_two, "РЫНОК", Callable(self, "_begin_placement").bind("market_stall"))
+	_add_build_button(row_two, "ТАВЕРНА", Callable(self, "_begin_placement").bind("inn"))
+	var row_three := HBoxContainer.new()
+	row_three.alignment = BoxContainer.ALIGNMENT_CENTER
+	row_three.add_theme_constant_override("separation", 4)
+	columns.add_child(row_three)
+	_add_build_button(row_three, "ПРИСТАНЬ", Callable(self, "_begin_placement").bind("dock"))
+	_add_build_button(row_three, "ПОВОРОТ", Callable(self, "_rotate_preview"))
+	_add_build_button(row_three, "ПОСТРОИТЬ", Callable(self, "_confirm_placement"))
+	_add_build_button(row_three, "ОТМЕНА", Callable(self, "_cancel_placement"))
 
 func _add_build_button(parent: Node, caption: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(77, 36)
+	button.custom_minimum_size = Vector2(76, 34)
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", 11)
 	button.pressed.connect(callback)
@@ -308,7 +331,7 @@ func _begin_placement(kind: String) -> void:
 	if not is_instance_valid(game) or not BUILDINGS.has(kind) or bool(game.get("paused")):
 		return
 	var data: Dictionary = BUILDINGS[kind]
-	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals):
+	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
 		game.call("_show_message", "Недостаточно ресурсов для постройки.")
 		game.call("_play_sfx", "deny")
 		return
@@ -417,7 +440,7 @@ func _update_placement_preview() -> void:
 	_set_preview_material(placement_preview, Color(0.18, 0.92, 0.45, 0.48) if placement_valid else Color(0.95, 0.18, 0.16, 0.48))
 
 func _is_valid_placement(point: Vector3) -> bool:
-	if absf(point.x) > 8.0 or absf(point.z) > 6.0:
+	if absf(point.x) > 17.0 or absf(point.z) > 13.0:
 		return false
 	for building in placed_buildings:
 		if is_instance_valid(building) and Vector2(building.position.x, building.position.z).distance_to(Vector2(point.x, point.z)) < 2.7:
@@ -441,6 +464,7 @@ func _confirm_placement() -> void:
 	game.set("wood", int(game.get("wood")) - int(data.wood))
 	game.set("stone", int(game.get("stone")) - int(data.stone))
 	game.set("crystals", int(game.get("crystals")) - int(data.crystals))
+	game.set("coins", int(game.get("coins")) - int(data.coins))
 
 	var building := _make_building_model(placement_kind, false)
 	building.position = placement_preview.position
@@ -469,6 +493,8 @@ func _set_story_flag(kind: String) -> void:
 		"sawmill": game.set("sawmill_built", true)
 		"quarry": game.set("quarry_built", true)
 		"farm": game.set("farm_built", true)
+		"house": game.set("house_built", true)
+		"dock": game.set("market_built", true)
 
 func _cancel_placement() -> void:
 	if is_instance_valid(placement_preview):
@@ -516,6 +542,12 @@ func _tick_production(delta: float) -> void:
 				game.set("stone", mini(9999, int(game.get("stone")) + stored))
 			"farm":
 				game.set("food", mini(9999, int(game.get("food")) + stored))
+			"fishing_hut", "market_stall", "inn", "dock":
+				game.set("coins", mini(999999, int(game.get("coins")) + stored))
+			"workshop":
+				game.set("wood", mini(9999, int(game.get("wood")) + stored))
+			"house":
+				game.set("workers", mini(int(game.get("worker_capacity")), int(game.get("workers")) + stored))
 		building.set_meta("stored_output", 0)
 		changed = true
 	if changed:
