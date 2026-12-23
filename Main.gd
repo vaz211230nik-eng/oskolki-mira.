@@ -46,11 +46,11 @@ func _build_world() -> void:
 
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = Sky.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.48, 0.68, 0.86)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.55, 0.65, 0.82)
-	environment.ambient_light_energy = 0.7
+	environment.ambient_light_color = Color(0.72, 0.78, 0.88)
+	environment.ambient_light_energy = 0.9
 	env.environment = environment
 	add_child(env)
 
@@ -156,10 +156,12 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(12, 14, 16)
-	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 19
+	camera.near = 0.1
+	camera.far = 200.0
 	add_child(camera)
+	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.current = true
 
 func _build_ui() -> void:
