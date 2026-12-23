@@ -109,7 +109,7 @@ void AOMPlayerController::UpdatePlacementPreview()
     if (!PlacementPreview) return;
     FVector WorldOrigin, WorldDirection;
     FHitResult Hit;
-    bool bHit = GetHitResultUnderFinger(ETouchIndex::Touch1, Hit, ECC_Visibility);
+    bool bHit = GetHitResultUnderFinger(ETouchIndex::Touch1, ECC_Visibility, false, Hit);
     if (!bHit)
     {
         if (!DeprojectMousePositionToWorld(WorldOrigin, WorldDirection)) return;
