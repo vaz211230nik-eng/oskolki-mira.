@@ -132,7 +132,16 @@ void AOMPlayerController::UpdatePlacementPreview()
         FCollisionShape Shape = FCollisionShape::MakeBox(FVector(110.f, 110.f, 70.f));
         FCollisionQueryParams OverlapParams;
         OverlapParams.AddIgnoredActor(PlacementPreview);
-        bPlacementValid = !GetWorld()->OverlapMultiByChannel(Overlaps, Position, FQuat::Identity, ECC_WorldStatic, Shape, OverlapParams);
+        GetWorld()->OverlapMultiByChannel(Overlaps, Position, FQuat::Identity, ECC_WorldStatic, Shape, OverlapParams);
+        bPlacementValid = true;
+        for (const FOverlapResult& Overlap : Overlaps)
+        {
+            if (Overlap.GetActor() && Overlap.GetActor()->ActorHasTag(FName(TEXT("PlacedBuilding"))))
+            {
+                bPlacementValid = false;
+                break;
+            }
+        }
         PlacementPreview->SetPreviewValidity(bPlacementValid);
     }
     else bPlacementValid = false;
