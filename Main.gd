@@ -58,6 +58,8 @@ var hud_label: Label
 var message_label: Label
 var pause_button: Button
 var build_button: Button
+var action_bar_ui: PanelContainer
+var camera_help_label: Label
 var world_root: Node3D
 var audio_player: AudioStreamPlayer
 var camera_target := Vector3.ZERO
@@ -97,6 +99,10 @@ func _ready() -> void:
 	_show_main_menu()
 
 func _process(delta: float) -> void:
+	if is_instance_valid(action_bar_ui):
+		action_bar_ui.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
+	if is_instance_valid(camera_help_label):
+		camera_help_label.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
 	if not game_started or paused:
 		return
 	play_time += delta
@@ -126,7 +132,7 @@ func _build_world() -> void:
 	sky_material.sky_horizon_color = Color(0.83,0.72,0.56)
 	sky_material.ground_bottom_color = Color(0.055,0.12,0.16)
 	sky_material.ground_horizon_color = Color(0.48,0.57,0.54)
-	sky_material.energy_multiplier = 0.95
+	sky_material.sky_energy_multiplier = 0.95
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -334,6 +340,7 @@ func _build_ui() -> void:
 	message_label.add_theme_color_override("font_color", Color(0.94, 0.94, 0.84))
 	layer.add_child(message_label)
 	var action_bar := PanelContainer.new()
+	action_bar_ui = action_bar
 	action_bar.anchor_left = 0.5
 	action_bar.anchor_right = 0.5
 	action_bar.anchor_top = 1.0
@@ -370,6 +377,7 @@ func _build_ui() -> void:
 	settings_button.pressed.connect(_open_settings_from_game)
 	buttons.add_child(settings_button)
 	var help := Label.new()
+	camera_help_label = help
 	help.text = "Один палец — перемещение карты • два пальца — поворот и масштаб"
 	help.anchor_left = 0.5
 	help.anchor_right = 0.5
