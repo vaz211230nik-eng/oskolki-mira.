@@ -969,33 +969,47 @@ func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, 
 	return _add_nature_asset_to_parent(world_root, asset_name, pos, scale_factor, rotation_y)
 
 func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Собираемое дерево"
+	body.position = pos
+	body.set_meta("resource_kind", "forest")
+	body.set_meta("depleted", false)
+	body.set_meta("charges", 3)
+	body.set_meta("depleted_until", 0.0)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
 	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
-	if _spawn_nature_asset(asset_name, pos, scale_factor * 0.56, rng.randf_range(0.0, TAU)):
-		return
-	var trunk := MeshInstance3D.new()
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.10 * scale_factor
-	trunk_mesh.bottom_radius = 0.16 * scale_factor
-	trunk_mesh.height = 1.15 * scale_factor
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.28, 0.16, 0.09)
-	trunk_mat.roughness = 0.96
-	trunk_mesh.material = trunk_mat
-	trunk.mesh = trunk_mesh
-	trunk.position = pos + Vector3(0, 0.56 * scale_factor, 0)
-	world_root.add_child(trunk)
-	for layer in range(3):
+	if not _add_nature_asset_to_parent(visual, asset_name, Vector3.ZERO, scale_factor * 0.56, rng.randf_range(0.0, TAU)):
+		var trunk := MeshInstance3D.new()
+		var trunk_mesh := CylinderMesh.new()
+		trunk_mesh.top_radius = 0.10 * scale_factor
+		trunk_mesh.bottom_radius = 0.16 * scale_factor
+		trunk_mesh.height = 1.15 * scale_factor
+		var trunk_mat := StandardMaterial3D.new()
+		trunk_mat.albedo_color = Color(0.28, 0.16, 0.09)
+		trunk_mesh.material = trunk_mat
+		trunk.mesh = trunk_mesh
+		trunk.position.y = 0.56 * scale_factor
+		visual.add_child(trunk)
 		var crown := MeshInstance3D.new()
 		var crown_mesh := SphereMesh.new()
-		crown_mesh.radius = (0.48 - layer * 0.045) * scale_factor
-		crown_mesh.height = (0.92 - layer * 0.08) * scale_factor
+		crown_mesh.radius = 0.48 * scale_factor
+		crown_mesh.height = 0.92 * scale_factor
 		var crown_mat := StandardMaterial3D.new()
-		crown_mat.albedo_color = Color(0.075 + layer * 0.018, 0.25 + layer * 0.035, 0.12 + layer * 0.012)
-		crown_mat.roughness = 0.94
+		crown_mat.albedo_color = Color(0.09, 0.30, 0.15)
 		crown_mesh.material = crown_mat
 		crown.mesh = crown_mesh
-		crown.position = pos + Vector3(0.0, (1.15 + layer * 0.28) * scale_factor, 0.0)
-		world_root.add_child(crown)
+		crown.position.y = 1.15 * scale_factor
+		visual.add_child(crown)
+	var collision := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = maxf(0.82, scale_factor * 1.05)
+	collision.shape = shape
+	collision.position.y = maxf(0.72, scale_factor * 0.9)
+	body.add_child(collision)
+	world_root.add_child(body)
+	resource_nodes.append(body)
 
 func _add_grass_clump(pos: Vector3) -> void:
 	if _spawn_nature_asset("q-stylized-nature-grass-common-short", pos, rng.randf_range(0.62, 0.9), rng.randf_range(0.0, TAU)):
@@ -1014,23 +1028,79 @@ func _add_grass_clump(pos: Vector3) -> void:
 		world_root.add_child(blade)
 
 func _add_small_bush(pos: Vector3) -> void:
-	if _spawn_nature_asset("q-stylized-nature-bush-common", pos, rng.randf_range(0.48, 0.72), rng.randf_range(0.0, TAU)):
-		return
-	for i in range(3):
-		var leaf := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = rng.randf_range(0.2,0.32)
-		mesh.height = mesh.radius*1.35
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.12,rng.randf_range(0.28,0.42),0.15)
-		mesh.material = mat
-		leaf.mesh = mesh
-		leaf.position = pos+Vector3(rng.randf_range(-0.22,0.22),mesh.radius*0.7,rng.randf_range(-0.22,0.22))
-		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world_root.add_child(leaf)
+	var body := StaticBody3D.new()
+	body.name = "Собираемый ягодный куст"
+	body.position = pos
+	body.set_meta("resource_kind", "berries")
+	body.set_meta("depleted", false)
+	body.set_meta("charges", 3)
+	body.set_meta("depleted_until", 0.0)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	var bush_scale := rng.randf_range(0.48, 0.72)
+	if not _add_nature_asset_to_parent(visual, "q-stylized-nature-bush-common", Vector3.ZERO, bush_scale, rng.randf_range(0.0, TAU)):
+		for i in range(3):
+			var leaf := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius = rng.randf_range(0.2, 0.32)
+			mesh.height = mesh.radius * 1.35
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.12, rng.randf_range(0.28, 0.42), 0.15)
+			mesh.material = mat
+			leaf.mesh = mesh
+			leaf.position = Vector3(rng.randf_range(-0.22, 0.22), mesh.radius * 0.7, rng.randf_range(-0.22, 0.22))
+			visual.add_child(leaf)
+	for i in range(5):
+		var berry := MeshInstance3D.new()
+		var berry_mesh := SphereMesh.new()
+		berry_mesh.radius = 0.065
+		var berry_material := StandardMaterial3D.new()
+		berry_material.albedo_color = Color(0.83, 0.12, 0.18)
+		berry_mesh.material = berry_material
+		berry.mesh = berry_mesh
+		berry.position = Vector3(rng.randf_range(-0.30, 0.30), rng.randf_range(0.22, 0.52), rng.randf_range(-0.30, 0.30))
+		visual.add_child(berry)
+	var collision := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 0.76
+	collision.shape = shape
+	collision.position.y = 0.45
+	body.add_child(collision)
+	world_root.add_child(body)
+	resource_nodes.append(body)
 
 func _add_decorative_rock(pos: Vector3) -> void:
-	_spawn_nature_asset("q-stylized-nature-rock-medium-1", pos, rng.randf_range(0.28, 0.58), rng.randf_range(0.0, TAU))
+	var body := StaticBody3D.new()
+	body.name = "Собираемый каменный участок"
+	body.position = pos
+	body.set_meta("resource_kind", "stone")
+	body.set_meta("depleted", false)
+	body.set_meta("charges", 2)
+	body.set_meta("depleted_until", 0.0)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	var rock_scale := rng.randf_range(0.28, 0.58)
+	if not _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3.ZERO, rock_scale, rng.randf_range(0.0, TAU)):
+		var fallback := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.55
+		mesh.height = 0.75
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.42, 0.45, 0.48)
+		mesh.material = material
+		fallback.mesh = mesh
+		fallback.position.y = 0.28
+		visual.add_child(fallback)
+	var collision := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 0.78
+	collision.shape = shape
+	collision.position.y = 0.32
+	body.add_child(collision)
+	world_root.add_child(body)
+	resource_nodes.append(body)
 
 func _add_small_flower(pos: Vector3) -> void:
 	var stem := MeshInstance3D.new()
