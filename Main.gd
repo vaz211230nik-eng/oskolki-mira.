@@ -882,12 +882,6 @@ void fragment() {
 		var rock_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(rock_pos, 2.7) and _is_resource_spot_clear(rock_pos, 2.0):
 			_add_decorative_rock(rock_pos)
-	if sawmill_built: _spawn_building("sawmill")
-	if farm_built: _spawn_building("farm")
-	if house_built: _spawn_building("house")
-	if quarry_built: _spawn_building("quarry")
-	if market_built: _spawn_building("market")
-	if lighthouse_built: _spawn_building("lighthouse")
 
 func _add_special_resource(kind: String, pos: Vector3) -> void:
 	var body := StaticBody3D.new()
