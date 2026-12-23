@@ -21,7 +21,8 @@ const BUILDINGS := {
 	"forge": {"title": "Кузница", "description": "Расходует 1 железо и выпускает 8 монет каждые 32 секунды.", "wood": 24, "stone": 16, "crystals": 1, "coins": 18, "iron": 4, "amount": 8, "interval": 32.0, "capacity": 64},
 	"market_stall": {"title": "Торговые ряды", "description": "Приносят 5 монет каждые 22 секунды от торговли.", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
 	"inn": {"title": "Прибрежная таверна", "description": "Приносит 8 монет каждые 30 секунд за услуги.", "wood": 30, "stone": 14, "crystals": 1, "coins": 25, "amount": 8, "interval": 30.0, "capacity": 80},
-	"dock": {"title": "Пристань", "description": "Приносит 2 монеты каждые 35 секунд и открывает обмен.", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20}
+	"dock": {"title": "Пристань", "description": "Приносит 2 монеты каждые 35 секунд и открывает торговлю и морские экспедиции.", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20},
+	"lighthouse": {"title": "Маяк", "description": "Открывает дальние морские маршруты и завершает первую главу восстановления архипелага.", "wood": 42, "stone": 38, "crystals": 4, "coins": 30, "amount": 0, "interval": 9999.0, "capacity": 1}
 }
 
 const WATER_SHADER := """
@@ -375,8 +376,8 @@ func _build_placement_ui() -> void:
 	catalog_panel = PanelContainer.new()
 	catalog_panel.anchor_left = 0.04
 	catalog_panel.anchor_right = 0.96
-	catalog_panel.anchor_top = 0.12
-	catalog_panel.anchor_bottom = 0.88
+	catalog_panel.anchor_top = 0.15
+	catalog_panel.anchor_bottom = 0.83
 	catalog_panel.offset_left = 0
 	catalog_panel.offset_right = 0
 	catalog_panel.offset_top = 0
@@ -450,7 +451,7 @@ func _populate_catalog(category: String) -> void:
 		child.queue_free()
 	var groups := {
 		"Ресурсы": ["sawmill", "quarry", "farm", "workshop", "iron_mine"],
-		"Поселение": ["house", "inn"],
+		"Поселение": ["house", "inn", "lighthouse"],
 		"Торговля": ["fishing_hut", "market_stall", "dock", "forge"]
 	}
 	for kind in groups.get(category, []):
@@ -690,6 +691,24 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			_add_cylinder_vertical(root, Vector3(0.0, 0.95, 1.18), 0.055, 1.35, Color(0.31, 0.20, 0.12), "wood")
 			_add_box_part(root, Vector3(0.20, 1.12, 1.18), Vector3(0.42, 0.50, 0.05), Color(0.88, 0.82, 0.67), "canvas")
 			_add_rope_line(root, Vector3(-1.24, 0.72, 0.78), Vector3(1.24, 0.72, 0.78), 0.025, Color(0.72, 0.59, 0.40))
+		"lighthouse":
+			_add_foundation(root, 2.9, 2.8, Color(0.49, 0.48, 0.43))
+			_add_cylinder_vertical(root, Vector3(0.0, 1.05, 0.0), 0.82, 1.55, Color(0.80, 0.73, 0.58), "plaster")
+			_add_cylinder_vertical(root, Vector3(0.0, 2.20, 0.0), 0.66, 0.95, Color(0.76, 0.24, 0.17), "plaster")
+			_add_cylinder_vertical(root, Vector3(0.0, 2.94, 0.0), 0.56, 0.56, Color(0.83, 0.76, 0.61), "plaster")
+			_add_cylinder_vertical(root, Vector3(0.0, 3.28, 0.0), 0.65, 0.16, Color(0.29, 0.21, 0.15), "wood")
+			_add_cylinder_vertical(root, Vector3(0.0, 3.57, 0.0), 0.45, 0.48, Color(0.16, 0.22, 0.24), "glass")
+			_add_cylinder_vertical(root, Vector3(0.0, 3.84, 0.0), 0.55, 0.10, Color(0.30, 0.22, 0.15), "metal")
+			_add_cylinder_vertical(root, Vector3(0.0, 4.12, 0.0), 0.28, 0.52, Color(0.37, 0.24, 0.16), "roof")
+			_add_box_part(root, Vector3(0.0, 1.02, 0.82), Vector3(0.32, 0.64, 0.10), Color(0.28, 0.20, 0.13), "wood")
+			_add_window(root, Vector3(0.0, 2.92, 0.59), Vector2(0.35, 0.44))
+			_add_glow(root, Vector3(0.0, 3.56, 0.0), 0.22, Color(0.50, 0.86, 1.0))
+			var lighthouse_light := OmniLight3D.new()
+			lighthouse_light.position = Vector3(0.0, 3.60, 0.0)
+			lighthouse_light.light_color = Color(0.48, 0.82, 1.0)
+			lighthouse_light.light_energy = 2.2
+			lighthouse_light.omni_range = 10.0
+			root.add_child(lighthouse_light)
 	if preview:
 		_set_preview_material(root, Color(0.20, 0.92, 0.53, 0.48))
 	return root
@@ -804,7 +823,7 @@ func _add_beam_tool(parent: Node3D, start: Vector3, finish: Vector3, width: floa
 	beam.mesh = mesh
 	beam.material_override = _get_surface_material("wood", color)
 	beam.position = (start + finish) * 0.5
-	beam.basis = Basis.looking_at(direction.normalized(), Vector3.FORWARD) * Basis(Vector3(0.0, 0.0, 0.0))
+	beam.quaternion = Quaternion(Vector3.UP, direction.normalized())
 	parent.add_child(beam)
 
 func _add_rope_line(parent: Node3D, start: Vector3, finish: Vector3, radius: float, color: Color) -> void:
@@ -987,7 +1006,7 @@ func _island_name_at(point: Vector3) -> String:
 
 func _nearest_build_plot(point: Vector3) -> Variant:
 	var nearest: Variant = null
-	var best_distance := 2.65
+	var best_distance := 2.85
 	for plot in BUILD_PLOT_POSITIONS:
 		var distance := Vector2(point.x, point.z).distance_to(Vector2(plot.x, plot.z))
 		if distance <= best_distance:
@@ -1071,6 +1090,7 @@ func _set_story_flag(kind: String) -> void:
 		"iron_mine": game.set("mine_built", true)
 		"forge": game.set("forge_built", true)
 		"dock": game.set("market_built", true)
+		"lighthouse": game.set("lighthouse_built", true)
 
 func _cancel_placement() -> void:
 	if is_instance_valid(placement_preview):
@@ -1208,5 +1228,6 @@ func get_building_status(collider: Node) -> String:
 		"iron_mine": output_resource = "железа"
 		"forge", "fishing_hut", "market_stall", "inn", "dock": output_resource = "монет"
 		"house": output_resource = "жителей"
+		"lighthouse": output_resource = "сигнал маяка"
 	var input_note := " • расходует 1 железо за цикл" if kind == "forge" else ""
 	return "%s • +%d %s каждые %.0f сек.%s • запас %d/%d" % [title, amount, output_resource, interval, input_note, stored, capacity]
