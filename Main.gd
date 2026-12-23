@@ -566,7 +566,12 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 	if hit.is_empty():
 		return
 	var collider: Object = hit.get("collider")
-	if not collider is Node or not collider.has_meta("resource_kind"):
+	if not collider is Node:
+		return
+	if collider.has_meta("building_type") and is_instance_valid(UnrealSystems):
+		_show_message(UnrealSystems.get_building_status(collider))
+		return
+	if not collider.has_meta("resource_kind"):
 		return
 	if collider.get_meta("depleted", false):
 		_show_message("Этот участок истощён. Он восстановится позже.")
