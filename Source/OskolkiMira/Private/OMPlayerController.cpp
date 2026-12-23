@@ -104,6 +104,34 @@ void AOMPlayerController::BeginBuildingPlacement(TSubclassOf<AOMBuilding> Buildi
     }
 }
 
+void AOMPlayerController::BeginBuildingPlacementByType(EOMBuildingType BuildingType)
+{
+    BeginBuildingPlacement(AOMBuilding::StaticClass());
+    if (!PlacementPreview) return;
+
+    PlacementPreview->BuildingType = BuildingType;
+    switch (BuildingType)
+    {
+        case EOMBuildingType::Sawmill:
+            PlacementPreview->ProductionAmount = 2;
+            PlacementPreview->ProductionInterval = 8.f;
+            PlacementPreview->StorageCapacity = 60;
+            break;
+        case EOMBuildingType::Quarry:
+            PlacementPreview->ProductionAmount = 1;
+            PlacementPreview->ProductionInterval = 12.f;
+            PlacementPreview->StorageCapacity = 45;
+            break;
+        case EOMBuildingType::Farm:
+            PlacementPreview->ProductionAmount = 3;
+            PlacementPreview->ProductionInterval = 10.f;
+            PlacementPreview->StorageCapacity = 75;
+            break;
+        default:
+            break;
+    }
+}
+
 void AOMPlayerController::UpdatePlacementPreview()
 {
     if (!PlacementPreview) return;
@@ -129,7 +157,7 @@ void AOMPlayerController::UpdatePlacementPreview()
         Position.Z += 65.f;
         PlacementPreview->SetActorLocation(Position);
         TArray<FOverlapResult> Overlaps;
-        FCollisionShape Shape = FCollisionShape::MakeBox(FVector(110.f, 110.f, 70.f));
+        const FCollisionShape Shape = FCollisionShape::MakeBox(FVector(110.f, 110.f, 70.f));
         FCollisionQueryParams OverlapParams;
         OverlapParams.AddIgnoredActor(PlacementPreview);
         GetWorld()->OverlapMultiByChannel(Overlaps, Position, FQuat::Identity, ECC_WorldStatic, Shape, OverlapParams);
@@ -144,7 +172,11 @@ void AOMPlayerController::UpdatePlacementPreview()
         }
         PlacementPreview->SetPreviewValidity(bPlacementValid);
     }
-    else bPlacementValid = false;
+    else
+    {
+        bPlacementValid = false;
+        PlacementPreview->SetPreviewValidity(false);
+    }
 }
 
 void AOMPlayerController::RotatePlacement(float Degrees)
@@ -166,6 +198,7 @@ void AOMPlayerController::CancelBuildingPlacement()
     PlacementPreview = nullptr;
     ActiveBuildingClass = nullptr;
 }
+
 void AOMPlayerController::UpdateResourceHUD(int32 Wood, int32 Stone, int32 Food, int32 Crystals, int32 Population)
 {
     if (HUDWidget) HUDWidget->SetResources(Wood, Stone, Food, Crystals, Population);
