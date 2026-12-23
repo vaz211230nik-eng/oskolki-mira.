@@ -19,11 +19,18 @@ var message_label: Label
 var pause_button: Button
 var build_button: Button
 var world_root: Node3D
+var audio_player: AudioStreamPlayer
+var camera_target := Vector3.ZERO
+var camera_dragging := false
+var last_pointer := Vector2.ZERO
+var camera_zoom := 19.0
 
 func _ready() -> void:
 	_build_world()
 	_build_camera()
 	_build_ui()
+	_build_audio()
+	_update_camera_transform()
 	_update_ui()
 
 func _process(delta: float) -> void:
@@ -155,9 +162,8 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.position = Vector3(12, 14, 16)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 19
+	camera.size = camera_zoom
 	camera.near = 0.1
 	camera.far = 200.0
 	add_child(camera)
@@ -196,15 +202,37 @@ func _build_ui() -> void:
 	layer.add_child(help)
 
 func _unhandled_input(event: InputEvent) -> void:
-	var screen_pos := Vector2.ZERO
-	var pressed := false
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		screen_pos = event.position
-		pressed = true
-	elif event is InputEventScreenTouch and event.pressed:
-		screen_pos = event.position
-		pressed = true
-	if not pressed or paused:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				camera_dragging = true
+				last_pointer = event.position
+			else:
+				if camera_dragging and (event.position - last_pointer).length() < 12.0:
+					_handle_world_tap(event.position)
+				camera_dragging = false
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_set_zoom(camera_zoom - 1.2)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_set_zoom(camera_zoom + 1.2)
+	elif event is InputEventMouseMotion and camera_dragging:
+		_pan_camera(event.position - last_pointer)
+		last_pointer = event.position
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			last_pointer = event.position
+			camera_dragging = true
+		else:
+			if camera_dragging and (event.position - last_pointer).length() < 18.0:
+				_handle_world_tap(event.position)
+			camera_dragging = false
+	elif event is InputEventScreenDrag:
+		_pan_camera(event.relative)
+	elif event is InputEventMagnifyGesture:
+		_set_zoom(camera_zoom / event.factor)
+
+func _handle_world_tap(screen_pos: Vector2) -> void:
+	if paused:
 		return
 	var origin := camera.project_ray_origin(screen_pos)
 	var direction := camera.project_ray_normal(screen_pos)
@@ -216,15 +244,90 @@ func _unhandled_input(event: InputEvent) -> void:
 	if collider is Node and collider.has_meta("resource_kind"):
 		if collider.get_meta("depleted"):
 			_show_message("Этот участок уже истощён.")
+			_play_sfx("deny")
 			return
 		var kind: String = collider.get_meta("resource_kind")
 		if kind == "forest":
 			wood += 5
-			_show_message("Добыто 5 дерева.")
+			_show_message("Добыто 5 дерева!")
+			_spawn_feedback(collider.global_position + Vector3.UP * 2.5, "+5 ДЕРЕВА", Color(0.45, 0.9, 0.48))
+			_play_sfx("wood")
 		else:
 			stone += 2
-			_show_message("Добыто 2 камня.")
+			_show_message("Добыто 2 камня!")
+			_spawn_feedback(collider.global_position + Vector3.UP * 2.0, "+2 КАМНЯ", Color(0.72, 0.82, 1.0))
+			_play_sfx("stone")
 		_update_ui()
+
+func _pan_camera(delta: Vector2) -> void:
+	var scale := camera_zoom / 700.0
+	camera_target += (-camera.global_transform.basis.x * delta.x + camera.global_transform.basis.z * delta.y) * scale
+	camera_target.x = clampf(camera_target.x, -9.0, 9.0)
+	camera_target.z = clampf(camera_target.z, -8.0, 8.0)
+	_update_camera_transform()
+
+func _set_zoom(value: float) -> void:
+	camera_zoom = clampf(value, 10.0, 29.0)
+	camera.size = camera_zoom
+
+func _update_camera_transform() -> void:
+	if not is_instance_valid(camera):
+		return
+	camera.position = camera_target + Vector3(12, 14, 16)
+	camera.look_at(camera_target, Vector3.UP)
+
+func _spawn_feedback(world_position: Vector3, text_value: String, tint: Color) -> void:
+	var popup := Label3D.new()
+	popup.text = text_value
+	popup.font_size = 64
+	popup.pixel_size = 0.006
+	popup.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	popup.modulate = tint
+	popup.outline_size = 10
+	popup.outline_modulate = Color(0.08, 0.1, 0.12, 1)
+	popup.position = world_position
+	world_root.add_child(popup)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(popup, "position:y", world_position.y + 1.2, 0.9)
+	tween.tween_property(popup, "modulate:a", 0.0, 0.9)
+	tween.chain().tween_callback(popup.queue_free)
+
+func _build_audio() -> void:
+	audio_player = AudioStreamPlayer.new()
+	audio_player.volume_db = -7.0
+	add_child(audio_player)
+
+func _play_sfx(kind: String) -> void:
+	if not is_instance_valid(audio_player):
+		return
+	var frequency := 520.0
+	var duration := 0.16
+	if kind == "stone":
+		frequency = 310.0
+		duration = 0.2
+	elif kind == "deny":
+		frequency = 145.0
+		duration = 0.12
+	elif kind == "build":
+		frequency = 420.0
+		duration = 0.34
+	var sample_rate := 22050
+	var count := int(sample_rate * duration)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in range(count):
+		var t := float(i) / sample_rate
+		var envelope := (1.0 - float(i) / count) * minf(1.0, float(i) / 80.0)
+		var sample := sin(TAU * frequency * t) * envelope * 0.42
+		bytes.encode_s16(i * 2, int(sample * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = bytes
+	audio_player.stream = stream
+	audio_player.play()
 
 func _build_sawmill() -> void:
 	if paused:
@@ -249,6 +352,7 @@ func _toggle_pause() -> void:
 	paused = not paused
 	pause_button.text = "Продолжить" if paused else "Пауза"
 	_show_message("Игра на паузе." if paused else "Игра продолжается.")
+	_play_sfx("deny" if paused else "build")
 
 func _show_message(value: String) -> void:
 	selected_label = value
