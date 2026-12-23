@@ -725,9 +725,11 @@ func _tick_production(delta: float) -> void:
 				game.set("wood", mini(9999, int(game.get("wood")) + stored))
 			"quarry":
 				game.set("stone", mini(9999, int(game.get("stone")) + stored))
+			"iron_mine":
+				game.set("iron", mini(9999, int(game.get("iron")) + stored))
 			"farm":
 				game.set("food", mini(9999, int(game.get("food")) + stored))
-			"fishing_hut", "market_stall", "inn", "dock":
+			"fishing_hut", "market_stall", "inn", "dock", "forge":
 				game.set("coins", mini(999999, int(game.get("coins")) + stored))
 			"workshop":
 				game.set("wood", mini(9999, int(game.get("wood")) + stored))
