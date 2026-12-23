@@ -633,7 +633,8 @@ func _pan_camera(delta: Vector2) -> void:
 	right = right.normalized()
 	backward = backward.normalized()
 	var sensitivity := camera_zoom / 2350.0
-	camera_target += (-right * delta.x + backward * delta.y) * sensitivity
+	# Inverted drag: the world follows the finger instead of moving against it.
+	camera_target += (right * delta.x - backward * delta.y) * sensitivity
 	camera_target.x = clampf(camera_target.x, -29.0, 29.0)
 	camera_target.z = clampf(camera_target.z, -29.0, 29.0)
 	_update_camera_transform()
