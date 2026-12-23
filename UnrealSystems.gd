@@ -10,9 +10,9 @@ const BUILDINGS := {
 	"house": {"title": "Жилой дом", "wood": 18, "stone": 8, "crystals": 0, "coins": 0, "amount": 1, "interval": 45.0, "capacity": 1},
 	"fishing_hut": {"title": "Рыбацкая хижина", "wood": 14, "stone": 3, "crystals": 0, "coins": 0, "amount": 4, "interval": 16.0, "capacity": 40},
 	"workshop": {"title": "Мастерская", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
-	"market_stall": {"title": "Торговые ряды", "wood": 20, "stone": 8, "crystals": 0, "coins": 0, "amount": 5, "interval": 22.0, "capacity": 50},
-	"inn": {"title": "Прибрежная таверна", "wood": 30, "stone": 14, "crystals": 1, "coins": 0, "amount": 8, "interval": 30.0, "capacity": 80},
-	"dock": {"title": "Пристань", "wood": 26, "stone": 10, "crystals": 0, "coins": 0, "amount": 2, "interval": 35.0, "capacity": 20}
+	"market_stall": {"title": "Торговые ряды", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
+	"inn": {"title": "Прибрежная таверна", "wood": 30, "stone": 14, "crystals": 1, "coins": 25, "amount": 8, "interval": 30.0, "capacity": 80},
+	"dock": {"title": "Пристань", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20}
 }
 
 const WATER_SHADER := """
@@ -369,6 +369,29 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			for r in range(3):
 				for c in range(4):
 					_add_box_part(root, Vector3(-0.88 + c * 0.58, 0.34, -0.68 + r * 0.56), Vector3(0.13, 0.42, 0.13), Color(0.35, 0.62, 0.24))
+		"house":
+			_add_box_part(root, Vector3(0, 0.72, 0), Vector3(1.9, 1.35, 1.7), Color(0.72, 0.57, 0.38))
+			_add_box_part(root, Vector3(0, 1.55, 0), Vector3(2.15, 0.22, 1.95), Color(0.38, 0.20, 0.15))
+			_add_box_part(root, Vector3(0, 1.95, 0), Vector3(0.18, 0.9, 1.95), Color(0.38, 0.20, 0.15))
+		"fishing_hut":
+			_add_box_part(root, Vector3(0, 0.48, 0), Vector3(1.7, 0.8, 1.35), Color(0.52, 0.34, 0.20))
+			_add_box_part(root, Vector3(0, 1.0, 0), Vector3(2.0, 0.16, 1.6), Color(0.32, 0.22, 0.15))
+			_add_cylinder_part(root, Vector3(0.65, 0.7, 0.95), 0.06, 1.5, Color(0.25, 0.17, 0.11))
+		"workshop":
+			_add_box_part(root, Vector3(0, 0.65, 0), Vector3(2.2, 1.1, 1.8), Color(0.43, 0.31, 0.22))
+			_add_box_part(root, Vector3(0, 1.28, 0), Vector3(2.45, 0.18, 2.0), Color(0.27, 0.25, 0.23))
+		"market_stall":
+			_add_box_part(root, Vector3(0, 0.45, 0), Vector3(2.2, 0.12, 1.35), Color(0.42, 0.27, 0.16))
+			_add_cylinder_part(root, Vector3(-0.85, 1.0, -0.45), 0.07, 1.2, Color(0.30, 0.20, 0.12))
+			_add_cylinder_part(root, Vector3(0.85, 1.0, -0.45), 0.07, 1.2, Color(0.30, 0.20, 0.12))
+			_add_box_part(root, Vector3(0, 1.55, -0.45), Vector3(2.1, 0.12, 1.25), Color(0.72, 0.32, 0.20))
+		"inn":
+			_add_box_part(root, Vector3(0, 0.8, 0), Vector3(2.5, 1.5, 2.0), Color(0.52, 0.34, 0.22))
+			_add_box_part(root, Vector3(0, 1.65, 0), Vector3(2.8, 0.2, 2.3), Color(0.26, 0.18, 0.14))
+		"dock":
+			_add_box_part(root, Vector3(0, 0.1, 0), Vector3(2.8, 0.22, 2.4), Color(0.39, 0.27, 0.17))
+			for i in range(4):
+				_add_box_part(root, Vector3(-1.0 + i * 0.66, 0.42, 0), Vector3(0.12, 0.55, 0.12), Color(0.28, 0.18, 0.11))
 	if preview:
 		_set_preview_material(root, Color(0.20, 0.92, 0.53, 0.48))
 	return root
