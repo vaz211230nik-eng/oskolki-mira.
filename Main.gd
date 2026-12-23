@@ -1460,36 +1460,76 @@ func _make_overlay(title: String) -> Dictionary:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(450,300)
+	panel.custom_minimum_size = Vector2(450, 300)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07,0.12,0.12,0.99)
-	style.border_color = Color(0.63,0.54,0.35,0.9)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(14)
+	style.bg_color = Color(0.026, 0.073, 0.083, 0.985)
+	style.border_color = Color(0.72, 0.60, 0.38, 0.96)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(18)
+	style.shadow_color = Color(0.0, 0.015, 0.025, 0.72)
+	style.shadow_size = 12
 	style.content_margin_left = 15
 	style.content_margin_right = 15
-	style.content_margin_top = 12
+	style.content_margin_top = 14
 	style.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel",style)
+	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation",8)
+	column.add_theme_constant_override("separation", 8)
 	panel.add_child(column)
+	var crest := Label.new()
+	crest.text = "◆     ОСКОЛКИ МИРА     ◆"
+	crest.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crest.add_theme_font_size_override("font_size", 8)
+	crest.add_theme_color_override("font_color", Color(0.66, 0.76, 0.68))
+	column.add_child(crest)
 	var heading := Label.new()
 	heading.text = title
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size",25)
-	heading.add_theme_color_override("font_color",Color(0.94,0.83,0.57))
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.add_theme_font_size_override("font_size", 23)
+	heading.add_theme_color_override("font_color", Color(0.98, 0.84, 0.56))
+	heading.add_theme_color_override("font_outline_color", Color(0.08, 0.11, 0.11, 1.0))
+	heading.add_theme_constant_override("outline_size", 2)
 	column.add_child(heading)
+	var divider := ColorRect.new()
+	divider.custom_minimum_size = Vector2(220, 2)
+	divider.color = Color(0.65, 0.51, 0.30, 0.9)
+	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(divider)
 	return {"overlay":overlay,"column":column,"panel":panel}
 
-func _menu_button(parent: Node, title: String, callback: Callable, size := Vector2(300,44)) -> Button:
+func _menu_button(parent: Node, title: String, callback: Callable, size := Vector2(300, 44)) -> Button:
 	var button := Button.new()
 	button.text = title
 	button.custom_minimum_size = size
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size",15)
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_color_override("font_color", Color(0.96, 0.93, 0.82))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 0.91, 0.68))
+	button.add_theme_color_override("font_pressed_color", Color(0.82, 0.90, 0.81))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.075, 0.17, 0.18, 0.98)
+	normal.border_color = Color(0.38, 0.63, 0.56, 0.94)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(11)
+	normal.content_margin_left = 8
+	normal.content_margin_right = 8
+	normal.content_margin_top = 5
+	normal.content_margin_bottom = 5
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.13, 0.27, 0.26, 1.0)
+	hover.border_color = Color(0.84, 0.69, 0.43, 0.98)
+	button.add_theme_stylebox_override("hover", hover)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.21, 0.34, 0.29, 1.0)
+	button.add_theme_stylebox_override("pressed", pressed)
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.055, 0.09, 0.095, 0.8)
+	disabled.border_color = Color(0.25, 0.32, 0.30, 0.7)
+	button.add_theme_stylebox_override("disabled", disabled)
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -1832,18 +1872,26 @@ func _open_expedition_menu() -> void:
 		note.add_theme_font_size_override("font_size", 10)
 		column.add_child(note)
 	else:
+		var mission_scroll := ScrollContainer.new()
+		mission_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mission_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		column.add_child(mission_scroll)
+		var mission_list := VBoxContainer.new()
+		mission_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mission_list.add_theme_constant_override("separation", 7)
+		mission_scroll.add_child(mission_list)
 		var missions := _get_expedition_missions()
 		for key in ["coast", "wreck", "reef"]:
 			var mission: Dictionary = missions[key]
 			var card := PanelContainer.new()
-			card.custom_minimum_size = Vector2(0, 92)
+			card.custom_minimum_size = Vector2(0, 88)
 			var card_style := StyleBoxFlat.new()
 			card_style.bg_color = Color(0.06, 0.14, 0.16, 0.98)
 			card_style.border_color = Color(0.29, 0.53, 0.54, 0.84)
 			card_style.set_border_width_all(1)
 			card_style.set_corner_radius_all(10)
 			card.add_theme_stylebox_override("panel", card_style)
-			column.add_child(card)
+			mission_list.add_child(card)
 			var card_column := VBoxContainer.new()
 			card_column.add_theme_constant_override("separation", 2)
 			card.add_child(card_column)
