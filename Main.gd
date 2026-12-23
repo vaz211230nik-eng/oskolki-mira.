@@ -880,6 +880,7 @@ func _update_ui() -> void:
 			value_label.text = str(values.get(key, ""))
 	if is_instance_valid(quest_label):
 		quest_label.text = current_objective
+	_update_expedition_hud()
 
 
 func _add_world_detail() -> void:
@@ -1709,6 +1710,257 @@ func _spawn_building(kind: String) -> void:
 			glow.omni_range = 12.0
 			root.add_child(glow)
 
+func _get_expedition_missions() -> Dictionary:
+	return {
+		"coast": {
+			"title": "Картографическая разведка",
+			"description": "Исследовать ближайшие бухты и старые причалы. Небольшой риск, надёжный запас камня.",
+			"food": 8, "wood": 6, "duration": 75.0,
+			"reward": {"stone": 12, "coins": 14}
+		},
+		"wreck": {
+			"title": "Затонувший караван",
+			"description": "Поднять металлические слитки с кораблекрушения. Нужна подготовленная команда.",
+			"food": 12, "wood": 10, "duration": 125.0,
+			"reward": {"iron": 10, "coins": 20}
+		},
+		"reef": {
+			"title": "Кристальный риф",
+			"description": "Дальний рейс к сияющим скалам. Самая дорогая экспедиция, но редкие кристаллы стоят риска.",
+			"food": 18, "wood": 14, "duration": 180.0,
+			"reward": {"crystals": 3, "coins": 30}
+		}
+	}
+
+func _open_expedition_menu() -> void:
+	if paused or not game_started:
+		return
+	if not market_built:
+		_show_message("Для дальних рейсов сначала постройте пристань. Она станет базой морских экспедиций.")
+		_play_sfx("deny")
+		return
+	paused = true
+	var ui := _make_overlay("МОРСКИЕ ЭКСПЕДИЦИИ")
+	expedition_overlay = ui.overlay
+	ui.panel.custom_minimum_size = Vector2(500, 450)
+	var column: VBoxContainer = ui.column
+	var intro := Label.new()
+	intro.text = "Снаряжайте корабль провиантом и древесиной. Команда вернётся с добычей автоматически."
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", 11)
+	intro.add_theme_color_override("font_color", Color(0.74, 0.86, 0.84))
+	column.add_child(intro)
+	if expedition_active:
+		var mission: Dictionary = _get_expedition_missions().get(expedition_kind, {})
+		var active_title := Label.new()
+		active_title.text = "В МОРЕ: " + str(mission.get("title", "Экспедиция"))
+		active_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		active_title.add_theme_font_size_override("font_size", 16)
+		active_title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.55))
+		column.add_child(active_title)
+		var remaining_label := Label.new()
+		remaining_label.text = "До возвращения: %s" % _format_time(expedition_remaining)
+		remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		remaining_label.add_theme_font_size_override("font_size", 14)
+		column.add_child(remaining_label)
+		var progress := ProgressBar.new()
+		progress.min_value = 0.0
+		progress.max_value = maxf(1.0, expedition_duration)
+		progress.value = maxf(0.0, expedition_duration - expedition_remaining)
+		progress.show_percentage = false
+		progress.custom_minimum_size = Vector2(300, 14)
+		column.add_child(progress)
+		var reward_label := Label.new()
+		reward_label.text = "Ожидаемая добыча: " + _format_resource_reward(expedition_reward)
+		reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		reward_label.add_theme_color_override("font_color", Color(0.73, 0.87, 0.88))
+		column.add_child(reward_label)
+		var note := Label.new()
+		note.text = "Корабль уже покинул гавань. Пока рейс продолжается, время идёт в обычном режиме."
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_theme_font_size_override("font_size", 10)
+		column.add_child(note)
+	else:
+		var missions := _get_expedition_missions()
+		for key in ["coast", "wreck", "reef"]:
+			var mission: Dictionary = missions[key]
+			var card := PanelContainer.new()
+			card.custom_minimum_size = Vector2(0, 92)
+			var card_style := StyleBoxFlat.new()
+			card_style.bg_color = Color(0.06, 0.14, 0.16, 0.98)
+			card_style.border_color = Color(0.29, 0.53, 0.54, 0.84)
+			card_style.set_border_width_all(1)
+			card_style.set_corner_radius_all(10)
+			card.add_theme_stylebox_override("panel", card_style)
+			column.add_child(card)
+			var card_column := VBoxContainer.new()
+			card_column.add_theme_constant_override("separation", 2)
+			card.add_child(card_column)
+			var title := Label.new()
+			title.text = str(mission.title)
+			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			title.add_theme_font_size_override("font_size", 13)
+			title.add_theme_color_override("font_color", Color(0.94, 0.82, 0.58))
+			card_column.add_child(title)
+			var details := Label.new()
+			details.text = str(mission.description)
+			details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			details.add_theme_font_size_override("font_size", 9)
+			details.add_theme_color_override("font_color", Color(0.80, 0.87, 0.83))
+			card_column.add_child(details)
+			var cost := Label.new()
+			cost.text = "Провиант %d • Дерево %d • %s • Награда: %s" % [int(mission.food), int(mission.wood), _format_time(float(mission.duration)), _format_resource_reward(mission.reward)]
+			cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cost.add_theme_font_size_override("font_size", 9)
+			cost.add_theme_color_override("font_color", Color(0.73, 0.84, 0.86))
+			card_column.add_child(cost)
+			var send := Button.new()
+			send.text = "Снарядить корабль"
+			send.custom_minimum_size = Vector2(0, 30)
+			send.focus_mode = Control.FOCUS_NONE
+			send.add_theme_font_size_override("font_size", 10)
+			send.pressed.connect(Callable(self, "_start_expedition").bind(key))
+			card_column.add_child(send)
+	_menu_button(column, "ВЕРНУТЬСЯ В ПОСЕЛЕНИЕ", Callable(self, "_close_expedition_menu"), Vector2(300, 38))
+
+func _close_expedition_menu() -> void:
+	if is_instance_valid(expedition_overlay):
+		expedition_overlay.queue_free()
+		expedition_overlay = null
+	paused = false
+	_update_expedition_hud()
+
+func _start_expedition(kind: String) -> void:
+	if expedition_active:
+		_show_message("Корабль уже находится в море. Дождитесь его возвращения.")
+		return
+	var missions := _get_expedition_missions()
+	if not missions.has(kind):
+		return
+	var mission: Dictionary = missions[kind]
+	var food_cost := int(mission.food)
+	var wood_cost := int(mission.wood)
+	if food < food_cost or wood < wood_cost:
+		_show_message("Не хватает припасов. Нужно %d провианта и %d древесины." % [food_cost, wood_cost])
+		_play_sfx("deny")
+		return
+	food -= food_cost
+	wood -= wood_cost
+	expedition_active = true
+	expedition_kind = kind
+	expedition_duration = float(mission.duration)
+	expedition_remaining = expedition_duration
+	expedition_reward = (mission.reward as Dictionary).duplicate(true)
+	expedition_save_clock = 0.0
+	_close_expedition_menu()
+	_spawn_expedition_ship()
+	_update_ui()
+	_show_message("Экспедиция «%s» вышла из гавани. Корабль вернётся через %s." % [str(mission.title), _format_time(expedition_remaining)])
+	_play_sfx("build")
+	_save_game(false)
+
+func _complete_expedition() -> void:
+	if not expedition_active:
+		return
+	var mission: Dictionary = _get_expedition_missions().get(expedition_kind, {})
+	var mission_title := str(mission.get("title", "Экспедиция"))
+	var gained: Dictionary = expedition_reward.duplicate(true)
+	for key in gained.keys():
+		var amount := int(gained[key])
+		match str(key):
+			"wood": wood += amount
+			"stone": stone += amount
+			"iron": iron += amount
+			"food": food += amount
+			"crystals": crystals += amount
+			"coins": coins += amount
+	expedition_active = false
+	expedition_kind = ""
+	expedition_remaining = 0.0
+	expedition_duration = 0.0
+	expedition_reward.clear()
+	expedition_save_clock = 0.0
+	expedition_count += 1
+	_clear_expedition_ship()
+	if expedition_count == 1:
+		_show_message("Экспедиция вернулась! Вместе с грузом капитан привёз старую карту морских путей. Теперь архипелаг открыт для дальних рейсов.")
+	else:
+		_show_message("Экспедиция «%s» вернулась. Добыча доставлена: %s." % [mission_title, _format_resource_reward(gained)])
+	_update_expedition_hud()
+	_update_ui()
+	_update_quest()
+	_play_sfx("new_day")
+	_save_game(false)
+
+func _update_expedition_hud() -> void:
+	if is_instance_valid(expedition_status_label):
+		expedition_status_label.visible = expedition_active
+		if expedition_active:
+			var mission: Dictionary = _get_expedition_missions().get(expedition_kind, {})
+			expedition_status_label.text = "ФЛОТ • %s • до возвращения %s" % [str(mission.get("title", "В море")), _format_time(expedition_remaining)]
+	if is_instance_valid(quest_card):
+		quest_card.offset_bottom = 188 if quest_expanded else (126 if expedition_active else 110)
+
+func _format_time(seconds: float) -> String:
+	var total := maxi(0, int(ceil(seconds)))
+	return "%d:%02d" % [total / 60, total % 60]
+
+func _format_resource_reward(reward: Dictionary) -> String:
+	var parts: Array[String] = []
+	var labels := {"wood":"древесины", "stone":"камня", "iron":"железа", "food":"провианта", "crystals":"кристаллов", "coins":"монет"}
+	for key in reward.keys():
+		parts.append("%d %s" % [int(reward[key]), str(labels.get(str(key), key))])
+	return ", ".join(parts)
+
+func _spawn_expedition_ship() -> void:
+	if not is_instance_valid(world_root) or is_instance_valid(expedition_ship_root):
+		return
+	var ship := Node3D.new()
+	ship.name = "Экспедиционный корабль"
+	ship.position = Vector3(15.8, -1.98, -14.2)
+	world_root.add_child(ship)
+	expedition_ship_root = ship
+	_add_ship_part(ship, Vector3(0.0, 0.0, 0.0), Vector3(2.8, 0.38, 0.92), Color(0.31, 0.18, 0.11), "wood")
+	_add_ship_part(ship, Vector3(0.0, 0.22, -0.02), Vector3(2.48, 0.12, 0.78), Color(0.58, 0.37, 0.20), "wood")
+	_add_ship_part(ship, Vector3(-0.02, 0.36, 0.0), Vector3(1.62, 0.20, 0.56), Color(0.46, 0.28, 0.16), "wood")
+	_add_ship_part(ship, Vector3(0.0, 1.18, 0.0), Vector3(0.10, 1.78, 0.10), Color(0.29, 0.18, 0.11), "wood")
+	_add_ship_part(ship, Vector3(-0.46, 1.10, 0.02), Vector3(0.82, 1.05, 0.045), Color(0.84, 0.79, 0.65), "canvas")
+	_add_ship_part(ship, Vector3(0.48, 1.02, 0.02), Vector3(0.70, 0.86, 0.045), Color(0.79, 0.34, 0.24), "canvas")
+	_add_ship_part(ship, Vector3(0.0, 2.10, 0.0), Vector3(0.58, 0.16, 0.05), Color(0.74, 0.26, 0.18), "canvas")
+	_add_ship_part(ship, Vector3(0.0, 0.58, 0.30), Vector3(0.36, 0.28, 0.30), Color(0.54, 0.34, 0.20), "wood")
+	_add_ship_part(ship, Vector3(-0.44, 0.48, -0.26), Vector3(0.36, 0.24, 0.30), Color(0.49, 0.31, 0.17), "wood")
+	for x in [-1.12, 1.12]:
+		_add_ship_part(ship, Vector3(x, 0.48, 0.0), Vector3(0.09, 0.22, 0.09), Color(0.27, 0.18, 0.11), "wood")
+	var tween := create_tween().set_loops()
+	tween.tween_property(ship, "position", Vector3(28.0, -1.98, -21.0), 16.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship, "position", Vector3(15.8, -1.98, -14.2), 16.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _add_ship_part(parent: Node3D, position: Vector3, size: Vector3, color: Color, surface: String) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.position = position
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	var texture_path := "res://assets/textures/wood_planks.svg" if surface == "wood" else "res://assets/textures/market_canvas.svg"
+	var texture := load(texture_path) as Texture2D
+	if texture != null:
+		material.albedo_texture = texture
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3(0.4, 0.4, 0.4)
+	part.material_override = material
+	parent.add_child(part)
+
+func _clear_expedition_ship() -> void:
+	if is_instance_valid(expedition_ship_root):
+		expedition_ship_root.queue_free()
+	expedition_ship_root = null
+
 func _open_trade_menu() -> void:
 	if paused or not game_started: return
 	if not market_built:
@@ -1810,7 +2062,7 @@ func _open_economy_guide() -> void:
 	var guide := Label.new()
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	guide.add_theme_font_size_override("font_size", 13)
-	guide.text = "СБОР РЕСУРСОВ\nДеревья: +12 древесины за нажатие, 8 сборов с участка.\nКусты с ягодами: +10 еды, 6 сборов.\nКаменные выходы: +9 камня, 7 сборов.\nЖелезные жилы: +6 железа, 5 сборов.\nКристаллы: +2 кристалла, 3 сбора. После полного сбора участок восстанавливается через 120 секунд.\n\nПРОИЗВОДСТВО\nЛесопилка: +2 древесины каждые 8 секунд.\nКаменоломня: +1 камень каждые 12 секунд.\nФерма: +3 еды каждые 10 секунд.\nЖелезный рудник: +2 железа каждые 25 секунд.\nКузница: расходует 1 железо и даёт 8 монет каждые 32 секунды.\nРыбацкая хижина: +4 монеты каждые 16 секунд. Торговые ряды: +5 монет каждые 22 секунды. Таверна: +8 монет каждые 30 секунд. Пристань: +2 монеты каждые 35 секунд.\n\nМОНЕТЫ И ОБМЕН\nКазна получает +2 монеты в начале каждого игрового дня за налоги поселения. На торговой пристани можно продать 10 еды за 4 монеты, 10 дерева за 6, 10 камня за 8 или 5 железа за 15 монет.\n\nСОВЕТ\nСначала добывайте железо вручную, затем стройте рудник. Когда запас железа стабилен, кузница превратит его в постоянный доход. Производственные здания размещайте на отмеченных квадратных площадках."
+	guide.text = "СБОР РЕСУРСОВ\nДеревья: +12 древесины за нажатие, 8 сборов с участка.\nКусты с ягодами: +10 еды, 6 сборов.\nКаменные выходы: +9 камня, 7 сборов.\nЖелезные жилы: +6 железа, 5 сборов.\nКристаллы: +2 кристалла, 3 сбора. После полного сбора участок восстанавливается через 120 секунд.\n\nПРОИЗВОДСТВО\nЛесопилка: +2 древесины каждые 8 секунд.\nКаменоломня: +1 камень каждые 12 секунд.\nФерма: +3 еды каждые 10 секунд.\nЖелезный рудник: +2 железа каждые 25 секунд.\nКузница: расходует 1 железо и даёт 8 монет каждые 32 секунды.\nРыбацкая хижина: +4 монеты каждые 16 секунд. Торговые ряды: +5 монет каждые 22 секунды. Таверна: +8 монет каждые 30 секунд. Пристань: +2 монеты каждые 35 секунд.\n\nМОНЕТЫ И ОБМЕН\nКазна получает +2 монеты в начале каждого игрового дня за налоги поселения. На торговой пристани можно продать 10 еды за 4 монеты, 10 дерева за 6, 10 камня за 8 или 5 железа за 15 монет.\n\nМОРСКИЕ ЭКСПЕДИЦИИ\nПосле строительства пристани открывается флот. Разведка берега: 8 провианта и 6 дерева, 1:15, награда 12 камня и 14 монет. Затонувший караван: 12 провианта и 10 дерева, 2:05, награда 10 железа и 20 монет. Кристальный риф: 18 провианта и 14 дерева, 3:00, награда 3 кристалла и 30 монет. Пока корабль в море, время идёт; рейс сохраняется при выходе из игры.\n\nСОВЕТ\nСначала добывайте железо вручную, затем стройте рудник. Когда запас железа стабилен, кузница превратит его в постоянный доход. Производственные здания размещайте на отмеченных квадратных площадках."
 	scroll.add_child(guide)
 	_menu_button(column,"Вернуться в игру",Callable(self,"_close_economy_guide"),Vector2(300,40))
 
