@@ -2,24 +2,30 @@
 
 Active migration branch: `unreal-prototype`.
 
-This branch contains the initial Unreal Engine 5 C++ foundation:
+This branch contains the Unreal Engine 5 C++ prototype foundation:
 - orbit/pan/zoom camera pawn;
-- touch gesture handling in the player controller;
-- building placement preview/rotation/confirm/cancel API;
-- timed production and shared resource collection for sawmills, quarries and farms;
-- compact top resource HUD;
-- procedural multi-island greybox world with generated sun, ambient light and atmospheric fog;
+- one-finger pan and two-finger orbit + pinch zoom handling;
+- placement preview with validity feedback, rotation, confirm and cancel;
+- in-code mobile HUD with resource strip and working buttons for sawmill, quarry, farm, rotate, confirm and cancel;
+- timed production and shared resource collection for the three implemented production buildings;
+- procedural multi-island greybox world with directional sun, skylight and atmospheric fog;
 - Android-oriented renderer defaults;
-- editor Python script that creates a starter map and PlayerStart.
+- editor Python script that creates the starter map and PlayerStart;
+- generated starter map configured as the default editor/game map after the script has created it.
 
-## Important status
-This is an early source prototype, not a finished playable build. The starter map script has not been executed in Unreal Editor in this environment, and the C++ project has not yet been compiled by UnrealBuildTool. It still needs Blueprint building variants, art assets, UI controls wired to the placement API, save/quest systems, and an Android package test. The Godot game on `main` remains intact as a fallback.
+## Current status — not yet build-verified
+
+This is a source prototype, not a finished playable build. No UnrealBuildTool compile, editor launch, Android package, or device test has been completed in this environment. The map asset is generated locally by the editor script and is not committed as a binary `.umap`. The prototype still needs real art assets/materials, economy costs, save/quest systems, device-specific UI/touch validation, and an Android package test. Building placement currently supports three production buildings and does not yet charge resources.
+
+The Godot game on `main` remains intact as a fallback.
 
 ## First editor setup
+
 1. Open `OskolkiMira.uproject` in Unreal Engine 5.4+ and compile the Editor target.
 2. Enable **Python Editor Script Plugin** if needed.
 3. Run `Scripts/CreatePrototypeMap.py` via **Tools → Execute Python Script**.
 4. Open `/Game/Maps/IslandPrototype` and press Play.
+5. Test the bottom HUD buttons: choose a building, move the preview by touch, rotate, then confirm or cancel.
 
 See:
 - `UNREAL_MIGRATION.md` — design and systems roadmap.
