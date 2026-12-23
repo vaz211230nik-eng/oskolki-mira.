@@ -1283,8 +1283,13 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
 	var floor_material := StandardMaterial3D.new()
-	floor_material.albedo_color = Color(0.45, 0.42, 0.34, 0.82)
-	floor_material.roughness = 0.96
+	floor_material.albedo_color = Color(0.66, 0.61, 0.49, 0.94)
+	floor_material.roughness = 0.94
+	var paving_texture := load("res://assets/textures/stone_blocks.svg") as Texture2D
+	if paving_texture != null:
+		floor_material.albedo_texture = paving_texture
+		floor_material.uv1_triplanar = true
+		floor_material.uv1_scale = Vector3(0.32, 0.32, 0.32)
 	floor.mesh = floor_mesh
 	floor.material_override = floor_material
 	floor.position = center + Vector3(0.0, 0.045, 0.0)
@@ -1292,8 +1297,19 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 	parent.add_child(floor)
 	var border_material := StandardMaterial3D.new()
 	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
-	border_material.roughness = 0.88
+	border_material.metallic = 0.38
+	border_material.roughness = 0.60
 	var half := size * 0.5
+	for corner_x in [-half, half]:
+		for corner_z in [-half, half]:
+			var marker := MeshInstance3D.new()
+			var marker_mesh := BoxMesh.new()
+			marker_mesh.size = Vector3(0.18, 0.18, 0.18)
+			marker.mesh = marker_mesh
+			marker.material_override = border_material
+			marker.position = center + Vector3(corner_x, 0.14, corner_z)
+			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(marker)
 	for edge in range(4):
 		var strip := MeshInstance3D.new()
 		var strip_mesh := BoxMesh.new()
