@@ -30,11 +30,10 @@ except Exception as exc:
 source_root = ROOT / "Source/OskolkiMira"
 for header in source_root.rglob("*.h"):
     text = header.read_text(encoding="utf-8")
-    generated_lines = [line for line in text.splitlines() if line.startswith("#include ") and line.endswith(".generated.h\"")]
-    match = generated_lines[0] if generated_lines else None
-    if not match:
+    generated_include = next((line for line in text.splitlines() if ".generated.h" in line and line.lstrip().startswith("#include")), None)
+    if not generated_include:
         errors.append(f"Missing generated header include: {header.relative_to(ROOT)}")
-    elif text.find(match) < text.rfind("#include"):
+    elif text.find(generated_include) < text.rfind("#include"):
         errors.append(f"Generated header include is not the final include: {header.relative_to(ROOT)}")
 
 for cpp in source_root.rglob("*.cpp"):
