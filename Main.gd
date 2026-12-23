@@ -1,5 +1,6 @@
 extends Node3D
 
+const GAME_VERSION := "0.3"
 const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
@@ -87,6 +88,16 @@ var quest_card: PanelContainer
 var quest_toggle_button: Button
 var quest_expanded := false
 var economy_overlay: Control
+var expedition_overlay: Control
+var expedition_status_label: Label
+var expedition_active := false
+var expedition_kind := ""
+var expedition_remaining := 0.0
+var expedition_duration := 0.0
+var expedition_reward: Dictionary = {}
+var expedition_count := 0
+var expedition_ship_root: Node3D
+var expedition_save_clock := 0.0
 var saved_buildings: Array = []
 var music_player: AudioStreamPlayer
 var sfx_players: Array[AudioStreamPlayer] = []
@@ -118,12 +129,21 @@ func _process(delta: float) -> void:
 	if is_instance_valid(action_bar_ui):
 		action_bar_ui.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
 	if is_instance_valid(camera_help_label):
-		camera_help_label.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
+		camera_help_label.visible = false
 	if not game_started or paused:
 		return
 	play_time += delta
 	day_clock += delta
 	_update_resource_regen()
+	if expedition_active:
+		expedition_remaining = maxf(0.0, expedition_remaining - delta)
+		expedition_save_clock += delta
+		_update_expedition_hud()
+		if expedition_remaining <= 0.0:
+			_complete_expedition()
+		elif expedition_save_clock >= 10.0:
+			expedition_save_clock = 0.0
+			_save_game(false)
 	if day_clock >= DAY_SECONDS:
 		day_clock -= DAY_SECONDS
 		_advance_day()
@@ -299,58 +319,94 @@ func _build_camera() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	ui_layer = layer
+	layer.layer = 5
 	add_child(layer)
+
 	var top := PanelContainer.new()
 	top.anchor_left = 0.02
 	top.anchor_right = 0.98
-	top.offset_left = 0
-	top.offset_right = 0
-	top.offset_top = 8
-	top.offset_bottom = 52
+	top.offset_top = 7
+	top.offset_bottom = 60
 	var top_style := StyleBoxFlat.new()
 	top_style.bg_color = Color(0.025, 0.065, 0.075, 0.95)
-	top_style.border_color = Color(0.43, 0.68, 0.61, 0.82)
+	top_style.border_color = Color(0.44, 0.70, 0.62, 0.9)
 	top_style.set_border_width_all(1)
 	top_style.set_corner_radius_all(15)
+	top_style.shadow_color = Color(0.0, 0.02, 0.025, 0.42)
+	top_style.shadow_size = 5
 	top_style.content_margin_left = 5
 	top_style.content_margin_right = 5
 	top_style.content_margin_top = 3
 	top_style.content_margin_bottom = 3
 	top.add_theme_stylebox_override("panel", top_style)
 	layer.add_child(top)
-	hud_label = Label.new()
-	hud_label.visible = false
-	top.add_child(hud_label)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 5)
+	top_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(top_row)
+
 	resource_value_labels.clear()
+	var day_card := PanelContainer.new()
+	day_card.custom_minimum_size = Vector2(52, 42)
+	var day_style := StyleBoxFlat.new()
+	day_style.bg_color = Color(0.31, 0.22, 0.13, 0.98)
+	day_style.border_color = Color(0.82, 0.66, 0.38, 0.9)
+	day_style.set_border_width_all(1)
+	day_style.set_corner_radius_all(10)
+	day_style.content_margin_left = 2
+	day_style.content_margin_right = 2
+	day_style.content_margin_top = 1
+	day_style.content_margin_bottom = 1
+	day_card.add_theme_stylebox_override("panel", day_style)
+	top_row.add_child(day_card)
+	var day_column := VBoxContainer.new()
+	day_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	day_column.add_theme_constant_override("separation", 0)
+	day_card.add_child(day_column)
+	var day_title := Label.new()
+	day_title.text = "ДЕНЬ"
+	day_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	day_title.add_theme_font_size_override("font_size", 8)
+	day_title.add_theme_color_override("font_color", Color(0.98, 0.83, 0.56))
+	day_column.add_child(day_title)
+	var day_value := Label.new()
+	day_value.text = str(day)
+	day_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	day_value.add_theme_font_size_override("font_size", 15)
+	day_value.add_theme_color_override("font_color", Color(1.0, 0.96, 0.85))
+	day_column.add_child(day_value)
+	resource_value_labels["day"] = day_value
+
 	var resource_scroll := ScrollContainer.new()
 	resource_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	resource_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	resource_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resource_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	top.add_child(resource_scroll)
+	top_row.add_child(resource_scroll)
 	var resource_row := HBoxContainer.new()
-	resource_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	resource_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	resource_row.add_theme_constant_override("separation", 5)
 	resource_scroll.add_child(resource_row)
+
 	var hud_items := [
-		{"key":"day","title":"ДЕНЬ","value":"1"},
-		{"key":"wood","title":"ДЕРЕВО","value":"0"},
-		{"key":"stone","title":"КАМЕНЬ","value":"0"},
-		{"key":"iron","title":"ЖЕЛЕЗО","value":"0"},
-		{"key":"food","title":"ЕДА","value":"0"},
-		{"key":"crystals","title":"КРИСТАЛЛЫ","value":"0"},
-		{"key":"coins","title":"МОНЕТЫ","value":"0"},
-		{"key":"workers","title":"ЖИТЕЛИ","value":"0/0"},
-		{"key":"morale","title":"ДУХ","value":"0%"}
+		{"key":"wood","title":"ДЕРЕВО","value":"0","accent":Color(0.43,0.72,0.39)},
+		{"key":"stone","title":"КАМЕНЬ","value":"0","accent":Color(0.65,0.72,0.77)},
+		{"key":"iron","title":"ЖЕЛЕЗО","value":"0","accent":Color(0.82,0.48,0.31)},
+		{"key":"food","title":"ПРОВИАНТ","value":"0","accent":Color(0.90,0.61,0.34)},
+		{"key":"crystals","title":"КРИСТАЛЛЫ","value":"0","accent":Color(0.35,0.76,0.92)},
+		{"key":"coins","title":"КАЗНА","value":"0","accent":Color(0.91,0.73,0.34)},
+		{"key":"workers","title":"ЖИТЕЛИ","value":"0/0","accent":Color(0.78,0.69,0.53)},
+		{"key":"morale","title":"НАСТРОЙ","value":"0%","accent":Color(0.78,0.58,0.72)}
 	]
 	for item in hud_items:
 		var resource_card := PanelContainer.new()
-		resource_card.custom_minimum_size = Vector2(58, 36)
+		resource_card.custom_minimum_size = Vector2(70, 42)
 		var card_style := StyleBoxFlat.new()
-		card_style.bg_color = Color(0.045, 0.105, 0.12, 0.96)
-		card_style.border_color = Color(0.23, 0.43, 0.42, 0.88)
+		card_style.bg_color = Color(0.045, 0.105, 0.12, 0.97)
+		card_style.border_color = item.accent
 		card_style.set_border_width_all(1)
-		card_style.set_corner_radius_all(9)
+		card_style.set_corner_radius_all(10)
 		card_style.content_margin_left = 2
 		card_style.content_margin_right = 2
 		card_style.content_margin_top = 1
@@ -365,142 +421,155 @@ func _build_ui() -> void:
 		title_label.text = str(item.title)
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title_label.add_theme_font_size_override("font_size", 7)
-		title_label.add_theme_color_override("font_color", Color(0.63, 0.79, 0.75))
+		title_label.add_theme_color_override("font_color", item.accent)
 		card_column.add_child(title_label)
 		var value_label := Label.new()
 		value_label.text = str(item.value)
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value_label.add_theme_font_size_override("font_size", 12)
-		value_label.add_theme_color_override("font_color", Color(0.97, 0.91, 0.73))
+		value_label.add_theme_font_size_override("font_size", 13)
+		value_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.83))
 		card_column.add_child(value_label)
 		resource_value_labels[str(item.key)] = value_label
+
 	quest_card = PanelContainer.new()
-	quest_card.anchor_left = 0.03
-	quest_card.anchor_right = 0.97
-	quest_card.offset_left = 0
-	quest_card.offset_right = 0
-	quest_card.offset_top = 58
-	quest_card.offset_bottom = 104
+	quest_card.anchor_left = 0.025
+	quest_card.anchor_right = 0.975
+	quest_card.offset_top = 66
+	quest_card.offset_bottom = 110
 	var quest_style := StyleBoxFlat.new()
-	quest_style.bg_color = Color(0.035, 0.075, 0.09, 0.88)
-	quest_style.border_color = Color(0.55, 0.63, 0.43, 0.72)
+	quest_style.bg_color = Color(0.025, 0.068, 0.078, 0.90)
+	quest_style.border_color = Color(0.69, 0.57, 0.36, 0.88)
 	quest_style.set_border_width_all(1)
-	quest_style.set_corner_radius_all(10)
-	quest_style.content_margin_left = 7
-	quest_style.content_margin_right = 5
+	quest_style.set_corner_radius_all(12)
+	quest_style.shadow_color = Color(0.0, 0.02, 0.025, 0.32)
+	quest_style.shadow_size = 4
+	quest_style.content_margin_left = 8
+	quest_style.content_margin_right = 6
 	quest_style.content_margin_top = 3
 	quest_style.content_margin_bottom = 3
 	quest_card.add_theme_stylebox_override("panel", quest_style)
 	layer.add_child(quest_card)
+
 	var quest_column := VBoxContainer.new()
-	quest_column.add_theme_constant_override("separation", 3)
+	quest_column.add_theme_constant_override("separation", 2)
 	quest_card.add_child(quest_column)
 	var quest_header := HBoxContainer.new()
-	quest_header.add_theme_constant_override("separation", 4)
+	quest_header.add_theme_constant_override("separation", 5)
 	quest_column.add_child(quest_header)
+	var quest_mark := Label.new()
+	quest_mark.text = "ПЛАН"
+	quest_mark.add_theme_font_size_override("font_size", 8)
+	quest_mark.add_theme_color_override("font_color", Color(0.82, 0.67, 0.41))
+	quest_header.add_child(quest_mark)
 	quest_label = Label.new()
 	quest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quest_label.add_theme_font_size_override("font_size", 10)
-	quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.56))
+	quest_label.add_theme_font_size_override("font_size", 9)
+	quest_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.65))
 	quest_header.add_child(quest_label)
 	quest_toggle_button = Button.new()
-	quest_toggle_button.text = "ИНФО"
-	quest_toggle_button.custom_minimum_size = Vector2(54, 28)
+	quest_toggle_button.text = "i"
+	quest_toggle_button.custom_minimum_size = Vector2(30, 26)
 	quest_toggle_button.focus_mode = Control.FOCUS_NONE
-	quest_toggle_button.add_theme_font_size_override("font_size", 8)
+	quest_toggle_button.add_theme_font_size_override("font_size", 12)
 	quest_toggle_button.pressed.connect(_toggle_quest_details)
 	quest_header.add_child(quest_toggle_button)
+
+	expedition_status_label = Label.new()
+	expedition_status_label.text = ""
+	expedition_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	expedition_status_label.add_theme_font_size_override("font_size", 8)
+	expedition_status_label.add_theme_color_override("font_color", Color(0.57, 0.82, 0.91))
+	expedition_status_label.visible = false
+	quest_column.add_child(expedition_status_label)
+
 	story_label = Label.new()
 	story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	story_label.add_theme_font_size_override("font_size", 9)
 	story_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.79))
 	story_label.visible = false
 	quest_column.add_child(story_label)
+
 	message_label = Label.new()
-	message_label.anchor_left = 0.05
-	message_label.anchor_right = 0.95
-	message_label.offset_left = 0
-	message_label.offset_right = 0
+	message_label.anchor_left = 0.04
+	message_label.anchor_right = 0.96
 	message_label.anchor_top = 1.0
 	message_label.anchor_bottom = 1.0
-	message_label.offset_top = -112
-	message_label.offset_bottom = -88
+	message_label.offset_top = -91
+	message_label.offset_bottom = -60
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
-	message_label.add_theme_font_size_override("font_size", 10)
-	message_label.add_theme_color_override("font_color", Color(0.94, 0.94, 0.84))
+	message_label.add_theme_font_size_override("font_size", 9)
+	message_label.add_theme_color_override("font_color", Color(0.97, 0.95, 0.86))
 	layer.add_child(message_label)
+
 	var action_bar := PanelContainer.new()
 	action_bar_ui = action_bar
 	action_bar.anchor_left = 0.02
 	action_bar.anchor_right = 0.98
 	action_bar.anchor_top = 1.0
 	action_bar.anchor_bottom = 1.0
-	action_bar.offset_left = 0
-	action_bar.offset_right = 0
-	action_bar.offset_top = -54
+	action_bar.offset_top = -55
 	action_bar.offset_bottom = -5
 	var bar_style := StyleBoxFlat.new()
-	bar_style.bg_color = Color(0.025, 0.065, 0.075, 0.95)
-	bar_style.border_color = Color(0.43, 0.68, 0.61, 0.82)
+	bar_style.bg_color = Color(0.018, 0.050, 0.063, 0.97)
+	bar_style.border_color = Color(0.43, 0.68, 0.61, 0.90)
 	bar_style.set_border_width_all(1)
-	bar_style.set_corner_radius_all(17)
+	bar_style.set_corner_radius_all(15)
+	bar_style.shadow_color = Color(0.0, 0.02, 0.03, 0.42)
+	bar_style.shadow_size = 5
 	bar_style.content_margin_left = 4
 	bar_style.content_margin_right = 4
 	bar_style.content_margin_top = 2
 	bar_style.content_margin_bottom = 2
 	action_bar.add_theme_stylebox_override("panel", bar_style)
 	layer.add_child(action_bar)
+
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 4)
 	action_bar.add_child(buttons)
-	build_button = _make_action_button("СТРОЙКА")
+	build_button = _make_action_button("СТРОЙ")
+	build_button.custom_minimum_size.x = 66
 	build_button.pressed.connect(_open_build_menu)
 	buttons.add_child(build_button)
 	var trade_button := _make_action_button("ТОРГ")
 	trade_button.pressed.connect(_open_trade_menu)
 	buttons.add_child(trade_button)
-	pause_button = _make_action_button("ПАУЗА")
-	pause_button.pressed.connect(_open_pause_menu)
-	buttons.add_child(pause_button)
+	var expedition_button := _make_action_button("ФЛОТ")
+	expedition_button.pressed.connect(_open_expedition_menu)
+	buttons.add_child(expedition_button)
 	var economy_button := _make_action_button("ЭКОНОМ.")
 	economy_button.pressed.connect(_open_economy_guide)
 	buttons.add_child(economy_button)
+	pause_button = _make_action_button("ПАУЗА")
+	pause_button.pressed.connect(_open_pause_menu)
+	buttons.add_child(pause_button)
 	var settings_button := _make_action_button("НАСТР.")
 	settings_button.pressed.connect(_open_settings_from_game)
 	buttons.add_child(settings_button)
+
 	var help := Label.new()
 	camera_help_label = help
-	help.text = "1 палец — обзор • 2 пальца — поворот и масштаб"
-	help.anchor_left = 0.03
-	help.anchor_right = 0.97
-	help.anchor_top = 1.0
-	help.anchor_bottom = 1.0
-	help.offset_left = 0
-	help.offset_right = 0
-	help.offset_top = -82
-	help.offset_bottom = -60
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.add_theme_font_size_override("font_size", 8)
-	help.add_theme_color_override("font_color", Color(0.78, 0.86, 0.86))
+	help.visible = false
+	help.text = "Перетаскивание — обзор • двумя пальцами — поворот и масштаб"
 	layer.add_child(help)
 
 func _make_action_button(caption: String) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(60, 38)
+	button.custom_minimum_size = Vector2(54, 38)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 7)
+	button.add_theme_font_size_override("font_size", 8)
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.10, 0.20, 0.22, 1.0)
-	normal.border_color = Color(0.30, 0.56, 0.53, 0.9)
+	normal.bg_color = Color(0.075, 0.16, 0.18, 1.0)
+	normal.border_color = Color(0.32, 0.55, 0.52, 0.92)
 	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(11)
-	normal.content_margin_left = 8
-	normal.content_margin_right = 8
+	normal.set_corner_radius_all(10)
+	normal.content_margin_left = 2
+	normal.content_margin_right = 2
 	button.add_theme_stylebox_override("normal", normal)
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = Color(0.15, 0.29, 0.30, 1.0)
@@ -1161,7 +1230,7 @@ func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
 func _toggle_quest_details() -> void:
 	quest_expanded = not quest_expanded
 	if is_instance_valid(quest_card):
-		quest_card.offset_bottom = 170 if quest_expanded else 104
+		quest_card.offset_bottom = 188 if quest_expanded else (126 if expedition_active else 110)
 	if is_instance_valid(story_label):
 		story_label.visible = quest_expanded
 	if is_instance_valid(quest_toggle_button):
@@ -1385,7 +1454,7 @@ func _show_main_menu() -> void:
 	main_menu_overlay = ui.overlay
 	var column: VBoxContainer = ui.column
 	var subtitle := Label.new()
-	subtitle.text = "ВОССТАНОВИТЕ ОСТРОВ  •  ВЕРСИЯ 0.11"
+	subtitle.text = "ВОССТАНОВИТЕ АРХИПЕЛАГ  •  ВЕРСИЯ " + GAME_VERSION
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_color_override("font_color",Color(0.78,0.84,0.78))
 	column.add_child(subtitle)
@@ -1418,6 +1487,15 @@ func _start_new_game() -> void:
 	market_built = false
 	lighthouse_built = false
 	saved_buildings.clear()
+	expedition_active = false
+	expedition_kind = ""
+	expedition_remaining = 0.0
+	expedition_duration = 0.0
+	expedition_reward.clear()
+	expedition_count = 0
+	if is_instance_valid(expedition_ship_root):
+		expedition_ship_root.queue_free()
+	expedition_ship_root = null
 	_rebuild_world()
 	if is_instance_valid(main_menu_overlay):
 		main_menu_overlay.queue_free()
@@ -1434,6 +1512,8 @@ func _continue_game() -> void:
 		_start_new_game()
 		return
 	_rebuild_world()
+	if expedition_active:
+		_spawn_expedition_ship()
 	if is_instance_valid(main_menu_overlay):
 		main_menu_overlay.queue_free()
 		main_menu_overlay = null
@@ -1892,6 +1972,12 @@ func _save_game(show_feedback := false) -> void:
 	cfg.set_value("game","market",market_built)
 	cfg.set_value("game","lighthouse",lighthouse_built)
 	cfg.set_value("game","game_won",game_won)
+	cfg.set_value("game","expedition_active", expedition_active)
+	cfg.set_value("game","expedition_kind", expedition_kind)
+	cfg.set_value("game","expedition_remaining", expedition_remaining)
+	cfg.set_value("game","expedition_duration", expedition_duration)
+	cfg.set_value("game","expedition_reward", expedition_reward)
+	cfg.set_value("game","expedition_count", expedition_count)
 	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("get_building_save_data"):
 		cfg.set_value("game","buildings", UnrealSystems.get_building_save_data())
 	else:
@@ -1922,6 +2008,13 @@ func _load_game() -> bool:
 	market_built = bool(cfg.get_value("game","market",false))
 	lighthouse_built = bool(cfg.get_value("game","lighthouse",false))
 	game_won = bool(cfg.get_value("game","game_won",false))
+	expedition_active = bool(cfg.get_value("game","expedition_active", false))
+	expedition_kind = str(cfg.get_value("game","expedition_kind", ""))
+	expedition_remaining = maxf(0.0, float(cfg.get_value("game","expedition_remaining", 0.0)))
+	expedition_duration = maxf(0.0, float(cfg.get_value("game","expedition_duration", 0.0)))
+	var loaded_reward = cfg.get_value("game","expedition_reward", {})
+	expedition_reward = loaded_reward if loaded_reward is Dictionary else {}
+	expedition_count = int(cfg.get_value("game","expedition_count", 0))
 	var loaded_buildings = cfg.get_value("game","buildings", [])
 	saved_buildings = loaded_buildings if loaded_buildings is Array else []
 	return true
