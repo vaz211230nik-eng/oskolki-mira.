@@ -1,0 +1,16 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "",
+  "Category": "Games",
+  "Description": "Осколки мира — мобильная 3D стратегия о восстановлении архипелага.",
+  "Modules": [
+    {
+      "Name": "OskolkiMira",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "TargetPlatforms": [
+    "Android"
+  ]
+}
