@@ -28,6 +28,7 @@ const BUILD_NAMES := {
 
 var wood := STARTING_WOOD
 var stone := 0
+var iron := 0
 var workers := 3
 var worker_capacity := 5
 var food := STARTING_FOOD
@@ -41,6 +42,8 @@ var sawmill_built := false
 var farm_built := false
 var house_built := false
 var quarry_built := false
+var mine_built := false
+var forge_built := false
 var market_built := false
 var lighthouse_built := false
 var selected_label := "Выберите лесной участок или камни"
@@ -74,6 +77,10 @@ var camera_zoom := 29.0
 var ui_layer: CanvasLayer
 var quest_label: Label
 var story_label: Label
+var quest_card: PanelContainer
+var quest_toggle_button: Button
+var quest_expanded := false
+var saved_buildings: Array = []
 var music_player: AudioStreamPlayer
 var sfx_players: Array[AudioStreamPlayer] = []
 var sfx_index := 0
@@ -215,45 +222,50 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	body.add_child(visual)
+	var loaded_models := 0
 	if kind == "forest":
 		for i in range(3):
-			var trunk := MeshInstance3D.new()
-			var trunk_mesh := CylinderMesh.new()
-			trunk_mesh.top_radius = 0.13
-			trunk_mesh.bottom_radius = 0.18
-			trunk_mesh.height = 0.8
-			var trunk_mat := StandardMaterial3D.new()
-			trunk_mat.albedo_color = Color(0.28, 0.16, 0.09)
-			trunk_mesh.material = trunk_mat
-			trunk.mesh = trunk_mesh
-			trunk.position = Vector3((i - 1) * 0.42, 0.45, 0)
-			visual.add_child(trunk)
-			var crown := MeshInstance3D.new()
-			var crown_mesh := SphereMesh.new()
-			crown_mesh.radius = 0.55
-			crown_mesh.height = 1.1
-			var crown_mat := StandardMaterial3D.new()
-			crown_mat.albedo_color = color
-			crown_mesh.material = crown_mat
-			crown.mesh = crown_mesh
-			crown.position = Vector3((i - 1) * 0.42, 1.15, 0)
-			visual.add_child(crown)
-	else:
-		var rock := MeshInstance3D.new()
-		var rock_mesh := SphereMesh.new()
-		rock_mesh.radius = 0.65
-		rock_mesh.height = 0.9
-		var rock_mat := StandardMaterial3D.new()
-		rock_mat.albedo_color = color
-		rock_mesh.material = rock_mat
-		rock.mesh = rock_mesh
-		rock.position.y = 0.45
-		visual.add_child(rock)
+			var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
+			if _add_nature_asset_to_parent(visual, asset_name, Vector3((i - 1) * 0.68, 0.0, rng.randf_range(-0.18, 0.18)), rng.randf_range(0.48, 0.62), rng.randf_range(0.0, TAU)):
+				loaded_models += 1
+	elif kind == "stone" or kind == "iron":
+		for i in range(3):
+			var rock_scale := rng.randf_range(0.38, 0.54) if kind == "stone" else rng.randf_range(0.42, 0.58)
+			if _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3((i - 1) * 0.55, 0.0, rng.randf_range(-0.18, 0.18)), rock_scale, rng.randf_range(0.0, TAU)):
+				loaded_models += 1
+		if kind == "iron":
+			for i in range(3):
+				var ore := MeshInstance3D.new()
+				var ore_mesh := CylinderMesh.new()
+				ore_mesh.top_radius = 0.025
+				ore_mesh.bottom_radius = 0.13
+				ore_mesh.height = rng.randf_range(0.38, 0.62)
+				ore_mesh.radial_segments = 5
+				var ore_material := StandardMaterial3D.new()
+				ore_material.albedo_color = Color(0.48, 0.28, 0.18)
+				ore_material.metallic = 0.62
+				ore_material.roughness = 0.34
+				ore_mesh.material = ore_material
+				ore.mesh = ore_mesh
+				ore.position = Vector3(rng.randf_range(-0.42, 0.42), 0.32, rng.randf_range(-0.32, 0.32))
+				ore.rotation.z = rng.randf_range(-0.24, 0.24)
+				visual.add_child(ore)
+	if loaded_models == 0:
+		var fallback := MeshInstance3D.new()
+		var fallback_mesh := SphereMesh.new()
+		fallback_mesh.radius = 0.65
+		fallback_mesh.height = 0.9
+		var fallback_material := StandardMaterial3D.new()
+		fallback_material.albedo_color = color
+		fallback_mesh.material = fallback_material
+		fallback.mesh = fallback_mesh
+		fallback.position.y = 0.45
+		visual.add_child(fallback)
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
-	shape.radius = 0.95
+	shape.radius = 1.25 if kind == "forest" else 1.05
 	collision.shape = shape
-	collision.position.y = 0.7
+	collision.position.y = 0.72
 	body.add_child(collision)
 	world_root.add_child(body)
 	resource_nodes.append(body)
@@ -277,17 +289,17 @@ func _build_ui() -> void:
 	top.anchor_right = 0.98
 	top.offset_left = 0
 	top.offset_right = 0
-	top.offset_top = 12
-	top.offset_bottom = 76
+	top.offset_top = 8
+	top.offset_bottom = 52
 	var top_style := StyleBoxFlat.new()
 	top_style.bg_color = Color(0.025, 0.065, 0.075, 0.95)
 	top_style.border_color = Color(0.43, 0.68, 0.61, 0.82)
 	top_style.set_border_width_all(1)
 	top_style.set_corner_radius_all(15)
-	top_style.content_margin_left = 14
-	top_style.content_margin_right = 14
-	top_style.content_margin_top = 7
-	top_style.content_margin_bottom = 7
+	top_style.content_margin_left = 5
+	top_style.content_margin_right = 5
+	top_style.content_margin_top = 3
+	top_style.content_margin_bottom = 3
 	top.add_theme_stylebox_override("panel", top_style)
 	layer.add_child(top)
 	hud_label = Label.new()
@@ -308,24 +320,25 @@ func _build_ui() -> void:
 		{"key":"day","title":"ДЕНЬ","value":"1"},
 		{"key":"wood","title":"ДЕРЕВО","value":"0"},
 		{"key":"stone","title":"КАМЕНЬ","value":"0"},
-		{"key":"food","title":"ПРОВИЗИЯ","value":"0"},
+		{"key":"iron","title":"ЖЕЛЕЗО","value":"0"},
+		{"key":"food","title":"ЕДА","value":"0"},
 		{"key":"crystals","title":"КРИСТАЛЛЫ","value":"0"},
 		{"key":"coins","title":"МОНЕТЫ","value":"0"},
 		{"key":"workers","title":"ЖИТЕЛИ","value":"0/0"},
-		{"key":"morale","title":"НАСТРОЕНИЕ","value":"0%"}
+		{"key":"morale","title":"ДУХ","value":"0%"}
 	]
 	for item in hud_items:
 		var resource_card := PanelContainer.new()
-		resource_card.custom_minimum_size = Vector2(92, 48)
+		resource_card.custom_minimum_size = Vector2(58, 36)
 		var card_style := StyleBoxFlat.new()
 		card_style.bg_color = Color(0.045, 0.105, 0.12, 0.96)
 		card_style.border_color = Color(0.23, 0.43, 0.42, 0.88)
 		card_style.set_border_width_all(1)
 		card_style.set_corner_radius_all(9)
-		card_style.content_margin_left = 5
-		card_style.content_margin_right = 5
-		card_style.content_margin_top = 2
-		card_style.content_margin_bottom = 2
+		card_style.content_margin_left = 2
+		card_style.content_margin_right = 2
+		card_style.content_margin_top = 1
+		card_style.content_margin_bottom = 1
 		resource_card.add_theme_stylebox_override("panel", card_style)
 		resource_row.add_child(resource_card)
 		var card_column := VBoxContainer.new()
@@ -335,64 +348,72 @@ func _build_ui() -> void:
 		var title_label := Label.new()
 		title_label.text = str(item.title)
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title_label.add_theme_font_size_override("font_size", 8)
+		title_label.add_theme_font_size_override("font_size", 7)
 		title_label.add_theme_color_override("font_color", Color(0.63, 0.79, 0.75))
 		card_column.add_child(title_label)
 		var value_label := Label.new()
 		value_label.text = str(item.value)
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value_label.add_theme_font_size_override("font_size", 15)
+		value_label.add_theme_font_size_override("font_size", 12)
 		value_label.add_theme_color_override("font_color", Color(0.97, 0.91, 0.73))
 		card_column.add_child(value_label)
 		resource_value_labels[str(item.key)] = value_label
-	var quest_card := PanelContainer.new()
+	quest_card = PanelContainer.new()
 	quest_card.anchor_left = 0.03
 	quest_card.anchor_right = 0.97
 	quest_card.offset_left = 0
 	quest_card.offset_right = 0
-	quest_card.offset_top = 90
-	quest_card.offset_bottom = 210
-	quest_card.custom_minimum_size = Vector2(0, 0)
+	quest_card.offset_top = 58
+	quest_card.offset_bottom = 104
 	var quest_style := StyleBoxFlat.new()
-	quest_style.bg_color = Color(0.035, 0.075, 0.09, 0.90)
-	quest_style.border_color = Color(0.55, 0.63, 0.43, 0.75)
+	quest_style.bg_color = Color(0.035, 0.075, 0.09, 0.88)
+	quest_style.border_color = Color(0.55, 0.63, 0.43, 0.72)
 	quest_style.set_border_width_all(1)
-	quest_style.set_corner_radius_all(12)
-	quest_style.content_margin_left = 12
-	quest_style.content_margin_right = 12
-	quest_style.content_margin_top = 8
-	quest_style.content_margin_bottom = 8
+	quest_style.set_corner_radius_all(10)
+	quest_style.content_margin_left = 7
+	quest_style.content_margin_right = 5
+	quest_style.content_margin_top = 3
+	quest_style.content_margin_bottom = 3
 	quest_card.add_theme_stylebox_override("panel", quest_style)
 	layer.add_child(quest_card)
 	var quest_column := VBoxContainer.new()
-	quest_column.add_theme_constant_override("separation", 4)
+	quest_column.add_theme_constant_override("separation", 3)
 	quest_card.add_child(quest_column)
-	var quest_title := Label.new()
-	quest_title.text = "ТЕКУЩАЯ ЦЕЛЬ"
-	quest_title.add_theme_font_size_override("font_size", 10)
-	quest_title.add_theme_color_override("font_color", Color(0.67, 0.82, 0.72))
-	quest_column.add_child(quest_title)
+	var quest_header := HBoxContainer.new()
+	quest_header.add_theme_constant_override("separation", 4)
+	quest_column.add_child(quest_header)
 	quest_label = Label.new()
+	quest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quest_label.add_theme_font_size_override("font_size", 13)
+	quest_label.add_theme_font_size_override("font_size", 10)
 	quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.56))
-	quest_column.add_child(quest_label)
+	quest_header.add_child(quest_label)
+	quest_toggle_button = Button.new()
+	quest_toggle_button.text = "ИНФО"
+	quest_toggle_button.custom_minimum_size = Vector2(54, 28)
+	quest_toggle_button.focus_mode = Control.FOCUS_NONE
+	quest_toggle_button.add_theme_font_size_override("font_size", 8)
+	quest_toggle_button.pressed.connect(_toggle_quest_details)
+	quest_header.add_child(quest_toggle_button)
 	story_label = Label.new()
 	story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	story_label.add_theme_font_size_override("font_size", 11)
+	story_label.add_theme_font_size_override("font_size", 9)
 	story_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.79))
+	story_label.visible = false
 	quest_column.add_child(story_label)
 	message_label = Label.new()
 	message_label.anchor_left = 0.05
 	message_label.anchor_right = 0.95
 	message_label.offset_left = 0
 	message_label.offset_right = 0
-	message_label.offset_top = 220
-	message_label.offset_bottom = 258
+	message_label.anchor_top = 1.0
+	message_label.anchor_bottom = 1.0
+	message_label.offset_top = -112
+	message_label.offset_bottom = -88
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
-	message_label.add_theme_font_size_override("font_size", 13)
+	message_label.add_theme_font_size_override("font_size", 10)
 	message_label.add_theme_color_override("font_color", Color(0.94, 0.94, 0.84))
 	layer.add_child(message_label)
 	var action_bar := PanelContainer.new()
@@ -403,33 +424,33 @@ func _build_ui() -> void:
 	action_bar.anchor_bottom = 1.0
 	action_bar.offset_left = 0
 	action_bar.offset_right = 0
-	action_bar.offset_top = -72
-	action_bar.offset_bottom = -10
+	action_bar.offset_top = -54
+	action_bar.offset_bottom = -5
 	var bar_style := StyleBoxFlat.new()
 	bar_style.bg_color = Color(0.025, 0.065, 0.075, 0.95)
 	bar_style.border_color = Color(0.43, 0.68, 0.61, 0.82)
 	bar_style.set_border_width_all(1)
 	bar_style.set_corner_radius_all(17)
-	bar_style.content_margin_left = 10
-	bar_style.content_margin_right = 10
-	bar_style.content_margin_top = 6
-	bar_style.content_margin_bottom = 6
+	bar_style.content_margin_left = 4
+	bar_style.content_margin_right = 4
+	bar_style.content_margin_top = 2
+	bar_style.content_margin_bottom = 2
 	action_bar.add_theme_stylebox_override("panel", bar_style)
 	layer.add_child(action_bar)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 4)
 	action_bar.add_child(buttons)
-	build_button = _make_action_button("ПОСТРОЙКИ")
+	build_button = _make_action_button("СТРОЙКА")
 	build_button.pressed.connect(_open_build_menu)
 	buttons.add_child(build_button)
-	var trade_button := _make_action_button("ТОРГОВЛЯ")
+	var trade_button := _make_action_button("ТОРГ")
 	trade_button.pressed.connect(_open_trade_menu)
 	buttons.add_child(trade_button)
 	pause_button = _make_action_button("ПАУЗА")
 	pause_button.pressed.connect(_open_pause_menu)
 	buttons.add_child(pause_button)
-	var settings_button := _make_action_button("НАСТРОЙКИ")
+	var settings_button := _make_action_button("НАСТР.")
 	settings_button.pressed.connect(_open_settings_from_game)
 	buttons.add_child(settings_button)
 	var help := Label.new()
@@ -441,19 +462,19 @@ func _build_ui() -> void:
 	help.anchor_bottom = 1.0
 	help.offset_left = 0
 	help.offset_right = 0
-	help.offset_top = -100
-	help.offset_bottom = -78
+	help.offset_top = -82
+	help.offset_bottom = -60
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.add_theme_font_size_override("font_size", 10)
+	help.add_theme_font_size_override("font_size", 8)
 	help.add_theme_color_override("font_color", Color(0.78, 0.86, 0.86))
 	layer.add_child(help)
 
 func _make_action_button(caption: String) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(78, 44)
+	button.custom_minimum_size = Vector2(65, 38)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 9)
+	button.add_theme_font_size_override("font_size", 8)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.10, 0.20, 0.22, 1.0)
 	normal.border_color = Color(0.30, 0.56, 0.53, 0.9)
@@ -608,6 +629,13 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 			tint = Color(0.78,0.87,1.0)
 			_show_message("Собрано 3 камня.")
 			_play_sfx("stone")
+		"iron":
+			amount = 2
+			iron += amount
+			popup_text = "+2 ЖЕЛЕЗА"
+			tint = Color(0.88,0.61,0.43)
+			_show_message("Добыто 2 единицы железа.")
+			_play_sfx("stone")
 		"berries":
 			amount = 4
 			food += amount
@@ -748,6 +776,7 @@ func _update_ui() -> void:
 		"day": str(day),
 		"wood": str(wood),
 		"stone": str(stone),
+		"iron": str(iron),
 		"food": str(food),
 		"crystals": str(crystals),
 		"coins": str(coins),
@@ -813,6 +842,8 @@ void fragment() {
 	_add_special_resource("crystal",Vector3(-7.0,0.35,4.2))
 	_add_resource("Лесной участок",Vector3(2.0,0.35,-4.8),Color(0.16,0.43,0.20),"forest")
 	_add_resource("Каменный участок",Vector3(1.5,0.3,5.1),Color(0.42,0.45,0.48),"stone")
+	_add_resource("Железная жила",Vector3(-11.0,0.35,-5.7),Color(0.48,0.28,0.18),"iron")
+	_add_resource("Железная жила",Vector3(11.0,0.35,7.0),Color(0.48,0.28,0.18),"iron")
 	for i in range(28):
 		var tree_pos := Vector3(rng.randf_range(-16.5,16.5), 0.0, rng.randf_range(-12.5,12.5))
 		if abs(tree_pos.x) > 3.0 or abs(tree_pos.z) > 3.0:
@@ -906,25 +937,34 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 	world_root.add_child(body)
 	resource_nodes.append(body)
 
-func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, rotation_y: float = 0.0) -> bool:
-	if not is_instance_valid(world_root):
-		return false
+func _get_nature_scene(asset_name: String) -> PackedScene:
 	var path := "res://assets/nature/%s.glb" % asset_name
 	var packed := nature_scene_cache.get(path) as PackedScene
 	if packed == null:
 		packed = load(path) as PackedScene
 		if packed == null:
 			push_warning("Не удалось загрузить природный ассет: " + path)
-			return false
+			return null
 		nature_scene_cache[path] = packed
+	return packed
+
+func _add_nature_asset_to_parent(parent: Node3D, asset_name: String, local_pos: Vector3, scale_factor: float, rotation_y: float = 0.0) -> bool:
+	var packed := _get_nature_scene(asset_name)
+	if packed == null:
+		return false
 	var instance := packed.instantiate() as Node3D
 	if instance == null:
 		return false
-	instance.position = pos
+	instance.position = local_pos
 	instance.scale = Vector3.ONE * scale_factor
 	instance.rotation.y = rotation_y
-	world_root.add_child(instance)
+	parent.add_child(instance)
 	return true
+
+func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, rotation_y: float = 0.0) -> bool:
+	if not is_instance_valid(world_root):
+		return false
+	return _add_nature_asset_to_parent(world_root, asset_name, pos, scale_factor, rotation_y)
 
 func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
@@ -1037,6 +1077,15 @@ func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
 		tween.tween_property(spark,"scale",Vector3.ZERO,0.55)
 		tween.chain().tween_callback(spark.queue_free)
 
+func _toggle_quest_details() -> void:
+	quest_expanded = not quest_expanded
+	if is_instance_valid(quest_card):
+		quest_card.offset_bottom = 170 if quest_expanded else 104
+	if is_instance_valid(story_label):
+		story_label.visible = quest_expanded
+	if is_instance_valid(quest_toggle_button):
+		quest_toggle_button.text = "СВЕРНУТЬ" if quest_expanded else "ИНФО"
+
 func _update_resource_regen() -> void:
 	for node in resource_nodes:
 		if not is_instance_valid(node) or not node.get_meta("depleted",false):
@@ -1110,6 +1159,10 @@ func _update_quest() -> void:
 		current_objective = "ЦЕЛЬ: постройте жилой дом и увеличьте население."
 	elif not quarry_built:
 		current_objective = "ЦЕЛЬ: восстановите каменоломню."
+	elif not mine_built:
+		current_objective = "ЦЕЛЬ: найдите железную жилу и постройте рудник."
+	elif not forge_built:
+		current_objective = "ЦЕЛЬ: добудьте железо и постройте кузницу."
 	elif not market_built:
 		current_objective = "ЦЕЛЬ: соберите кристаллы и постройте торговую пристань."
 	elif not lighthouse_built:
@@ -1123,10 +1176,16 @@ func _update_quest() -> void:
 			story_label.text = "ГЛАВА I • ПОСЛЕДНИЙ ОГОНЬ\\nВ руинах ещё тлеют угли. Остров можно вернуть к жизни."
 		elif not house_built:
 			story_label.text = "ГЛАВА I • НОВЫЙ ПРИЮТ\\nВыжившие ждут, когда на острове появится безопасный дом."
+		elif not quarry_built:
+			story_label.text = "ГЛАВА II • СЛЕДЫ ПРОШЛОГО\\nЗаброшенные каменоломни помогут подготовить остров к освоению."
+		elif not mine_built:
+			story_label.text = "ГЛАВА III • ЖИЛА ПОД ЗЕМЛЁЙ\\nВ скалах обнаружены железные прожилки. Рудник откроет путь к ремеслу."
+		elif not forge_built:
+			story_label.text = "ГЛАВА III • ОГОНЬ И МЕТАЛЛ\\nКузница превратит добытое железо в товар для торговли."
 		elif not market_built:
-			story_label.text = "ГЛАВА II • СЛЕДЫ ПРОШЛОГО\\nСтарые записи указывают на кристаллы и заброшенную пристань."
+			story_label.text = "ГЛАВА IV • СЛЕДЫ ПРОШЛОГО\\nКристаллы и пристань помогут наладить связь с дальними островами."
 		elif not lighthouse_built:
-			story_label.text = "ГЛАВА III • СИГНАЛ\\nМаяк — последняя надежда связаться с внешним миром."
+			story_label.text = "ГЛАВА V • СИГНАЛ\\nМаяк — последняя надежда связаться с внешним миром."
 		else:
 			story_label.text = "ЭПИЛОГ • НОВОЕ НАЧАЛО\\nОстров снова обитаем. Впереди — неизвестное море!"
 
@@ -1184,7 +1243,7 @@ func _show_main_menu() -> void:
 	main_menu_overlay = ui.overlay
 	var column: VBoxContainer = ui.column
 	var subtitle := Label.new()
-	subtitle.text = "ВОССТАНОВИТЕ ОСТРОВ  •  ВЕРСИЯ 1.0"
+	subtitle.text = "ВОССТАНОВИТЕ ОСТРОВ  •  ВЕРСИЯ 0.1"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_color_override("font_color",Color(0.78,0.84,0.78))
 	column.add_child(subtitle)
@@ -1198,6 +1257,7 @@ func _show_main_menu() -> void:
 func _start_new_game() -> void:
 	wood = STARTING_WOOD
 	stone = 0
+	iron = 0
 	food = STARTING_FOOD
 	crystals = 0
 	workers = 3
@@ -1211,8 +1271,11 @@ func _start_new_game() -> void:
 	farm_built = false
 	house_built = false
 	quarry_built = false
+	mine_built = false
+	forge_built = false
 	market_built = false
 	lighthouse_built = false
+	saved_buildings.clear()
 	_rebuild_world()
 	if is_instance_valid(main_menu_overlay):
 		main_menu_overlay.queue_free()
@@ -1608,6 +1671,7 @@ func _save_game(show_feedback := false) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("game","wood",wood)
 	cfg.set_value("game","stone",stone)
+	cfg.set_value("game","iron",iron)
 	cfg.set_value("game","food",food)
 	cfg.set_value("game","crystals",crystals)
 	cfg.set_value("game","coins",coins)
@@ -1620,9 +1684,15 @@ func _save_game(show_feedback := false) -> void:
 	cfg.set_value("game","farm",farm_built)
 	cfg.set_value("game","house",house_built)
 	cfg.set_value("game","quarry",quarry_built)
+	cfg.set_value("game","mine",mine_built)
+	cfg.set_value("game","forge",forge_built)
 	cfg.set_value("game","market",market_built)
 	cfg.set_value("game","lighthouse",lighthouse_built)
 	cfg.set_value("game","game_won",game_won)
+	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("get_building_save_data"):
+		cfg.set_value("game","buildings", UnrealSystems.get_building_save_data())
+	else:
+		cfg.set_value("game","buildings", saved_buildings)
 	cfg.save(SAVE_PATH)
 	if show_feedback: _show_message("Сохранение выполнено.")
 
@@ -1631,6 +1701,7 @@ func _load_game() -> bool:
 	if cfg.load(SAVE_PATH) != OK: return false
 	wood = int(cfg.get_value("game","wood",STARTING_WOOD))
 	stone = int(cfg.get_value("game","stone",0))
+	iron = int(cfg.get_value("game","iron",0))
 	food = int(cfg.get_value("game","food",STARTING_FOOD))
 	crystals = int(cfg.get_value("game","crystals",0))
 	coins = int(cfg.get_value("game","coins",20))
@@ -1643,9 +1714,13 @@ func _load_game() -> bool:
 	farm_built = bool(cfg.get_value("game","farm",false))
 	house_built = bool(cfg.get_value("game","house",false))
 	quarry_built = bool(cfg.get_value("game","quarry",false))
+	mine_built = bool(cfg.get_value("game","mine",false))
+	forge_built = bool(cfg.get_value("game","forge",false))
 	market_built = bool(cfg.get_value("game","market",false))
 	lighthouse_built = bool(cfg.get_value("game","lighthouse",false))
 	game_won = bool(cfg.get_value("game","game_won",false))
+	var loaded_buildings = cfg.get_value("game","buildings", [])
+	saved_buildings = loaded_buildings if loaded_buildings is Array else []
 	return true
 
 func _has_save() -> bool:
