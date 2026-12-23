@@ -16,7 +16,7 @@ const BUILDINGS := {
 	"farm": {"title": "Ферма", "description": "Выращивает 3 еды каждые 10 секунд.", "wood": 16, "stone": 5, "crystals": 0, "coins": 0, "amount": 3, "interval": 10.0, "capacity": 75},
 	"house": {"title": "Жилой дом", "description": "Увеличивает вместимость поселения и со временем привлекает жителя.", "wood": 18, "stone": 8, "crystals": 0, "coins": 0, "amount": 1, "interval": 45.0, "capacity": 1},
 	"fishing_hut": {"title": "Рыбацкая хижина", "description": "Приносит 4 монеты каждые 16 секунд за улов.", "wood": 14, "stone": 3, "crystals": 0, "coins": 0, "amount": 4, "interval": 16.0, "capacity": 40},
-	"workshop": {"title": "Мастерская", "description": "Изготавливает 3 единицы древесных изделий каждые 24 секунды.", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
+	"workshop": {"title": "Мастерская", "description": "Обрабатывает сырьё и возвращает 3 древесины каждые 24 секунды.", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
 	"iron_mine": {"title": "Железный рудник", "description": "Добывает 2 железа каждые 25 секунд.", "wood": 30, "stone": 22, "crystals": 2, "coins": 16, "iron": 0, "amount": 2, "interval": 25.0, "capacity": 50},
 	"forge": {"title": "Кузница", "description": "Расходует 1 железо и выпускает 8 монет каждые 32 секунды.", "wood": 24, "stone": 16, "crystals": 1, "coins": 18, "iron": 4, "amount": 8, "interval": 32.0, "capacity": 64},
 	"market_stall": {"title": "Торговые ряды", "description": "Приносят 5 монет каждые 22 секунды от торговли.", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
@@ -909,5 +909,12 @@ func get_building_status(collider: Node) -> String:
 	var amount := int(data.get("amount", 1))
 	var interval := float(data.get("interval", 10.0))
 	var capacity := int(data.get("capacity", 0))
-	var input_note := " • расход: 1 железо/цикл" if kind == "forge" else ""
-	return "%s • производство: %d ед. каждые %.0f сек.%s • запас %d/%d" % [title, amount, interval, input_note, stored, capacity]
+	var output_resource := "древесины"
+	match kind:
+		"quarry": output_resource = "камня"
+		"farm": output_resource = "еды"
+		"iron_mine": output_resource = "железа"
+		"forge", "fishing_hut", "market_stall", "inn", "dock": output_resource = "монет"
+		"house": output_resource = "жителей"
+	var input_note := " • расходует 1 железо за цикл" if kind == "forge" else ""
+	return "%s • +%d %s каждые %.0f сек.%s • запас %d/%d" % [title, amount, output_resource, interval, input_note, stored, capacity]
