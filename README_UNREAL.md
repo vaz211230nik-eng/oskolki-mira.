@@ -19,6 +19,10 @@ This is a source prototype, not a finished playable build. No UnrealBuildTool co
 
 The Godot game on `main` remains intact as a fallback.
 
+## Automated repository preflight
+
+GitHub Actions runs `tools/unreal_preflight.py` on changes to this branch. It checks project metadata, required files, generated-header placement, basic source structure and editor Python syntax. This is a lightweight source check only; it does not compile Unreal C++ or produce an APK.
+
 ## First editor setup
 
 1. Open `OskolkiMira.uproject` in Unreal Engine 5.4+ and compile the Editor target.
