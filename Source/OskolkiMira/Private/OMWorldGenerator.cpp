@@ -1,5 +1,10 @@
 #include "OMWorldGenerator.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -8,6 +13,25 @@ AOMWorldGenerator::AOMWorldGenerator()
     PrimaryActorTick.bCanEverTick = false;
     SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("WorldRoot"));
     SetRootComponent(SceneRoot);
+
+    // Keep the generated greybox readable even when no hand-authored level exists.
+    SunLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("SunLight"));
+    SunLight->SetupAttachment(SceneRoot);
+    SunLight->SetMobility(EComponentMobility::Movable);
+    SunLight->SetIntensity(10.f);
+    SunLight->SetLightColor(FLinearColor(1.0f, 0.88f, 0.70f));
+    SunLight->SetRelativeRotation(FRotator(-48.f, -35.f, 0.f));
+
+    AmbientLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("AmbientLight"));
+    AmbientLight->SetupAttachment(SceneRoot);
+    AmbientLight->SetMobility(EComponentMobility::Movable);
+    AmbientLight->SetIntensity(1.0f);
+    AmbientLight->bRealTimeCapture = true;
+
+    AtmosphereFog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("AtmosphereFog"));
+    AtmosphereFog->SetupAttachment(SceneRoot);
+    AtmosphereFog->SetFogDensity(0.006f);
+    AtmosphereFog->SetFogHeightFalloff(0.2f);
 }
 
 void AOMWorldGenerator::BeginPlay()
