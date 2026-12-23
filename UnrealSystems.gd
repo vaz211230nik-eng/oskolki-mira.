@@ -1022,10 +1022,9 @@ func _set_preview_material(root: Node3D, tint: Color) -> void:
 		preview_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		preview_material.no_depth_test = false
 	preview_material.albedo_color = tint
-	for child in root.get_children():
-		if child is MeshInstance3D:
-			child.material_override = preview_material
-			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
+		mesh_node.material_override = preview_material
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _update_placement_preview() -> void:
 	if not is_instance_valid(placement_preview) or not is_instance_valid(camera):
@@ -1100,7 +1099,8 @@ func _confirm_placement() -> void:
 			game.call("_play_sfx", "deny")
 		return
 	var settlement_name := _island_name_at(placement_preview.position)
-	var data: Dictionary = BUILDINGS[placement_kind]
+	var built_kind := placement_kind
+	var data: Dictionary = BUILDINGS[built_kind]
 	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins) or int(game.get("iron")) < int(data.get("iron", 0)):
 		game.call("_show_message", "Ресурсов уже недостаточно.")
 		_cancel_placement()
@@ -1139,6 +1139,9 @@ func _confirm_placement() -> void:
 	game.call("_play_sfx", "build")
 	game.call("_update_quest")
 	game.call("_update_ui")
+	if built_kind == "lighthouse":
+		game.set("game_won", true)
+		game.call("_show_victory")
 	game.call("_save_game", false)
 func _set_story_flag(kind: String) -> void:
 	match kind:
