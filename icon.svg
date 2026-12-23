@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#173d52"/>
+    <stop offset="1" stop-color="#081d32"/>
+  </linearGradient>
+  <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#37a9a2"/>
+    <stop offset="1" stop-color="#11546d"/>
+  </linearGradient>
+  <linearGradient id="rock" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#7e8d7b"/>
+    <stop offset="1" stop-color="#344b4c"/>
+  </linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffdf91"/>
+    <stop offset="1" stop-color="#c88a45"/>
+  </linearGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="512" height="512" rx="104" fill="url(#sky)"/>
+<circle cx="385" cy="112" r="52" fill="#e1c98d" opacity=".14"/>
+<path d="M0 330Q95 286 170 320T335 316T512 300V512H0Z" fill="url(#sea)"/>
+<path d="M0 388Q92 350 165 383T310 379T512 358" fill="none" stroke="#90d3c7" stroke-width="7" opacity=".42"/>
+<path d="M74 349L130 286L192 257L260 271L328 238L394 277L455 337L437 389L80 395Z" fill="url(#rock)" stroke="#b6b28e" stroke-width="7" stroke-linejoin="round"/>
+<path d="M118 293L191 265L255 278L322 245L390 283L353 323L140 327Z" fill="#8ca278"/>
+<path d="M155 279Q161 228 198 220Q233 216 242 279Z" fill="#d9c99c" stroke="#6b5540" stroke-width="5"/>
+<path d="M169 238L194 211L226 215L239 245Z" fill="#9e4f3d" stroke="#57342e" stroke-width="5"/>
+<path d="M182 276V237Q198 219 215 237V276" fill="#d6c49c"/>
+<path d="M196 268V238H209V268" fill="#294a53"/>
+<path d="M317 250V140L340 118L363 140V250Z" fill="#e4d7b2" stroke="#765c43" stroke-width="6" stroke-linejoin="round"/>
+<path d="M317 179H363V205H317Z" fill="#a74b39"/>
+<path d="M317 224H363V244H317Z" fill="#a74b39"/>
+<path d="M309 141L340 105L371 141Z" fill="#3d3130" stroke="#d4b77a" stroke-width="5"/>
+<rect x="325" y="146" width="30" height="31" rx="5" fill="#193845" stroke="#765c43" stroke-width="5"/>
+<circle cx="340" cy="161" r="11" fill="#ffe2a0" filter="url(#glow)"/>
+<path d="M340 161L245 96L340 135L435 96Z" fill="#ffdb8d" opacity=".16"/>
+<path d="M340 161L269 205L340 183L408 205Z" fill="#ffdb8d" opacity=".12"/>
+<path d="M75 366Q117 343 153 360M365 368Q409 347 456 364" fill="none" stroke="#d4c08d" stroke-width="6" stroke-linecap="round" opacity=".9"/>
+<path d="M90 424Q156 401 224 422T365 420T455 411" fill="none" stroke="#7ed0c3" stroke-width="5" opacity=".55"/>
+<path d="M92 456H420" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+<path d="M118 473H394" stroke="#d8c99e" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+</svg>
