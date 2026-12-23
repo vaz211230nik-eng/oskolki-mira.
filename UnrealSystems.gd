@@ -198,7 +198,7 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 
 	for layer in range(3):
 		var crown := MeshInstance3D.new()
-		var crown_mesh := ConeMesh.new()
+		var crown_mesh := CylinderMesh.new()
 		crown_mesh.top_radius = 0.025 * scale_factor
 		crown_mesh.bottom_radius = (0.52 - layer * 0.065) * scale_factor
 		crown_mesh.height = (0.82 - layer * 0.06) * scale_factor
