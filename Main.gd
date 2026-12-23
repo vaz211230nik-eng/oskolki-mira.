@@ -769,7 +769,8 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 			visual.visible = false
 		_show_message("Участок исчерпан. Он восстановится через 120 секунд.")
 	else:
-		_show_message(selected_label + " Осталось сборов на участке: %d." % charges)
+		var resource_names := {"forest":"лесном участке", "stone":"каменной гряде", "iron":"железной жиле", "berries":"ягодном кусте", "crystal":"кристальном выступе"}
+		_show_message("На %s осталось сборов: %d." % [str(resource_names.get(kind, "ресурсном участке")), charges])
 	_update_ui()
 	_save_game(false)
 
