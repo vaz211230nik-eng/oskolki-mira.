@@ -8,10 +8,10 @@ const RESOURCE_RESPAWN := 32.0
 const SAVE_PATH := "user://oskolki_mira_save.cfg"
 const SETTINGS_PATH := "user://oskolki_mira_settings.cfg"
 const SOUND_FILES := {
-	"wood":"res://audio/sfx_wood.ogg","stone":"res://audio/sfx_stone.ogg",
-	"berries":"res://audio/sfx_berries.ogg","crystal":"res://audio/sfx_crystal.ogg",
-	"build":"res://audio/sfx_build.ogg","deny":"res://audio/sfx_deny.ogg",
-	"new_day":"res://audio/sfx_new_day.ogg"
+	"wood":"res://audio/sfx_wood.wav","stone":"res://audio/sfx_stone.wav",
+	"berries":"res://audio/sfx_berries.wav","crystal":"res://audio/sfx_crystal.wav",
+	"build":"res://audio/sfx_build.wav","deny":"res://audio/sfx_deny.wav",
+	"new_day":"res://audio/sfx_new_day.wav"
 }
 const BUILD_COSTS := {
 	"sawmill":{"wood":10,"stone":0,"crystals":0},
@@ -458,9 +458,11 @@ func _build_audio() -> void:
 		player.volume_db = linear_to_db(maxf(sfx_volume,0.001))
 		add_child(player)
 		sfx_players.append(player)
-	var theme := load("res://audio/island_theme.ogg") as AudioStreamOggVorbis
+	var theme := load("res://audio/island_theme.wav") as AudioStreamWAV
 	if theme:
-		theme.loop = true
+		theme.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		theme.loop_begin = 0
+		theme.loop_end = 1587600
 		music_player.stream = theme
 	if music_enabled and music_player.stream != null:
 		music_player.play()
