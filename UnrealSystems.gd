@@ -125,9 +125,9 @@ func _build_archipelago() -> void:
 	water.mesh.material = water_material
 	generated_world.add_child(water)
 
-	_make_island(Vector3(12.0, -0.22, 0.5), 4.6, 41, 7)
-	_make_island(Vector3(-12.2, -0.35, 3.5), 3.7, 73, 6)
-	_make_island(Vector3(0.0, -0.45, -12.0), 4.2, 97, 8)
+	_make_island(Vector3(25.0, -0.22, 1.5), 5.6, 41, 7)
+	_make_island(Vector3(-25.0, -0.35, 6.0), 4.8, 73, 6)
+	_make_island(Vector3(2.0, -0.45, -25.0), 5.2, 97, 8)
 
 func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) -> void:
 	var island := Node3D.new()
@@ -493,7 +493,10 @@ func _set_story_flag(kind: String) -> void:
 		"sawmill": game.set("sawmill_built", true)
 		"quarry": game.set("quarry_built", true)
 		"farm": game.set("farm_built", true)
-		"house": game.set("house_built", true)
+		"house":
+			if not bool(game.get("house_built")):
+				game.set("worker_capacity", int(game.get("worker_capacity")) + 4)
+			game.set("house_built", true)
 		"dock": game.set("market_built", true)
 
 func _cancel_placement() -> void:
