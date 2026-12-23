@@ -93,6 +93,14 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --quit
 
+      - name: Verify release version metadata
+        shell: bash
+        run: |
+          grep -F 'config/version="0.3"' project.godot
+          grep -F 'config/icon="res://icon.svg"' project.godot
+          grep -F 'version/name="0.3"' export_presets.cfg
+          test -s icon.svg
+
       - name: Runtime smoke test
         shell: bash
         run: |
@@ -106,13 +114,13 @@ jobs:
       - name: Export debug APK
         run: |
           mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira-0.11.apk
-          test -s build/OskolkiMira-0.11.apk
+          godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira-0.3.apk
+          test -s build/OskolkiMira-0.3.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: OskolkiMira-0.11-Android
-          path: build/OskolkiMira-0.11.apk
+          name: OskolkiMira-0.3-Android
+          path: build/OskolkiMira-0.3.apk
           if-no-files-found: error
           retention-days: 14

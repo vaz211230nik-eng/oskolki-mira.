@@ -2,7 +2,8 @@ config_version=5
 
 [application]
 config/name="Осколки мира"
-config/version="0.11"
+config/icon="res://icon.svg"
+config/version="0.3"
 run/main_scene="res://Main.tscn"
 
 [autoload]
