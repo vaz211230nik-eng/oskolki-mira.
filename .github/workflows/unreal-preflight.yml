@@ -1,0 +1,20 @@
+name: Unreal prototype preflight
+
+on:
+  push:
+    branches: [unreal-prototype]
+  pull_request:
+    branches: [unreal-prototype]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-preflight:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Unreal project structure
+        run: python3 tools/unreal_preflight.py
