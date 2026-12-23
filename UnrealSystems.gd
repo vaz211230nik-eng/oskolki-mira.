@@ -355,7 +355,7 @@ func _populate_catalog(category: String) -> void:
 	for kind in groups.get(category, []):
 		var data: Dictionary = BUILDINGS[kind]
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(245, 76)
+		card.custom_minimum_size = Vector2(245, 82)
 		var card_style := StyleBoxFlat.new()
 		card_style.bg_color = Color(0.075, 0.14, 0.16, 0.96)
 		card_style.border_color = Color(0.27, 0.48, 0.46, 0.85)
@@ -363,14 +363,28 @@ func _populate_catalog(category: String) -> void:
 		card_style.set_corner_radius_all(10)
 		card.add_theme_stylebox_override("panel", card_style)
 		catalog_list.add_child(card)
-		var item := Button.new()
-		item.text = "%s\nДерево %d • Камень %d • Кристалл %d • Монеты %d" % [str(data.title), int(data.wood), int(data.stone), int(data.crystals), int(data.coins)]
-		item.custom_minimum_size = Vector2(240, 70)
-		item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		item.focus_mode = Control.FOCUS_NONE
-		item.add_theme_font_size_override("font_size", 12)
-		item.pressed.connect(Callable(self, "_begin_placement").bind(kind))
-		card.add_child(item)
+		var item_column := VBoxContainer.new()
+		item_column.add_theme_constant_override("separation", 2)
+		card.add_child(item_column)
+		var name_label := Label.new()
+		name_label.text = str(data.title)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.add_theme_font_size_override("font_size", 13)
+		name_label.add_theme_color_override("font_color", Color(0.94, 0.85, 0.65))
+		item_column.add_child(name_label)
+		var cost_label := Label.new()
+		cost_label.text = "Дерево %d • Камень %d • Кристалл %d • Монеты %d" % [int(data.wood), int(data.stone), int(data.crystals), int(data.coins)]
+		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cost_label.add_theme_font_size_override("font_size", 9)
+		cost_label.add_theme_color_override("font_color", Color(0.75, 0.83, 0.81))
+		item_column.add_child(cost_label)
+		var choose := Button.new()
+		choose.text = "Выбрать постройку"
+		choose.custom_minimum_size = Vector2(220, 30)
+		choose.focus_mode = Control.FOCUS_NONE
+		choose.add_theme_font_size_override("font_size", 10)
+		choose.pressed.connect(Callable(self, "_begin_placement").bind(kind))
+		item_column.add_child(choose)
 func _add_build_button(parent: Node, caption: String, callback: Callable, min_size: Vector2 = Vector2(112, 42)) -> void:
 	var button := Button.new()
 	button.text = caption
