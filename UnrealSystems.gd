@@ -603,6 +603,14 @@ func _add_box_part(parent: Node3D, position: Vector3, size: Vector3, color: Colo
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.86
+	var channel_min := minf(color.r, minf(color.g, color.b))
+	var channel_max := maxf(color.r, maxf(color.g, color.b))
+	var texture_path := "res://assets/textures/stone_blocks.svg" if channel_max - channel_min < 0.13 else "res://assets/textures/wood_planks.svg"
+	var surface_texture := load(texture_path) as Texture2D
+	if surface_texture != null:
+		material.albedo_texture = surface_texture
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3(0.42, 0.42, 0.42)
 	mesh_instance.material_override = material
 	mesh_instance.position = position
 	parent.add_child(mesh_instance)
