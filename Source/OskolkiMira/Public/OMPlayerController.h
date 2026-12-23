@@ -6,6 +6,7 @@
 
 class AOMCameraPawn;
 class AOMBuilding;
+class UOMHUDWidget;
 
 UCLASS()
 class OSKOLKIMIRA_API AOMPlayerController : public APlayerController
@@ -32,6 +33,8 @@ private:
     void HandleTouchMoved(const ETouchIndex::Type Finger, const FVector Location);
     UPROPERTY()
     AOMCameraPawn* CameraPawn = nullptr;
+    UPROPERTY()
+    UOMHUDWidget* HUDWidget = nullptr;
     UPROPERTY()
     AOMBuilding* PlacementPreview = nullptr;
     TSubclassOf<AOMBuilding> ActiveBuildingClass;
