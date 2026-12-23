@@ -3,18 +3,25 @@ extends Node
 ## Не заменяет существующий сюжет/сохранения: подключает архипелаг, орбитальную камеру,
 ## свободное размещение и циклическое производство поверх существующего Main.gd.
 
+const BUILD_PLOT_POSITIONS := [
+	Vector3(-12.0, 0.0, -9.0), Vector3(-4.0, 0.0, -9.0), Vector3(4.0, 0.0, -9.0), Vector3(12.0, 0.0, -9.0),
+	Vector3(-12.0, 0.0, -1.0), Vector3(-4.0, 0.0, -1.0), Vector3(4.0, 0.0, -1.0), Vector3(12.0, 0.0, -1.0),
+	Vector3(-12.0, 0.0, 7.0), Vector3(-4.0, 0.0, 7.0), Vector3(4.0, 0.0, 7.0), Vector3(12.0, 0.0, 7.0),
+	Vector3(0.0, 0.0, 0.0), Vector3(25.0, 0.0, 1.5), Vector3(-25.0, 0.0, 6.0), Vector3(2.0, 0.0, -25.0)
+]
+
 const BUILDINGS := {
-	"sawmill": {"title": "Лесопилка", "wood": 10, "stone": 0, "crystals": 0, "coins": 0, "amount": 2, "interval": 8.0, "capacity": 60},
-	"quarry": {"title": "Каменоломня", "wood": 15, "stone": 10, "crystals": 0, "coins": 0, "amount": 1, "interval": 12.0, "capacity": 45},
-	"farm": {"title": "Ферма", "wood": 16, "stone": 5, "crystals": 0, "coins": 0, "amount": 3, "interval": 10.0, "capacity": 75},
-	"house": {"title": "Жилой дом", "wood": 18, "stone": 8, "crystals": 0, "coins": 0, "amount": 1, "interval": 45.0, "capacity": 1},
-	"fishing_hut": {"title": "Рыбацкая хижина", "wood": 14, "stone": 3, "crystals": 0, "coins": 0, "amount": 4, "interval": 16.0, "capacity": 40},
-	"workshop": {"title": "Мастерская", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
-	"iron_mine": {"title": "Железный рудник", "wood": 30, "stone": 22, "crystals": 2, "coins": 16, "iron": 0, "amount": 2, "interval": 25.0, "capacity": 50},
-	"forge": {"title": "Кузница", "wood": 24, "stone": 16, "crystals": 1, "coins": 18, "iron": 4, "amount": 8, "interval": 32.0, "capacity": 64},
-	"market_stall": {"title": "Торговые ряды", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
-	"inn": {"title": "Прибрежная таверна", "wood": 30, "stone": 14, "crystals": 1, "coins": 25, "amount": 8, "interval": 30.0, "capacity": 80},
-	"dock": {"title": "Пристань", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20}
+	"sawmill": {"title": "Лесопилка", "description": "Производит 2 древесины каждые 8 секунд.", "wood": 10, "stone": 0, "crystals": 0, "coins": 0, "amount": 2, "interval": 8.0, "capacity": 60},
+	"quarry": {"title": "Каменоломня", "description": "Добывает 1 камень каждые 12 секунд.", "wood": 15, "stone": 10, "crystals": 0, "coins": 0, "amount": 1, "interval": 12.0, "capacity": 45},
+	"farm": {"title": "Ферма", "description": "Выращивает 3 еды каждые 10 секунд.", "wood": 16, "stone": 5, "crystals": 0, "coins": 0, "amount": 3, "interval": 10.0, "capacity": 75},
+	"house": {"title": "Жилой дом", "description": "Увеличивает вместимость поселения и со временем привлекает жителя.", "wood": 18, "stone": 8, "crystals": 0, "coins": 0, "amount": 1, "interval": 45.0, "capacity": 1},
+	"fishing_hut": {"title": "Рыбацкая хижина", "description": "Приносит 4 монеты каждые 16 секунд за улов.", "wood": 14, "stone": 3, "crystals": 0, "coins": 0, "amount": 4, "interval": 16.0, "capacity": 40},
+	"workshop": {"title": "Мастерская", "description": "Изготавливает 3 единицы древесных изделий каждые 24 секунды.", "wood": 24, "stone": 12, "crystals": 1, "coins": 0, "amount": 3, "interval": 24.0, "capacity": 45},
+	"iron_mine": {"title": "Железный рудник", "description": "Добывает 2 железа каждые 25 секунд.", "wood": 30, "stone": 22, "crystals": 2, "coins": 16, "iron": 0, "amount": 2, "interval": 25.0, "capacity": 50},
+	"forge": {"title": "Кузница", "description": "Расходует 1 железо и выпускает 8 монет каждые 32 секунды.", "wood": 24, "stone": 16, "crystals": 1, "coins": 18, "iron": 4, "amount": 8, "interval": 32.0, "capacity": 64},
+	"market_stall": {"title": "Торговые ряды", "description": "Приносят 5 монет каждые 22 секунды от торговли.", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
+	"inn": {"title": "Прибрежная таверна", "description": "Приносит 8 монет каждые 30 секунд за услуги.", "wood": 30, "stone": 14, "crystals": 1, "coins": 25, "amount": 8, "interval": 30.0, "capacity": 80},
+	"dock": {"title": "Пристань", "description": "Приносит 2 монеты каждые 35 секунд и открывает обмен.", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20}
 }
 
 const WATER_SHADER := """
@@ -116,9 +123,9 @@ func _build_archipelago() -> void:
 	generated_world.name = "UnrealSystems_Archipelago"
 	world_root.add_child(generated_world)
 
-	_make_island(Vector3(25.0, -0.22, 1.5), 5.6, 41, 7)
-	_make_island(Vector3(-25.0, -0.35, 6.0), 4.8, 73, 6)
-	_make_island(Vector3(2.0, -0.45, -25.0), 5.2, 97, 8)
+	_make_island(Vector3(25.0, -0.22, 1.5), 5.6, 41, 4)
+	_make_island(Vector3(-25.0, -0.35, 6.0), 4.8, 73, 3)
+	_make_island(Vector3(2.0, -0.45, -25.0), 5.2, 97, 4)
 
 func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) -> void:
 	var island := Node3D.new()
@@ -167,25 +174,61 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
+	_add_island_build_plot_marker(island, Vector3(0.0, 0.37, 0.0), 3.35)
 	for i in range(tree_count):
 		var angle := rng.randf_range(0.0, TAU)
 		var distance := rng.randf_range(radius * 0.18, radius * 0.67)
 		var tree_pos := Vector3(cos(angle) * distance, 0.34, sin(angle) * distance)
 		_add_tree(island, tree_pos, rng.randf_range(0.78, 1.22), rng)
 
-	for i in range(5):
-		var pebble := MeshInstance3D.new()
-		var pebble_mesh := SphereMesh.new()
-		pebble_mesh.radius = rng.randf_range(0.18, 0.38)
-		pebble_mesh.height = pebble_mesh.radius * 1.2
-		var pebble_material := StandardMaterial3D.new()
-		pebble_material.albedo_color = Color(0.42, 0.43, 0.40)
-		pebble_mesh.material = pebble_material
-		pebble.mesh = pebble_mesh
-		pebble.position = Vector3(rng.randf_range(-radius * 0.65, radius * 0.65), 0.38, rng.randf_range(-radius * 0.65, radius * 0.65))
-		island.add_child(pebble)
+	for i in range(2):
+		var pebble_position := Vector3(rng.randf_range(-radius * 0.62, radius * 0.62), 0.35, rng.randf_range(-radius * 0.62, radius * 0.62))
+		if Vector2(pebble_position.x, pebble_position.z).length() < 2.45:
+			continue
+		var pebble_body := StaticBody3D.new()
+		pebble_body.name = "Собираемый камень на острове"
+		pebble_body.position = pebble_position
+		pebble_body.set_meta("resource_kind", "stone")
+		pebble_body.set_meta("depleted", false)
+		pebble_body.set_meta("charges", 7)
+		pebble_body.set_meta("depleted_until", 0.0)
+		var pebble_visual := Node3D.new()
+		pebble_visual.name = "Visual"
+		pebble_body.add_child(pebble_visual)
+		var added_rock := bool(game.call("_add_nature_asset_to_parent", pebble_visual, "q-stylized-nature-rock-medium-1", Vector3.ZERO, rng.randf_range(0.38, 0.55), rng.randf_range(0.0, TAU)))
+		if not added_rock:
+			var fallback_pebble := MeshInstance3D.new()
+			var pebble_mesh := SphereMesh.new()
+			pebble_mesh.radius = 0.3
+			pebble_mesh.height = 0.42
+			var pebble_material := StandardMaterial3D.new()
+			pebble_material.albedo_color = Color(0.42, 0.43, 0.40)
+			pebble_mesh.material = pebble_material
+			fallback_pebble.mesh = pebble_mesh
+			fallback_pebble.position.y = 0.28
+			pebble_visual.add_child(fallback_pebble)
+		var pebble_collision := CollisionShape3D.new()
+		var pebble_shape := SphereShape3D.new()
+		pebble_shape.radius = 0.68
+		pebble_collision.shape = pebble_shape
+		pebble_collision.position.y = 0.36
+		pebble_body.add_child(pebble_collision)
+		island.add_child(pebble_body)
+		game.call("_register_resource_node", pebble_body)
 
 func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: RandomNumberGenerator) -> void:
+	if Vector2(position.x, position.z).length() < 2.45:
+		return
+	var body := StaticBody3D.new()
+	body.name = "Собираемое дерево соседнего острова"
+	body.position = position
+	body.set_meta("resource_kind", "forest")
+	body.set_meta("depleted", false)
+	body.set_meta("charges", 8)
+	body.set_meta("depleted_until", 0.0)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
 	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
 	var path := "res://assets/nature/%s.glb" % asset_name
 	var packed := nature_scene_cache.get(path) as PackedScene
@@ -196,36 +239,65 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	if packed != null:
 		var instance := packed.instantiate() as Node3D
 		if instance != null:
-			instance.position = position
 			instance.scale = Vector3.ONE * scale_factor * 0.56
 			instance.rotation.y = rng.randf_range(0.0, TAU)
-			parent.add_child(instance)
-			return
-	var trunk := MeshInstance3D.new()
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.10 * scale_factor
-	trunk_mesh.bottom_radius = 0.15 * scale_factor
-	trunk_mesh.height = 1.0 * scale_factor
-	var trunk_material := StandardMaterial3D.new()
-	trunk_material.albedo_color = Color(0.29, 0.17, 0.10)
-	trunk_mesh.material = trunk_material
-	trunk.mesh = trunk_mesh
-	trunk.position = position + Vector3(0.0, 0.48 * scale_factor, 0.0)
-	parent.add_child(trunk)
-	for layer in range(3):
-		var crown := MeshInstance3D.new()
-		var crown_mesh := CylinderMesh.new()
-		crown_mesh.top_radius = 0.025 * scale_factor
-		crown_mesh.bottom_radius = (0.52 - layer * 0.065) * scale_factor
-		crown_mesh.height = (0.82 - layer * 0.06) * scale_factor
-		crown_mesh.radial_segments = 9
-		var crown_material := StandardMaterial3D.new()
-		crown_material.albedo_color = Color(rng.randf_range(0.10, 0.16), rng.randf_range(0.30, 0.43), rng.randf_range(0.14, 0.20))
-		crown_material.roughness = 0.92
-		crown_mesh.material = crown_material
-		crown.mesh = crown_mesh
-		crown.position = position + Vector3(rng.randf_range(-0.12, 0.12), (1.08 + layer * 0.22) * scale_factor, rng.randf_range(-0.12, 0.12))
-		parent.add_child(crown)
+			visual.add_child(instance)
+	else:
+		var trunk := MeshInstance3D.new()
+		var trunk_mesh := CylinderMesh.new()
+		trunk_mesh.top_radius = 0.10 * scale_factor
+		trunk_mesh.bottom_radius = 0.15 * scale_factor
+		trunk_mesh.height = 1.0 * scale_factor
+		var trunk_material := StandardMaterial3D.new()
+		trunk_material.albedo_color = Color(0.29, 0.17, 0.10)
+		trunk_mesh.material = trunk_material
+		trunk.mesh = trunk_mesh
+		trunk.position.y = 0.48 * scale_factor
+		visual.add_child(trunk)
+		for layer in range(3):
+			var crown := MeshInstance3D.new()
+			var crown_mesh := CylinderMesh.new()
+			crown_mesh.top_radius = 0.025 * scale_factor
+			crown_mesh.bottom_radius = (0.52 - layer * 0.065) * scale_factor
+			crown_mesh.height = (0.82 - layer * 0.06) * scale_factor
+			crown_mesh.radial_segments = 9
+			var crown_material := StandardMaterial3D.new()
+			crown_material.albedo_color = Color(rng.randf_range(0.10, 0.16), rng.randf_range(0.30, 0.43), rng.randf_range(0.14, 0.20))
+			crown_material.roughness = 0.92
+			crown_mesh.material = crown_material
+			crown.mesh = crown_mesh
+			crown.position = Vector3(rng.randf_range(-0.12, 0.12), (1.08 + layer * 0.22) * scale_factor, rng.randf_range(-0.12, 0.12))
+			visual.add_child(crown)
+	var collision := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = maxf(0.72, scale_factor * 0.78)
+	collision.shape = shape
+	collision.position.y = 0.72 * scale_factor
+	body.add_child(collision)
+	parent.add_child(body)
+	game.call("_register_resource_node", body)
+
+func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
+	material.roughness = 0.9
+	var half := size * 0.5
+	for edge in range(4):
+		var strip := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(size, 0.09, 0.12) if edge < 2 else Vector3(0.12, 0.09, size)
+		strip.mesh = mesh
+		strip.material_override = material
+		if edge == 0:
+			strip.position = center + Vector3(0, 0.09, -half)
+		elif edge == 1:
+			strip.position = center + Vector3(0, 0.09, half)
+		elif edge == 2:
+			strip.position = center + Vector3(-half, 0.09, 0)
+		else:
+			strip.position = center + Vector3(half, 0.09, 0)
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(strip)
 
 func _update_orbit_from_touches() -> void:
 	if not is_instance_valid(game) or is_placing():
@@ -400,6 +472,13 @@ func _populate_catalog(category: String) -> void:
 		name_label.add_theme_font_size_override("font_size", 13)
 		name_label.add_theme_color_override("font_color", Color(0.94, 0.85, 0.65))
 		item_column.add_child(name_label)
+		var description_label := Label.new()
+		description_label.text = str(data.get("description", ""))
+		description_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description_label.add_theme_font_size_override("font_size", 9)
+		description_label.add_theme_color_override("font_color", Color(0.85, 0.88, 0.73))
+		item_column.add_child(description_label)
 		var cost_label := Label.new()
 		cost_label.text = "Дерево %d • Камень %d • Кристалл %d • Железо %d • Монеты %d" % [int(data.wood), int(data.stone), int(data.crystals), int(data.get("iron", 0)), int(data.coins)]
 		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -582,9 +661,14 @@ func _update_placement_preview() -> void:
 		return
 	var point: Vector3 = intersection
 	var island_name := _island_name_at(point)
-	var surface_height := 0.13 if island_name != "" and island_name != "Центральный остров" else 0.04
-	placement_preview.position = Vector3(point.x, surface_height, point.z)
-	placement_valid = _is_valid_placement(point)
+	var surface_height := 0.42 if island_name != "" and island_name != "Центральный остров" else 0.04
+	var nearest_plot = _nearest_build_plot(point)
+	if nearest_plot == null:
+		placement_preview.position = Vector3(point.x, surface_height, point.z)
+		placement_valid = false
+	else:
+		placement_preview.position = Vector3(nearest_plot.x, surface_height, nearest_plot.z)
+		placement_valid = _is_valid_placement(nearest_plot)
 	_set_preview_material(placement_preview, Color(0.18, 0.92, 0.45, 0.55) if placement_valid else Color(0.95, 0.18, 0.16, 0.55))
 func _island_name_at(point: Vector3) -> String:
 	if absf(point.x) <= 17.0 and absf(point.z) <= 13.0:
@@ -597,15 +681,25 @@ func _island_name_at(point: Vector3) -> String:
 		return "Северный риф"
 	return ""
 
+func _nearest_build_plot(point: Vector3) -> Variant:
+	var nearest: Variant = null
+	var best_distance := 2.65
+	for plot in BUILD_PLOT_POSITIONS:
+		var distance := Vector2(point.x, point.z).distance_to(Vector2(plot.x, plot.z))
+		if distance <= best_distance:
+			best_distance = distance
+			nearest = plot
+	return nearest
+
 func _is_valid_placement(point: Vector3) -> bool:
-	if _island_name_at(point) == "":
+	if _nearest_build_plot(point) == null or _island_name_at(point) == "":
 		return false
 	for building in placed_buildings:
-		if is_instance_valid(building) and Vector2(building.position.x, building.position.z).distance_to(Vector2(point.x, point.z)) < 2.7:
+		if is_instance_valid(building) and Vector2(building.position.x, building.position.z).distance_to(Vector2(point.x, point.z)) < 3.35:
 			return false
 	var resources: Array = game.get("resource_nodes")
 	for resource in resources:
-		if is_instance_valid(resource) and Vector2(resource.position.x, resource.position.z).distance_to(Vector2(point.x, point.z)) < 1.45:
+		if is_instance_valid(resource) and Vector2(resource.global_position.x, resource.global_position.z).distance_to(Vector2(point.x, point.z)) < 2.0:
 			return false
 	return true
 func _rotate_preview() -> void:
