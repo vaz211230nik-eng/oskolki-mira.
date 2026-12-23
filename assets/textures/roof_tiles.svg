@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs><pattern id="roof" width="64" height="48" patternUnits="userSpaceOnUse">
+<rect width="64" height="48" fill="#783d31"/>
+<path d="M0 1H64M0 24H64M0 47H64" stroke="#4d2924" stroke-width="3"/>
+<path d="M0 2q8 17 16 21q8-4 16-21M32 2q8 17 16 21q8-4 16-21M-16 26q8 17 16 21q8-4 16-21M16 26q8 17 16 21q8-4 16-21M48 26q8 17 16 21q8-4 16-21" fill="#a9543f" stroke="#c47759" stroke-width="1.5"/>
+<path d="M7 7l4 8m25-8l4 8m24-8l4 8M23 31l4 8m25-8l4 8" stroke="#e29b6e" stroke-width="2" opacity=".38"/>
+</pattern></defs><rect width="256" height="256" fill="url(#roof)"/></svg>
