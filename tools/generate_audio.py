@@ -11,13 +11,11 @@ def save_wav(name, x, sr=SR):
     x=np.asarray(x,dtype=np.float32)
     if x.ndim==1: x=np.stack([x,x],axis=1)
     x=np.clip(x,-0.98,0.98)
-    p=os.path.join(TMP,f'{name}.wav')
+    p=os.path.join(OUT,f'{name}.wav')
     with wave.open(p,'wb') as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes((x*32767).astype('<i2').tobytes())
-    ogg=f'{OUT}/{name}.ogg'
-    subprocess.run(['ffmpeg','-loglevel','error','-y','-i',p,'-c:a','libvorbis','-q:a','4',ogg],check=True)
-    print(name, os.path.getsize(ogg))
+    print(name, os.path.getsize(p))
 
 # Original ambient soundtrack: layered pads, delicate plucked notes and airy texture.
 dur=36.0
