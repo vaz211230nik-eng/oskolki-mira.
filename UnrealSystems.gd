@@ -65,6 +65,8 @@ var economy_accumulator := 0.0
 var resource_accumulator := 0.0
 var generated_world: Node3D
 var nature_scene_cache: Dictionary = {}
+var surface_material_cache: Dictionary = {}
+var surface_texture_cache: Dictionary = {}
 
 func _ready() -> void:
 	process_priority = 100
@@ -534,113 +536,403 @@ func _begin_placement(kind: String) -> void:
 func _make_building_model(kind: String, preview: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = str(BUILDINGS[kind].title)
-	var wood := Color(0.43, 0.27, 0.15)
-	var dark_wood := Color(0.25, 0.16, 0.10)
-	var roof := Color(0.34, 0.24, 0.18)
-	var stone := Color(0.47, 0.49, 0.47)
 	match kind:
 		"sawmill":
-			_add_box_part(root, Vector3(0, 0.16, 0), Vector3(2.1, 0.28, 1.8), dark_wood)
-			_add_box_part(root, Vector3(0, 0.88, 0), Vector3(1.65, 1.15, 1.35), wood)
-			_add_box_part(root, Vector3(0, 1.52, 0), Vector3(1.95, 0.18, 1.62), roof)
-			for i in range(3):
-				_add_cylinder_part(root, Vector3(-0.42 + i * 0.42, 0.25, 0.95), 0.11, 0.95, Color(0.55, 0.34, 0.18))
+			_add_foundation(root, 2.85, 2.75)
+			_add_box_part(root, Vector3(-0.15, 0.96, -0.02), Vector3(1.72, 1.35, 1.95), Color(0.69, 0.55, 0.37), "plaster")
+			_add_frame_posts(root, 1.05, 0.98, 1.0, 0.16)
+			_add_roof_pair(root, 2.65, 2.2, 1.95, 0.62, Color(0.48, 0.22, 0.16))
+			_add_door(root, Vector3(-0.12, 0.78, 1.01), 0.55, 1.28)
+			_add_window(root, Vector3(-0.78, 1.16, 1.01), Vector2(0.34, 0.42))
+			_add_log_stack(root, Vector3(-0.92, 0.52, -0.62), 3, 0.20, 1.15)
+			_add_log_stack(root, Vector3(-0.92, 0.92, -0.62), 2, 0.18, 1.15)
+			_add_box_part(root, Vector3(0.80, 0.40, 0.72), Vector3(1.0, 0.15, 0.42), Color(0.48, 0.30, 0.17), "wood")
+			_add_box_part(root, Vector3(0.80, 0.76, 0.72), Vector3(0.14, 0.62, 0.14), Color(0.34, 0.21, 0.12), "wood")
+			_add_cylinder_part(root, Vector3(0.80, 0.98, 0.83), 0.39, 0.13, Color(0.55, 0.57, 0.56), "metal", Vector3(PI * 0.5, 0.0, 0.0))
+			_add_cylinder_part(root, Vector3(0.80, 0.98, 0.91), 0.27, 0.10, Color(0.36, 0.39, 0.40), "metal", Vector3(PI * 0.5, 0.0, 0.0))
+			for spoke in range(8):
+				var angle := float(spoke) * TAU / 8.0
+				_add_box_part(root, Vector3(0.80 + cos(angle) * 0.18, 0.98 + sin(angle) * 0.18, 0.99), Vector3(0.055, 0.42, 0.08), Color(0.56, 0.58, 0.56), "metal", Vector3(0.0, 0.0, angle))
+			_add_box_part(root, Vector3(0.80, 0.98, 1.04), Vector3(0.62, 0.08, 0.10), Color(0.26, 0.18, 0.12), "wood")
+			_add_barrel(root, Vector3(0.98, 0.38, -0.95), 0.23, 0.58)
 		"quarry":
-			_add_box_part(root, Vector3(0, 0.12, 0), Vector3(2.5, 0.2, 2.0), stone)
-			for i in range(7):
-				var angle := float(i) * TAU / 7.0
-				_add_sphere_part(root, Vector3(cos(angle) * 0.65, 0.42, sin(angle) * 0.55), 0.35, Color(0.48, 0.51, 0.52))
+			_add_foundation(root, 2.85, 2.75, Color(0.43, 0.45, 0.45))
+			_add_box_part(root, Vector3(0.0, 0.95, -0.42), Vector3(1.75, 1.45, 1.42), Color(0.47, 0.49, 0.48), "stone")
+			_add_box_part(root, Vector3(0.0, 0.80, 0.42), Vector3(1.35, 1.10, 0.18), Color(0.035, 0.045, 0.05), "metal")
+			_add_box_part(root, Vector3(-0.79, 0.92, 0.46), Vector3(0.20, 1.45, 0.34), Color(0.38, 0.39, 0.37), "stone")
+			_add_box_part(root, Vector3(0.79, 0.92, 0.46), Vector3(0.20, 1.45, 0.34), Color(0.38, 0.39, 0.37), "stone")
+			_add_box_part(root, Vector3(0.0, 1.72, 0.46), Vector3(1.85, 0.20, 0.36), Color(0.29, 0.20, 0.13), "wood")
+			_add_box_part(root, Vector3(-0.76, 1.66, 0.64), Vector3(0.13, 1.05, 0.13), Color(0.28, 0.19, 0.12), "wood")
+			_add_box_part(root, Vector3(0.76, 1.66, 0.64), Vector3(0.13, 1.05, 0.13), Color(0.28, 0.19, 0.12), "wood")
+			_add_cylinder_vertical(root, Vector3(0.0, 2.08, -0.28), 0.16, 0.18, Color(0.46, 0.48, 0.48), "metal")
+			_add_cylinder_part(root, Vector3(0.0, 1.72, -0.28), 0.12, 0.22, Color(0.43, 0.45, 0.44), "metal", Vector3(PI * 0.5, 0.0, 0.0))
+			_add_box_part(root, Vector3(0.0, 0.43, -1.02), Vector3(0.86, 0.32, 0.42), Color(0.35, 0.25, 0.16), "wood")
+			_add_box_part(root, Vector3(0.0, 0.63, -1.02), Vector3(0.86, 0.06, 0.42), Color(0.50, 0.36, 0.22), "wood")
+			_add_ore_pile(root, Vector3(-0.82, 0.30, -0.78), 5, Color(0.49, 0.44, 0.38))
+			_add_ore_pile(root, Vector3(0.96, 0.30, -0.72), 4, Color(0.55, 0.56, 0.53))
+			_add_beam_tool(root, Vector3(-0.96, 0.55, 0.15), Vector3(-0.62, 1.35, 0.15), 0.075, Color(0.30, 0.20, 0.13))
+			_add_box_part(root, Vector3(-0.64, 1.38, 0.15), Vector3(0.45, 0.12, 0.14), Color(0.45, 0.48, 0.49), "metal", Vector3(0.0, 0.0, -0.42))
 		"farm":
-			_add_box_part(root, Vector3(0, 0.08, 0), Vector3(2.6, 0.16, 2.25), Color(0.35, 0.28, 0.17))
-			for r in range(3):
-				for c in range(4):
-					_add_box_part(root, Vector3(-0.88 + c * 0.58, 0.34, -0.68 + r * 0.56), Vector3(0.13, 0.42, 0.13), Color(0.35, 0.62, 0.24))
+			_add_foundation(root, 2.9, 2.8, Color(0.46, 0.38, 0.24))
+			for row in range(4):
+				var row_z := -0.92 + float(row) * 0.58
+				_add_box_part(root, Vector3(0.0, 0.20, row_z), Vector3(2.35, 0.10, 0.28), Color(0.34, 0.23, 0.13), "wood")
+				for crop in range(6):
+					var crop_x := -0.92 + float(crop) * 0.36
+					_add_box_part(root, Vector3(crop_x, 0.43, row_z), Vector3(0.055, 0.48, 0.055), Color(0.30, 0.53, 0.22), "crop")
+					_add_sphere_part(root, Vector3(crop_x + 0.06, 0.66, row_z), 0.10, Color(0.68, 0.75, 0.32), "crop")
+			_add_fence(root, Vector3(-1.26, 0.35, -1.12), Vector3(1.26, 0.35, -1.12), 5)
+			_add_fence(root, Vector3(-1.26, 0.35, 1.12), Vector3(1.26, 0.35, 1.12), 5)
+			_add_box_part(root, Vector3(0.94, 0.40, 0.77), Vector3(0.55, 0.12, 0.46), Color(0.47, 0.31, 0.18), "wood")
+			_add_box_part(root, Vector3(0.94, 0.79, 0.77), Vector3(0.55, 0.72, 0.46), Color(0.62, 0.37, 0.21), "wood")
+			_add_roof_pair(root, 0.82, 1.40, 0.72, 0.27, Color(0.47, 0.24, 0.17))
+			_add_barrel(root, Vector3(-0.94, 0.38, 0.76), 0.22, 0.55)
+			_add_box_part(root, Vector3(-0.05, 0.65, -1.25), Vector3(0.08, 0.72, 0.08), Color(0.35, 0.24, 0.15), "wood")
+			_add_box_part(root, Vector3(-0.05, 0.94, -1.25), Vector3(0.56, 0.10, 0.08), Color(0.68, 0.54, 0.31), "wood")
+			_add_box_part(root, Vector3(-0.26, 0.91, -1.25), Vector3(0.12, 0.24, 0.08), Color(0.62, 0.45, 0.24), "wood")
+			_add_sphere_part(root, Vector3(-0.18, 1.14, -1.25), 0.13, Color(0.72, 0.55, 0.34))
 		"house":
-			_add_box_part(root, Vector3(0, 0.72, 0), Vector3(1.9, 1.35, 1.7), Color(0.72, 0.57, 0.38))
-			_add_box_part(root, Vector3(0, 1.55, 0), Vector3(2.15, 0.22, 1.95), Color(0.38, 0.20, 0.15))
-			_add_box_part(root, Vector3(0, 1.95, 0), Vector3(0.18, 0.9, 1.95), Color(0.38, 0.20, 0.15))
+			_add_residential_shell(root, false)
 		"fishing_hut":
-			_add_box_part(root, Vector3(0, 0.48, 0), Vector3(1.7, 0.8, 1.35), Color(0.52, 0.34, 0.20))
-			_add_box_part(root, Vector3(0, 1.0, 0), Vector3(2.0, 0.16, 1.6), Color(0.32, 0.22, 0.15))
-			_add_cylinder_part(root, Vector3(0.65, 0.7, 0.95), 0.06, 1.5, Color(0.25, 0.17, 0.11))
+			_add_foundation(root, 2.85, 2.75, Color(0.40, 0.31, 0.20))
+			for x in [-1.12, 1.12]:
+				for z in [-1.04, 1.04]:
+					_add_box_part(root, Vector3(x, 0.48, z), Vector3(0.13, 0.92, 0.13), Color(0.29, 0.20, 0.13), "wood")
+			_add_box_part(root, Vector3(0.0, 0.88, 0.0), Vector3(2.25, 0.12, 2.20), Color(0.54, 0.36, 0.22), "wood")
+			_add_residential_shell(root, true)
+			_add_box_part(root, Vector3(-1.12, 0.85, -0.32), Vector3(0.10, 0.78, 0.10), Color(0.27, 0.18, 0.12), "wood")
+			_add_box_part(root, Vector3(1.12, 0.85, -0.32), Vector3(0.10, 0.78, 0.10), Color(0.27, 0.18, 0.12), "wood")
+			_add_beam_tool(root, Vector3(-1.08, 1.20, -0.32), Vector3(1.08, 1.20, -0.32), 0.07, Color(0.29, 0.19, 0.12))
+			_add_box_part(root, Vector3(-0.93, 1.22, 1.25), Vector3(0.72, 0.08, 0.30), Color(0.65, 0.45, 0.28), "wood")
+			_add_barrel(root, Vector3(0.95, 0.38, -1.15), 0.22, 0.58)
+			_add_box_part(root, Vector3(-0.92, 1.58, 0.95), Vector3(0.42, 0.05, 0.04), Color(0.85, 0.80, 0.65), "canvas")
 		"workshop":
-			_add_box_part(root, Vector3(0, 0.65, 0), Vector3(2.2, 1.1, 1.8), Color(0.43, 0.31, 0.22))
-			_add_box_part(root, Vector3(0, 1.28, 0), Vector3(2.45, 0.18, 2.0), Color(0.27, 0.25, 0.23))
+			_add_residential_shell(root, false)
+			_add_chimney(root, Vector3(-0.76, 2.1, -0.58), 0.42, 1.05, Color(0.39, 0.40, 0.39))
+			_add_box_part(root, Vector3(0.70, 0.45, 0.72), Vector3(0.92, 0.16, 0.48), Color(0.35, 0.23, 0.14), "wood")
+			_add_box_part(root, Vector3(0.70, 0.83, 0.72), Vector3(0.12, 0.62, 0.12), Color(0.28, 0.18, 0.11), "wood")
+			_add_box_part(root, Vector3(0.70, 1.10, 0.72), Vector3(0.92, 0.10, 0.48), Color(0.42, 0.27, 0.16), "wood")
+			_add_box_part(root, Vector3(0.48, 0.65, 1.01), Vector3(0.38, 0.28, 0.10), Color(0.54, 0.56, 0.55), "metal")
+			_add_beam_tool(root, Vector3(-0.56, 0.60, 0.79), Vector3(-0.25, 1.27, 0.79), 0.075, Color(0.29, 0.20, 0.13))
+			_add_box_part(root, Vector3(-0.20, 1.31, 0.78), Vector3(0.38, 0.10, 0.10), Color(0.58, 0.60, 0.59), "metal")
+			_add_box_part(root, Vector3(0.98, 1.42, -0.80), Vector3(0.42, 0.12, 0.42), Color(0.63, 0.27, 0.12), "metal")
+			_add_glow(root, Vector3(0.98, 1.42, -0.56), 0.20, Color(1.0, 0.30, 0.08))
+			_add_crate(root, Vector3(-0.90, 0.34, -0.93), 0.47, Color(0.48, 0.31, 0.17))
 		"iron_mine":
-			_add_box_part(root, Vector3(0, 0.12, 0), Vector3(2.6, 0.2, 2.1), Color(0.36, 0.34, 0.30))
-			_add_box_part(root, Vector3(0, 0.82, -0.62), Vector3(1.8, 1.25, 0.22), Color(0.24, 0.20, 0.17))
-			_add_box_part(root, Vector3(0, 0.62, -0.76), Vector3(1.08, 0.88, 0.12), Color(0.06, 0.08, 0.09))
-			_add_cylinder_part(root, Vector3(-0.88, 0.92, 0.2), 0.10, 1.7, Color(0.25, 0.22, 0.19))
-			_add_cylinder_part(root, Vector3(0.88, 0.92, 0.2), 0.10, 1.7, Color(0.25, 0.22, 0.19))
-			_add_box_part(root, Vector3(0, 1.78, 0.2), Vector3(2.1, 0.16, 1.75), Color(0.28, 0.20, 0.15))
+			_add_foundation(root, 2.9, 2.8, Color(0.40, 0.41, 0.41))
+			_add_box_part(root, Vector3(0.0, 0.84, 0.55), Vector3(1.82, 1.30, 0.20), Color(0.28, 0.29, 0.28), "stone")
+			_add_box_part(root, Vector3(0.0, 0.72, 0.70), Vector3(1.14, 1.0, 0.12), Color(0.025, 0.035, 0.04), "metal")
+			_add_box_part(root, Vector3(-0.70, 0.92, 0.73), Vector3(0.15, 1.30, 0.18), Color(0.27, 0.19, 0.12), "wood")
+			_add_box_part(root, Vector3(0.70, 0.92, 0.73), Vector3(0.15, 1.30, 0.18), Color(0.27, 0.19, 0.12), "wood")
+			_add_box_part(root, Vector3(0.0, 1.55, 0.73), Vector3(1.72, 0.17, 0.25), Color(0.26, 0.18, 0.12), "wood")
+			_add_beam_tool(root, Vector3(-0.75, 0.58, 0.30), Vector3(-0.75, 1.58, 0.30), 0.09, Color(0.25, 0.17, 0.11))
+			_add_beam_tool(root, Vector3(0.75, 0.58, 0.30), Vector3(0.75, 1.58, 0.30), 0.09, Color(0.25, 0.17, 0.11))
+			_add_cylinder_vertical(root, Vector3(0.0, 1.98, -0.12), 0.16, 0.14, Color(0.53, 0.55, 0.54), "metal")
+			_add_cylinder_part(root, Vector3(0.0, 1.98, 0.01), 0.28, 0.12, Color(0.37, 0.39, 0.38), "wood", Vector3(PI * 0.5, 0.0, 0.0))
+			_add_rope_line(root, Vector3(0.0, 1.96, 0.12), Vector3(0.0, 0.62, 0.74), 0.025, Color(0.70, 0.57, 0.36))
+			_add_crate(root, Vector3(-0.84, 0.37, -0.78), 0.48, Color(0.49, 0.32, 0.18))
+			_add_ore_pile(root, Vector3(0.82, 0.30, -0.76), 6, Color(0.55, 0.31, 0.18))
 		"forge":
-			_add_box_part(root, Vector3(0, 0.56, 0), Vector3(2.2, 0.95, 1.8), Color(0.35, 0.31, 0.28))
-			_add_box_part(root, Vector3(0, 1.15, 0), Vector3(2.35, 0.18, 1.95), Color(0.23, 0.19, 0.16))
-			_add_box_part(root, Vector3(0.55, 1.0, -0.28), Vector3(0.58, 0.72, 0.62), Color(0.67, 0.24, 0.10))
-			_add_cylinder_part(root, Vector3(0.55, 1.55, -0.28), 0.15, 0.9, Color(0.22, 0.20, 0.18))
-			_add_box_part(root, Vector3(-0.55, 0.46, 0.72), Vector3(0.72, 0.24, 0.55), Color(0.52, 0.52, 0.53))
+			_add_residential_shell(root, false)
+			_add_chimney(root, Vector3(-0.72, 2.12, -0.55), 0.58, 1.28, Color(0.34, 0.34, 0.33))
+			_add_box_part(root, Vector3(0.67, 0.88, 0.86), Vector3(1.0, 1.1, 0.48), Color(0.34, 0.34, 0.33), "stone")
+			_add_box_part(root, Vector3(0.67, 0.72, 1.12), Vector3(0.60, 0.58, 0.08), Color(0.035, 0.028, 0.025), "metal")
+			_add_glow(root, Vector3(0.67, 0.67, 1.20), 0.31, Color(1.0, 0.23, 0.045))
+			_add_glow(root, Vector3(0.67, 0.94, 1.21), 0.14, Color(1.0, 0.52, 0.09))
+			_add_box_part(root, Vector3(-0.50, 0.48, 0.87), Vector3(0.64, 0.22, 0.44), Color(0.24, 0.25, 0.25), "metal")
+			_add_box_part(root, Vector3(-0.50, 0.66, 0.87), Vector3(0.30, 0.18, 0.32), Color(0.42, 0.44, 0.44), "metal")
+			_add_beam_tool(root, Vector3(-0.92, 0.72, 0.70), Vector3(-0.72, 1.45, 0.70), 0.08, Color(0.34, 0.23, 0.14))
+			_add_box_part(root, Vector3(-0.66, 1.50, 0.70), Vector3(0.38, 0.09, 0.10), Color(0.54, 0.57, 0.57), "metal")
+			_add_ore_pile(root, Vector3(0.92, 0.28, -0.83), 5, Color(0.35, 0.31, 0.28))
 		"market_stall":
-			_add_box_part(root, Vector3(0, 0.45, 0), Vector3(2.2, 0.12, 1.35), Color(0.42, 0.27, 0.16))
-			_add_cylinder_part(root, Vector3(-0.85, 1.0, -0.45), 0.07, 1.2, Color(0.30, 0.20, 0.12))
-			_add_cylinder_part(root, Vector3(0.85, 1.0, -0.45), 0.07, 1.2, Color(0.30, 0.20, 0.12))
-			_add_box_part(root, Vector3(0, 1.55, -0.45), Vector3(2.1, 0.12, 1.25), Color(0.72, 0.32, 0.20))
-		"inn":
-			_add_box_part(root, Vector3(0, 0.8, 0), Vector3(2.5, 1.5, 2.0), Color(0.52, 0.34, 0.22))
-			_add_box_part(root, Vector3(0, 1.65, 0), Vector3(2.8, 0.2, 2.3), Color(0.26, 0.18, 0.14))
-		"dock":
-			_add_box_part(root, Vector3(0, 0.1, 0), Vector3(2.8, 0.22, 2.4), Color(0.39, 0.27, 0.17))
+			_add_foundation(root, 2.8, 2.7)
+			_add_box_part(root, Vector3(0.0, 0.34, 0.0), Vector3(2.40, 0.16, 2.25), Color(0.43, 0.27, 0.15), "wood")
+			for x in [-1.05, 1.05]:
+				for z in [-0.92, 0.92]:
+					_add_box_part(root, Vector3(x, 1.18, z), Vector3(0.12, 1.72, 0.12), Color(0.30, 0.19, 0.11), "wood")
+			_add_box_part(root, Vector3(0.0, 1.98, 0.0), Vector3(2.55, 0.13, 2.30), Color(0.74, 0.40, 0.25), "canvas")
+			for i in range(5):
+				var stripe_x := -1.0 + float(i) * 0.50
+				_add_box_part(root, Vector3(stripe_x, 2.00, 0.02), Vector3(0.25, 0.035, 2.12), Color(0.76, 0.32, 0.23) if i % 2 == 0 else Color(0.88, 0.82, 0.66), "canvas")
+			_add_box_part(root, Vector3(0.0, 0.72, 0.95), Vector3(2.06, 0.12, 0.24), Color(0.29, 0.18, 0.11), "wood")
+			_add_box_part(root, Vector3(0.0, 0.96, 0.95), Vector3(2.06, 0.38, 0.16), Color(0.62, 0.43, 0.27), "wood")
+			_add_crate(root, Vector3(-0.78, 0.45, -0.52), 0.48, Color(0.51, 0.32, 0.18))
+			_add_crate(root, Vector3(0.78, 0.45, -0.52), 0.48, Color(0.45, 0.29, 0.17))
+			_add_barrel(root, Vector3(-0.96, 0.38, 0.55), 0.20, 0.58)
 			for i in range(4):
-				_add_box_part(root, Vector3(-1.0 + i * 0.66, 0.42, 0), Vector3(0.12, 0.55, 0.12), Color(0.28, 0.18, 0.11))
+				_add_sphere_part(root, Vector3(-0.60 + float(i) * 0.40, 1.20, 1.04), 0.12, [Color(0.78, 0.22, 0.12), Color(0.89, 0.66, 0.21), Color(0.36, 0.62, 0.27), Color(0.68, 0.39, 0.22)][i], "crop")
+			_add_box_part(root, Vector3(0.0, 2.10, -1.12), Vector3(0.78, 0.28, 0.10), Color(0.36, 0.22, 0.13), "wood")
+			_add_box_part(root, Vector3(0.0, 2.10, -1.18), Vector3(0.56, 0.14, 0.06), Color(0.89, 0.77, 0.51), "plaster")
+		"inn":
+			_add_residential_shell(root, true)
+			_add_box_part(root, Vector3(0.0, 2.06, 1.12), Vector3(2.55, 0.16, 0.44), Color(0.37, 0.24, 0.15), "wood")
+			_add_box_part(root, Vector3(0.0, 2.36, 1.12), Vector3(2.55, 0.10, 0.10), Color(0.29, 0.18, 0.11), "wood")
+			for x in [-1.12, -0.56, 0.0, 0.56, 1.12]:
+				_add_box_part(root, Vector3(x, 2.23, 1.28), Vector3(0.07, 0.34, 0.07), Color(0.29, 0.18, 0.11), "wood")
+			_add_box_part(root, Vector3(0.0, 1.62, 1.01), Vector3(0.88, 0.12, 0.22), Color(0.43, 0.25, 0.15), "wood")
+			_add_box_part(root, Vector3(0.0, 1.85, 1.05), Vector3(0.15, 0.12, 0.08), Color(0.90, 0.72, 0.44), "canvas")
+			_add_box_part(root, Vector3(0.0, 2.65, 1.25), Vector3(0.80, 0.38, 0.08), Color(0.32, 0.18, 0.12), "wood")
+			_add_box_part(root, Vector3(0.0, 2.65, 1.31), Vector3(0.62, 0.24, 0.04), Color(0.85, 0.68, 0.40), "plaster")
+			_add_barrel(root, Vector3(1.06, 0.38, -1.05), 0.22, 0.60)
+			_add_crate(root, Vector3(-1.02, 0.38, -1.00), 0.42, Color(0.48, 0.30, 0.17))
+		"dock":
+			_add_foundation(root, 2.95, 2.90, Color(0.38, 0.29, 0.19))
+			_add_box_part(root, Vector3(0.0, 0.20, -0.25), Vector3(2.82, 0.20, 2.35), Color(0.42, 0.28, 0.17), "wood")
+			for x in [-1.18, -0.40, 0.40, 1.18]:
+				_add_box_part(root, Vector3(x, 0.30, -0.20), Vector3(0.14, 0.46, 2.48), Color(0.29, 0.19, 0.12), "wood")
+			for z in [-1.20, 0.70]:
+				for x in [-1.28, 1.28]:
+					_add_box_part(root, Vector3(x, 0.12, z), Vector3(0.20, 0.72, 0.20), Color(0.25, 0.17, 0.11), "wood")
+			_add_crate(root, Vector3(-0.78, 0.56, -0.66), 0.50, Color(0.48, 0.31, 0.17))
+			_add_crate(root, Vector3(0.75, 0.56, -0.72), 0.50, Color(0.51, 0.33, 0.18))
+			_add_barrel(root, Vector3(0.0, 0.38, 0.68), 0.23, 0.64)
+			_add_box_part(root, Vector3(0.0, 0.35, 1.25), Vector3(0.72, 0.12, 0.52), Color(0.33, 0.22, 0.14), "wood")
+			_add_cylinder_vertical(root, Vector3(0.0, 0.95, 1.18), 0.055, 1.35, Color(0.31, 0.20, 0.12), "wood")
+			_add_box_part(root, Vector3(0.20, 1.12, 1.18), Vector3(0.42, 0.50, 0.05), Color(0.88, 0.82, 0.67), "canvas")
+			_add_rope_line(root, Vector3(-1.24, 0.72, 0.78), Vector3(1.24, 0.72, 0.78), 0.025, Color(0.72, 0.59, 0.40))
 	if preview:
 		_set_preview_material(root, Color(0.20, 0.92, 0.53, 0.48))
 	return root
 
-func _add_box_part(parent: Node3D, position: Vector3, size: Vector3, color: Color) -> void:
-	var mesh_instance := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh_instance.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.86
-	var channel_min := minf(color.r, minf(color.g, color.b))
-	var channel_max := maxf(color.r, maxf(color.g, color.b))
-	var texture_path := "res://assets/textures/stone_blocks.svg" if channel_max - channel_min < 0.13 else "res://assets/textures/wood_planks.svg"
-	var surface_texture := load(texture_path) as Texture2D
-	if surface_texture != null:
-		material.albedo_texture = surface_texture
-		material.uv1_triplanar = true
-		material.uv1_scale = Vector3(0.42, 0.42, 0.42)
-	mesh_instance.material_override = material
-	mesh_instance.position = position
-	parent.add_child(mesh_instance)
+func _add_foundation(parent: Node3D, width: float, depth: float, color: Color = Color(0.47, 0.49, 0.47)) -> void:
+	_add_box_part(parent, Vector3(0.0, 0.12, 0.0), Vector3(width, 0.22, depth), color, "stone")
+	_add_box_part(parent, Vector3(0.0, 0.27, 0.0), Vector3(width - 0.12, 0.08, depth - 0.12), Color(0.40, 0.26, 0.15), "wood")
+	for x in [-width * 0.5 + 0.12, width * 0.5 - 0.12]:
+		for z in [-depth * 0.5 + 0.12, depth * 0.5 - 0.12]:
+			_add_box_part(parent, Vector3(x, 0.34, z), Vector3(0.20, 0.18, 0.20), Color(0.39, 0.40, 0.39), "stone")
 
-func _add_cylinder_part(parent: Node3D, position: Vector3, radius: float, height: float, color: Color) -> void:
-	var mesh_instance := MeshInstance3D.new()
+func _add_frame_posts(parent: Node3D, half_x: float, center_y: float, half_z: float, post_width: float) -> void:
+	for x in [-half_x, half_x]:
+		for z in [-half_z, half_z]:
+			_add_box_part(parent, Vector3(x, center_y, z), Vector3(post_width, 1.55, post_width), Color(0.29, 0.18, 0.11), "wood")
+	for z in [-half_z, half_z]:
+		_add_box_part(parent, Vector3(0.0, center_y + 0.74, z), Vector3(half_x * 2.0 + post_width, 0.13, post_width), Color(0.29, 0.18, 0.11), "wood")
+
+func _add_residential_shell(parent: Node3D, two_storey: bool) -> void:
+	_add_foundation(parent, 2.86, 2.78)
+	var wall_height := 1.62 if not two_storey else 1.95
+	_add_box_part(parent, Vector3(0.0, 0.27 + wall_height * 0.5, 0.0), Vector3(2.20, wall_height, 1.95), Color(0.73, 0.63, 0.45), "plaster")
+	_add_frame_posts(parent, 1.12, 1.04 if not two_storey else 1.20, 1.00, 0.14)
+	_add_box_part(parent, Vector3(0.0, wall_height + 0.34, 0.0), Vector3(2.32, 0.14, 2.06), Color(0.31, 0.20, 0.13), "wood")
+	_add_roof_pair(parent, 2.88, 2.40 if not two_storey else 2.72, 2.05, 0.68, Color(0.49, 0.22, 0.16))
+	_add_door(parent, Vector3(0.0, 0.84, 1.02), 0.55, 1.28)
+	_add_window(parent, Vector3(-0.76, 1.18, 1.02), Vector2(0.42, 0.50))
+	_add_window(parent, Vector3(0.76, 1.18, 1.02), Vector2(0.42, 0.50))
+	if two_storey:
+		_add_window(parent, Vector3(-0.73, 2.04, 1.02), Vector2(0.40, 0.44))
+		_add_window(parent, Vector3(0.73, 2.04, 1.02), Vector2(0.40, 0.44))
+	_add_chimney(parent, Vector3(-0.82, 2.02 if not two_storey else 2.35, -0.60), 0.38, 0.98, Color(0.40, 0.39, 0.36))
+
+func _add_roof_pair(parent: Node3D, width: float, ridge_y: float, half_depth: float, slope: float, roof_color: Color) -> void:
+	_add_box_part(parent, Vector3(0.0, ridge_y - 0.24, -half_depth * 0.5), Vector3(width, 0.16, half_depth * 1.16), roof_color, "roof", Vector3(-slope, 0.0, 0.0))
+	_add_box_part(parent, Vector3(0.0, ridge_y - 0.24, half_depth * 0.5), Vector3(width, 0.16, half_depth * 1.16), roof_color, "roof", Vector3(slope, 0.0, 0.0))
+	_add_box_part(parent, Vector3(0.0, ridge_y + 0.05, 0.0), Vector3(width + 0.12, 0.13, 0.14), Color(0.30, 0.18, 0.11), "wood")
+	for x in [-width * 0.5, width * 0.5]:
+		_add_box_part(parent, Vector3(x, ridge_y - 0.40, 0.0), Vector3(0.12, 0.74, half_depth * 2.0), Color(0.31, 0.18, 0.11), "wood", Vector3(slope * 0.5, 0.0, 0.0))
+
+func _add_door(parent: Node3D, center: Vector3, width: float, height: float) -> void:
+	_add_box_part(parent, center + Vector3(-width * 0.5 - 0.05, height * 0.5, 0.0), Vector3(0.10, height + 0.12, 0.12), Color(0.30, 0.18, 0.11), "wood")
+	_add_box_part(parent, center + Vector3(width * 0.5 + 0.05, height * 0.5, 0.0), Vector3(0.10, height + 0.12, 0.12), Color(0.30, 0.18, 0.11), "wood")
+	_add_box_part(parent, center + Vector3(0.0, height + 0.04, 0.0), Vector3(width + 0.20, 0.11, 0.12), Color(0.30, 0.18, 0.11), "wood")
+	_add_box_part(parent, center + Vector3(0.0, 0.0, 0.05), Vector3(width, height, 0.07), Color(0.42, 0.25, 0.15), "wood")
+	for board in range(3):
+		_add_box_part(parent, center + Vector3(-width * 0.31 + float(board) * width * 0.31, 0.0, 0.095), Vector3(0.025, height - 0.10, 0.015), Color(0.26, 0.15, 0.09), "wood")
+	_add_sphere_part(parent, center + Vector3(width * 0.31, 0.0, 0.15), 0.055, Color(0.88, 0.67, 0.34), "metal")
+
+func _add_window(parent: Node3D, center: Vector3, size: Vector2) -> void:
+	var w := size.x
+	var h := size.y
+	_add_box_part(parent, center, Vector3(w, h, 0.055), Color(0.17, 0.23, 0.25), "glass")
+	for x in [-w * 0.5, w * 0.5]:
+		_add_box_part(parent, center + Vector3(x, 0.0, 0.045), Vector3(0.065, h + 0.12, 0.11), Color(0.31, 0.19, 0.11), "wood")
+	for y in [-h * 0.5, h * 0.5]:
+		_add_box_part(parent, center + Vector3(0.0, y, 0.045), Vector3(w + 0.12, 0.065, 0.11), Color(0.31, 0.19, 0.11), "wood")
+	_add_box_part(parent, center + Vector3(0.0, 0.0, 0.11), Vector3(0.035, h, 0.045), Color(0.30, 0.19, 0.12), "wood")
+	_add_box_part(parent, center + Vector3(0.0, 0.0, 0.11), Vector3(w, 0.035, 0.045), Color(0.30, 0.19, 0.12), "wood")
+
+func _add_chimney(parent: Node3D, base: Vector3, width: float, height: float, color: Color) -> void:
+	_add_box_part(parent, base + Vector3(0.0, height * 0.5, 0.0), Vector3(width, height, width), color, "stone")
+	_add_box_part(parent, base + Vector3(0.0, height, 0.0), Vector3(width + 0.15, 0.12, width + 0.15), Color(0.34, 0.32, 0.29), "stone")
+	for i in range(3):
+		_add_sphere_part(parent, base + Vector3(0.05 * float(i - 1), height + 0.28 + 0.10 * float(i % 2), 0.0), 0.11, Color(0.55, 0.59, 0.60), "smoke")
+
+func _add_barrel(parent: Node3D, base: Vector3, radius: float, height: float) -> void:
+	_add_cylinder_vertical(parent, base + Vector3(0.0, height * 0.5, 0.0), radius, height, Color(0.47, 0.29, 0.16), "wood")
+	for level in [0.18, 0.50, 0.82]:
+		_add_cylinder_vertical(parent, base + Vector3(0.0, height * level, 0.0), radius * 1.04, 0.045, Color(0.30, 0.32, 0.32), "metal")
+	_add_cylinder_vertical(parent, base + Vector3(0.0, height + 0.025, 0.0), radius * 0.92, 0.05, Color(0.55, 0.37, 0.22), "wood")
+
+func _add_crate(parent: Node3D, base: Vector3, size: float, color: Color) -> void:
+	_add_box_part(parent, base + Vector3(0.0, size * 0.5, 0.0), Vector3(size, size, size), color, "wood")
+	_add_box_part(parent, base + Vector3(0.0, size * 0.5, size * 0.5 + 0.018), Vector3(size * 0.12, size * 0.96, 0.035), Color(0.30, 0.18, 0.10), "wood", Vector3(0.0, 0.0, 0.48))
+	_add_box_part(parent, base + Vector3(0.0, size * 0.5, size * 0.5 + 0.020), Vector3(size * 0.12, size * 0.96, 0.035), Color(0.30, 0.18, 0.10), "wood", Vector3(0.0, 0.0, -0.48))
+
+func _add_log_stack(parent: Node3D, base: Vector3, count: int, radius: float, length: float) -> void:
+	for i in range(count):
+		var log := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = radius
+		mesh.bottom_radius = radius
+		mesh.height = length
+		mesh.radial_segments = 10
+		log.mesh = mesh
+		log.material_override = _get_surface_material("wood", Color(0.57, 0.36, 0.20))
+		log.position = base + Vector3(0.0, float(i) * radius * 1.8, float(i % 2) * 0.08)
+		log.rotation.z = PI * 0.5
+		parent.add_child(log)
+		_add_cylinder_part(parent, log.position + Vector3(-length * 0.5, 0.0, 0.0), radius * 0.72, 0.035, Color(0.77, 0.59, 0.36), "wood", Vector3(PI * 0.5, 0.0, 0.0))
+
+func _add_ore_pile(parent: Node3D, center: Vector3, count: int, color: Color) -> void:
+	for i in range(count):
+		var angle := float(i) * TAU / float(maxi(count, 1))
+		var radius := 0.18 + float(i % 3) * 0.09
+		_add_sphere_part(parent, center + Vector3(cos(angle) * radius, 0.14 + float(i % 2) * 0.10, sin(angle) * radius), 0.16 + float(i % 3) * 0.025, color, "stone")
+
+func _add_fence(parent: Node3D, start: Vector3, finish: Vector3, sections: int) -> void:
+	for i in range(sections):
+		var t := float(i) / float(maxi(sections - 1, 1))
+		var point := start.lerp(finish, t)
+		_add_box_part(parent, point + Vector3(0.0, 0.40, 0.0), Vector3(0.10, 0.78, 0.10), Color(0.30, 0.19, 0.11), "wood")
+	for y in [0.22, 0.59]:
+		_add_box_part(parent, Vector3((start.x + finish.x) * 0.5, y, (start.z + finish.z) * 0.5), Vector3(absf(finish.x - start.x) + 0.08, 0.075, 0.08), Color(0.38, 0.24, 0.14), "wood")
+
+func _add_beam_tool(parent: Node3D, start: Vector3, finish: Vector3, width: float, color: Color) -> void:
+	var direction := finish - start
+	var beam := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(width, direction.length(), width)
+	beam.mesh = mesh
+	beam.material_override = _get_surface_material("wood", color)
+	beam.position = (start + finish) * 0.5
+	beam.basis = Basis.looking_at(direction.normalized(), Vector3.FORWARD) * Basis(Vector3(0.0, 0.0, 0.0))
+	parent.add_child(beam)
+
+func _add_rope_line(parent: Node3D, start: Vector3, finish: Vector3, radius: float, color: Color) -> void:
+	var direction := finish - start
+	var rope := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius * 0.9
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = direction.length()
+	mesh.radial_segments = 6
+	rope.mesh = mesh
+	rope.material_override = _get_surface_material("rope", color)
+	rope.position = (start + finish) * 0.5
+	rope.quaternion = Quaternion(Vector3.UP, direction.normalized())
+	parent.add_child(rope)
+
+func _add_glow(parent: Node3D, position: Vector3, radius: float, color: Color) -> void:
+	_add_sphere_part(parent, position, radius, color, "glow")
+	var light := OmniLight3D.new()
+	light.position = position
+	light.light_color = color
+	light.light_energy = 0.32
+	light.omni_range = 2.4
+	parent.add_child(light)
+
+func _add_vertical_cylinder(parent: Node3D, position: Vector3, radius: float, height: float, color: Color, surface: String = "wood") -> void:
+	var cylinder := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.92
 	mesh.bottom_radius = radius
 	mesh.height = height
-	mesh.radial_segments = 9
-	mesh_instance.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	mesh_instance.material_override = material
-	mesh_instance.position = position
-	mesh_instance.rotation.x = PI * 0.5
-	parent.add_child(mesh_instance)
+	mesh.radial_segments = 12
+	cylinder.mesh = mesh
+	cylinder.material_override = _get_surface_material(surface, color)
+	cylinder.position = position
+	parent.add_child(cylinder)
 
-func _add_sphere_part(parent: Node3D, position: Vector3, radius: float, color: Color) -> void:
-	var mesh_instance := MeshInstance3D.new()
+func _add_cylinder_part(parent: Node3D, position: Vector3, radius: float, height: float, color: Color, surface: String = "wood", rotation: Vector3 = Vector3(PI * 0.5, 0.0, 0.0)) -> void:
+	var cylinder := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.92
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 12
+	cylinder.mesh = mesh
+	cylinder.material_override = _get_surface_material(surface, color)
+	cylinder.position = position
+	cylinder.rotation = rotation
+	parent.add_child(cylinder)
+
+func _add_box_part(parent: Node3D, position: Vector3, size: Vector3, color: Color, surface: String = "auto", rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	var chosen_surface := surface
+	if chosen_surface == "auto":
+		var channel_min := minf(color.r, minf(color.g, color.b))
+		var channel_max := maxf(color.r, maxf(color.g, color.b))
+		chosen_surface = "stone" if channel_max - channel_min < 0.13 else "wood"
+	part.material_override = _get_surface_material(chosen_surface, color)
+	part.position = position
+	part.rotation = rotation
+	parent.add_child(part)
+	return part
+
+func _add_sphere_part(parent: Node3D, position: Vector3, radius: float, color: Color, surface: String = "auto") -> MeshInstance3D:
+	var part := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 1.35
-	mesh_instance.mesh = mesh
+	mesh.radial_segments = 12
+	mesh.rings = 8
+	part.mesh = mesh
+	var chosen_surface := "stone" if surface == "auto" else surface
+	part.material_override = _get_surface_material(chosen_surface, color)
+	part.position = position
+	parent.add_child(part)
+	return part
+
+func _get_surface_material(surface: String, color: Color) -> StandardMaterial3D:
+	var key := surface + "_" + color.to_html(true)
+	if surface_material_cache.has(key):
+		return surface_material_cache[key] as StandardMaterial3D
+	var paths := {
+		"wood": "res://assets/textures/wood_planks.svg",
+		"stone": "res://assets/textures/stone_blocks.svg",
+		"roof": "res://assets/textures/roof_tiles.svg",
+		"plaster": "res://assets/textures/plaster_stucco.svg",
+		"metal": "res://assets/textures/iron_forged.svg",
+		"canvas": "res://assets/textures/market_canvas.svg",
+		"crop": "res://assets/textures/grass_mottled.svg"
+	}
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	mesh_instance.material_override = material
-	mesh_instance.position = position
-	parent.add_child(mesh_instance)
+	material.roughness = 0.88
+	if surface == "metal":
+		material.metallic = 0.56
+		material.roughness = 0.42
+	elif surface == "glass":
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = Color(color.r, color.g, color.b, 0.72)
+		material.metallic = 0.15
+		material.roughness = 0.14
+	elif surface == "glow":
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 1.5
+		material.roughness = 0.3
+	elif surface == "smoke":
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = Color(color.r, color.g, color.b, 0.24)
+		material.roughness = 1.0
+	elif surface == "rope":
+		material.roughness = 0.98
+	elif paths.has(surface):
+		var texture_path: String = paths[surface]
+		var texture := surface_texture_cache.get(texture_path) as Texture2D
+		if texture == null:
+			texture = load(texture_path) as Texture2D
+			if texture != null:
+				surface_texture_cache[texture_path] = texture
+		if texture != null:
+			material.albedo_texture = texture
+			material.uv1_triplanar = true
+			material.uv1_scale = Vector3(0.42, 0.42, 0.42)
+	surface_material_cache[key] = material
+	return material
 
 func _set_preview_material(root: Node3D, tint: Color) -> void:
 	if not is_instance_valid(preview_material):
