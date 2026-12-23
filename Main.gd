@@ -886,18 +886,20 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 	visual.name = "Visual"
 	body.add_child(visual)
 	if kind=="berries":
-		for i in range(7):
-			var leaf := MeshInstance3D.new()
-			var mesh := SphereMesh.new()
-			mesh.radius = 0.32
-			mesh.height = 0.48
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(0.12+rng.randf_range(0,0.06),0.34+rng.randf_range(0,0.12),0.16)
-			mesh.material = mat
-			leaf.mesh = mesh
-			leaf.position = Vector3(rng.randf_range(-0.4,0.4),rng.randf_range(0.25,0.58),rng.randf_range(-0.4,0.4))
-			leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			visual.add_child(leaf)
+		var bush_loaded := _add_nature_asset_to_parent(visual, "q-stylized-nature-bush-common", Vector3.ZERO, 0.68, rng.randf_range(0.0, TAU))
+		if not bush_loaded:
+			for i in range(7):
+				var leaf := MeshInstance3D.new()
+				var mesh := SphereMesh.new()
+				mesh.radius = 0.32
+				mesh.height = 0.48
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.12+rng.randf_range(0,0.06),0.34+rng.randf_range(0,0.12),0.16)
+				mesh.material = mat
+				leaf.mesh = mesh
+				leaf.position = Vector3(rng.randf_range(-0.4,0.4),rng.randf_range(0.25,0.58),rng.randf_range(-0.4,0.4))
+				leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				visual.add_child(leaf)
 		for i in range(9):
 			var berry := MeshInstance3D.new()
 			var mesh := SphereMesh.new()
