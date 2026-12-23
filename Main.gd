@@ -109,9 +109,12 @@ func _process(delta: float) -> void:
 func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48,-32,0)
-	sun.light_energy = 1.4
+	sun.light_color = Color(1.0, 0.88, 0.72)
+	sun.light_energy = 1.62
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_max_distance = 72.0
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_bias = 0.035
 	add_child(sun)
 
 	var env := WorldEnvironment.new()
@@ -119,19 +122,27 @@ func _build_world() -> void:
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.13,0.28,0.48)
-	sky_material.sky_horizon_color = Color(0.66,0.79,0.83)
-	sky_material.ground_bottom_color = Color(0.08,0.15,0.19)
-	sky_material.ground_horizon_color = Color(0.48,0.60,0.58)
+	sky_material.sky_top_color = Color(0.055,0.16,0.32)
+	sky_material.sky_horizon_color = Color(0.83,0.72,0.56)
+	sky_material.ground_bottom_color = Color(0.055,0.12,0.16)
+	sky_material.ground_horizon_color = Color(0.48,0.57,0.54)
+	sky_material.energy_multiplier = 0.95
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.66,0.75,0.86)
-	environment.ambient_light_energy = 0.82
+	environment.ambient_light_energy = 0.92
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.42
+	environment.glow_bloom = 0.08
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.03
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.13
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.57,0.72,0.77)
-	environment.fog_density = 0.004
+	environment.fog_light_color = Color(0.62,0.73,0.78)
+	environment.fog_density = 0.003
 	env.environment = environment
 	add_child(env)
 
@@ -672,22 +683,34 @@ func _add_world_detail() -> void:
 	var water := MeshInstance3D.new()
 	var water_mesh := PlaneMesh.new()
 	water_mesh.size = Vector2(180,180)
+	water_mesh.subdivide_width = 96
+	water_mesh.subdivide_depth = 96
 	water.mesh = water_mesh
 	water.position = Vector3(0,-2.35,0)
 	var water_shader := Shader.new()
 	water_shader.code = """
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
-uniform vec4 deep_tint : source_color = vec4(0.025, 0.16, 0.25, 1.0);
-uniform vec4 shallow_tint : source_color = vec4(0.08, 0.34, 0.40, 1.0);
+uniform vec4 deep_tint : source_color = vec4(0.018, 0.105, 0.20, 1.0);
+uniform vec4 shallow_tint : source_color = vec4(0.055, 0.39, 0.43, 1.0);
+uniform vec4 sun_glint : source_color = vec4(0.72, 0.86, 0.78, 1.0);
+void vertex() {
+	float a = sin(VERTEX.x * 0.19 + TIME * 0.72) * 0.075;
+	float b = cos(VERTEX.z * 0.23 - TIME * 0.57) * 0.045;
+	float c = sin((VERTEX.x + VERTEX.z) * 0.11 + TIME * 0.38) * 0.035;
+	VERTEX.y += a + b + c;
+}
 void fragment() {
-	vec2 p = UV * 18.0;
-	float wave_a = sin(p.x * 1.3 + TIME * 0.65) * 0.5 + 0.5;
-	float wave_b = cos(p.y * 1.7 - TIME * 0.48) * 0.5 + 0.5;
-	float ripple = (wave_a + wave_b) * 0.5;
-	ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, ripple * 0.42);
-	ROUGHNESS = 0.24;
-	METALLIC = 0.22;
+	vec2 p = UV * 34.0;
+	float wave_a = sin(p.x * 1.1 + TIME * 0.42);
+	float wave_b = cos(p.y * 1.35 - TIME * 0.34);
+	float ripples = smoothstep(-0.2, 0.9, (wave_a + wave_b) * 0.5);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, 0.30 + ripples * 0.32);
+	ALBEDO += sun_glint.rgb * fresnel * 0.12;
+	ROUGHNESS = 0.19;
+	METALLIC = 0.18;
+	SPECULAR = 0.88;
 }
 """
 	var water_material := ShaderMaterial.new()
@@ -707,6 +730,10 @@ void fragment() {
 	_add_special_resource("crystal",Vector3(-7.0,0.35,4.2))
 	_add_resource("Лесной участок",Vector3(2.0,0.35,-4.8),Color(0.16,0.43,0.20),"forest")
 	_add_resource("Каменный участок",Vector3(1.5,0.3,5.1),Color(0.42,0.45,0.48),"stone")
+	for i in range(28):
+		var tree_pos := Vector3(rng.randf_range(-16.5,16.5), 0.0, rng.randf_range(-12.5,12.5))
+		if abs(tree_pos.x) > 3.0 or abs(tree_pos.z) > 3.0:
+			_add_decorative_tree(tree_pos, rng.randf_range(0.82, 1.28))
 	for i in range(260):
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.05,rng.randf_range(-14.0,14.0))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
@@ -791,6 +818,32 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 	body.add_child(collision)
 	world_root.add_child(body)
 	resource_nodes.append(body)
+
+func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.10 * scale_factor
+	trunk_mesh.bottom_radius = 0.16 * scale_factor
+	trunk_mesh.height = 1.15 * scale_factor
+	var trunk_mat := StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.28, 0.16, 0.09)
+	trunk_mat.roughness = 0.96
+	trunk_mesh.material = trunk_mat
+	trunk.mesh = trunk_mesh
+	trunk.position = pos + Vector3(0, 0.56 * scale_factor, 0)
+	world_root.add_child(trunk)
+	for layer in range(3):
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radius = (0.48 - layer * 0.045) * scale_factor
+		crown_mesh.height = (0.92 - layer * 0.08) * scale_factor
+		var crown_mat := StandardMaterial3D.new()
+		crown_mat.albedo_color = Color(0.075 + layer * 0.018, 0.25 + layer * 0.035, 0.12 + layer * 0.012)
+		crown_mat.roughness = 0.94
+		crown_mesh.material = crown_mat
+		crown.mesh = crown_mesh
+		crown.position = pos + Vector3(0.0, (1.15 + layer * 0.28) * scale_factor, 0.0)
+		world_root.add_child(crown)
 
 func _add_grass_clump(pos: Vector3) -> void:
 	for i in range(3):
