@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs><pattern id="canvas" width="64" height="64" patternUnits="userSpaceOnUse">
+<rect width="64" height="64" fill="#d8c49b"/>
+<path d="M0 0H32V64H0z" fill="#a94a38"/>
+<path d="M32 0H64V64H32z" fill="#e1d2b1"/>
+<path d="M0 0H64M0 62H64" stroke="#6c3a30" stroke-width="2"/>
+<path d="M4 7v50m8-50v50m20-50v50m8-50v50m20-50v50" stroke="#f4e3bf" stroke-width="1" opacity=".25"/>
+</pattern></defs><rect width="256" height="256" fill="url(#canvas)"/></svg>
