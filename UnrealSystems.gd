@@ -64,6 +64,9 @@ func _process(delta: float) -> void:
 		_update_placement_preview()
 	_tick_production(delta)
 
+func is_placing() -> bool:
+	return placement_kind != "" and is_instance_valid(placement_preview)
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		pointer_position = event.position
@@ -189,9 +192,11 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 
 	for layer in range(3):
 		var crown := MeshInstance3D.new()
-		var crown_mesh := SphereMesh.new()
-		crown_mesh.radius = (0.48 - layer * 0.055) * scale_factor
-		crown_mesh.height = crown_mesh.radius * 1.7
+		var crown_mesh := ConeMesh.new()
+		crown_mesh.top_radius = 0.025 * scale_factor
+		crown_mesh.bottom_radius = (0.52 - layer * 0.065) * scale_factor
+		crown_mesh.height = (0.82 - layer * 0.06) * scale_factor
+		crown_mesh.radial_segments = 9
 		var crown_material := StandardMaterial3D.new()
 		crown_material.albedo_color = Color(
 			rng.randf_range(0.10, 0.16),
@@ -215,8 +220,8 @@ func _update_orbit_from_touches() -> void:
 	var midpoint := (first + second) * 0.5
 	if has_last_midpoint:
 		var delta := midpoint - last_midpoint
-		orbit_yaw = wrapf(orbit_yaw - delta.x * 0.22, -180.0, 180.0)
-		orbit_pitch = clampf(orbit_pitch + delta.y * 0.16, -70.0, -25.0)
+		orbit_yaw = wrapf(orbit_yaw - delta.x * 0.075, -180.0, 180.0)
+		orbit_pitch = clampf(orbit_pitch + delta.y * 0.055, -70.0, -25.0)
 	last_midpoint = midpoint
 	has_last_midpoint = true
 
@@ -230,7 +235,7 @@ func _update_orbit_camera() -> void:
 	var target: Vector3 = game.get("camera_target")
 	var yaw := deg_to_rad(orbit_yaw)
 	var pitch := deg_to_rad(orbit_pitch)
-	var distance := 34.0
+	var distance := 30.0
 	var offset := Vector3(
 		cos(pitch) * sin(yaw),
 		-sin(pitch),
@@ -309,6 +314,8 @@ func _begin_placement(kind: String) -> void:
 		return
 	_cancel_placement()
 	placement_kind = kind
+	game.set("camera_dragging", false)
+	game.set("pointer_moved", true)
 	placement_preview = _make_building_model(kind, true)
 	placement_preview.name = "BuildingPlacementPreview"
 	world_root.add_child(placement_preview)
@@ -469,6 +476,9 @@ func _cancel_placement() -> void:
 	placement_preview = null
 	placement_kind = ""
 	placement_valid = false
+	if is_instance_valid(game):
+		game.set("camera_dragging", false)
+		game.set("pointer_moved", false)
 
 func _tick_production(delta: float) -> void:
 	if not is_instance_valid(game) or bool(game.get("paused")) or not bool(game.get("game_started")):
