@@ -72,6 +72,9 @@ var build_button: Button
 var action_bar_ui: PanelContainer
 var camera_help_label: Label
 var world_root: Node3D
+var sun_light: DirectionalLight3D
+var world_environment: WorldEnvironment
+var visual_clock := 0.0
 var audio_player: AudioStreamPlayer
 var camera_target := Vector3.ZERO
 var camera_dragging := false
@@ -126,6 +129,8 @@ func _ready() -> void:
 	_show_main_menu()
 
 func _process(delta: float) -> void:
+	visual_clock += delta
+	_update_ambient_lighting()
 	if is_instance_valid(action_bar_ui):
 		action_bar_ui.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
 	if is_instance_valid(camera_help_label):
@@ -150,6 +155,7 @@ func _process(delta: float) -> void:
 
 func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-48,-32,0)
 	sun.light_color = Color(1.0, 0.88, 0.72)
 	sun.light_energy = 1.62
@@ -160,6 +166,7 @@ func _build_world() -> void:
 	add_child(sun)
 
 	var env := WorldEnvironment.new()
+	world_environment = env
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
@@ -213,6 +220,18 @@ func _build_world() -> void:
 	_add_resource("Железная жила", Vector3(0.0, 0.35, -13.0), Color(0.48, 0.28, 0.18), "iron")
 	_add_resource("Железная жила", Vector3(0.0, 0.35, 13.0), Color(0.48, 0.28, 0.18), "iron")
 	_add_box("Руины", Vector3(-6, 0.25, 11), Vector3(1.6, 0.7, 1.2), Color(0.34, 0.34, 0.39), false)
+
+func _update_ambient_lighting() -> void:
+	if not is_instance_valid(sun_light) or not is_instance_valid(world_environment):
+		return
+	var phase := fposmod(visual_clock, 240.0) / 240.0
+	var daylight := clampf(0.12 + 0.88 * maxf(0.0, sin(phase * TAU)), 0.12, 1.0)
+	sun_light.rotation_degrees = Vector3(lerpf(-8.0, -66.0, daylight), -32.0 + phase * 360.0, 0.0)
+	sun_light.light_energy = lerpf(0.16, 1.62, daylight)
+	sun_light.light_color = Color(0.36, 0.52, 0.78).lerp(Color(1.0, 0.88, 0.72), daylight)
+	if world_environment.environment != null:
+		world_environment.environment.ambient_light_energy = lerpf(0.28, 0.94, daylight)
+		world_environment.environment.fog_light_color = Color(0.20, 0.34, 0.48).lerp(Color(0.62, 0.73, 0.78), daylight)
 
 func _add_box(label: String, pos: Vector3, size: Vector3, color: Color, collision: bool) -> Node3D:
 	var body: Node3D
@@ -1536,6 +1555,9 @@ func _continue_game() -> void:
 
 func _rebuild_world() -> void:
 	if is_instance_valid(world_root): world_root.queue_free()
+	expedition_ship_root = null
+	sun_light = null
+	world_environment = null
 	for child in get_children():
 		if child is DirectionalLight3D or child is WorldEnvironment:
 			child.queue_free()
