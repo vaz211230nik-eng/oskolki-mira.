@@ -23,6 +23,7 @@ var audio_player: AudioStreamPlayer
 var camera_target := Vector3.ZERO
 var camera_dragging := false
 var last_pointer := Vector2.ZERO
+var pointer_moved := false
 var camera_zoom := 19.0
 
 func _ready() -> void:
@@ -206,9 +207,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				camera_dragging = true
+				pointer_moved = false
 				last_pointer = event.position
 			else:
-				if camera_dragging and (event.position - last_pointer).length() < 12.0:
+				if camera_dragging and not pointer_moved:
 					_handle_world_tap(event.position)
 				camera_dragging = false
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -216,17 +218,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_set_zoom(camera_zoom + 1.2)
 	elif event is InputEventMouseMotion and camera_dragging:
+		if (event.position - last_pointer).length() > 2.0:
+			pointer_moved = true
 		_pan_camera(event.position - last_pointer)
 		last_pointer = event.position
 	elif event is InputEventScreenTouch:
 		if event.pressed:
 			last_pointer = event.position
+			pointer_moved = false
 			camera_dragging = true
 		else:
-			if camera_dragging and (event.position - last_pointer).length() < 18.0:
+			if camera_dragging and not pointer_moved:
 				_handle_world_tap(event.position)
 			camera_dragging = false
 	elif event is InputEventScreenDrag:
+		if event.relative.length() > 2.0:
+			pointer_moved = true
 		_pan_camera(event.relative)
 	elif event is InputEventMagnifyGesture:
 		_set_zoom(camera_zoom / event.factor)
@@ -346,6 +353,7 @@ func _build_sawmill() -> void:
 	sawmill_built = true
 	_add_box("Лесопилка", Vector3(0, 0.75, -1.2), Vector3(1.8, 1.5, 1.5), Color(0.48, 0.29, 0.16), false)
 	_show_message("Лесопилка построена. Назначен 1 рабочий.")
+	_play_sfx("build")
 	_update_ui()
 
 func _toggle_pause() -> void:
