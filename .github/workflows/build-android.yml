@@ -29,16 +29,37 @@ jobs:
             echo "Android SDK command-line tools were not found in $ANDROID_HOME"
             exit 1
           fi
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Setup Godot with export templates
+      - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.3.0
           use-dotnet: false
           include-templates: true
+
+      - name: Verify and install Godot export templates
+        shell: bash
+        run: |
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          if [ ! -f "$TEMPLATE_DIR/android_debug.apk" ] || [ ! -f "$TEMPLATE_DIR/android_release.apk" ]; then
+            echo "Android export templates missing; downloading official Godot 4.3 templates"
+            wget -q https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/godot-templates.tpz
+            mkdir -p /tmp/godot-templates
+            unzip -q -o /tmp/godot-templates.tpz -d /tmp/godot-templates
+            if [ -d /tmp/godot-templates/templates ]; then
+              cp -a /tmp/godot-templates/templates/. "$TEMPLATE_DIR/"
+            else
+              echo "Unexpected export template archive structure"
+              find /tmp/godot-templates -maxdepth 2 -type f
+              exit 1
+            fi
+          fi
+          ls -lh "$TEMPLATE_DIR"
+          test -f "$TEMPLATE_DIR/android_debug.apk"
+          test -f "$TEMPLATE_DIR/android_release.apk"
 
       - name: Configure Godot Android export paths
         shell: bash
@@ -58,6 +79,7 @@ jobs:
         run: |
           mkdir -p build
           godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira.apk
+          test -s build/OskolkiMira.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
