@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs><pattern id="iron" width="64" height="64" patternUnits="userSpaceOnUse">
+<rect width="64" height="64" fill="#454b50"/>
+<path d="M0 8H64M0 32H64M0 56H64" stroke="#252c32" stroke-width="3"/>
+<path d="M8 3v10m16 13v10m24-29v10M15 49v10m35-10v10" stroke="#7b8587" stroke-width="2" opacity=".62"/>
+<path d="M3 19l10-5m25 26l12-5m-8 19l9-4" stroke="#9da5a2" stroke-width="1.5" opacity=".4"/>
+<circle cx="31" cy="17" r="2.5" fill="#bdc0b9" opacity=".5"/>
+</pattern></defs><rect width="256" height="256" fill="url(#iron)"/></svg>
