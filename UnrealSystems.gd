@@ -7,7 +7,10 @@ const BUILD_PLOT_POSITIONS := [
 	Vector3(-12.0, 0.0, -9.0), Vector3(-4.0, 0.0, -9.0), Vector3(4.0, 0.0, -9.0), Vector3(12.0, 0.0, -9.0),
 	Vector3(-12.0, 0.0, -1.0), Vector3(-4.0, 0.0, -1.0), Vector3(4.0, 0.0, -1.0), Vector3(12.0, 0.0, -1.0),
 	Vector3(-12.0, 0.0, 7.0), Vector3(-4.0, 0.0, 7.0), Vector3(4.0, 0.0, 7.0), Vector3(12.0, 0.0, 7.0),
-	Vector3(0.0, 0.0, 0.0), Vector3(25.0, 0.0, 1.5), Vector3(-25.0, 0.0, 6.0), Vector3(2.0, 0.0, -25.0)
+	Vector3(0.0, 0.0, 0.0),
+	Vector3(25.0, 0.0, 1.5), Vector3(21.65, 0.0, 1.5), Vector3(28.35, 0.0, 1.5), Vector3(25.0, 0.0, -1.85), Vector3(25.0, 0.0, 4.85),
+	Vector3(-25.0, 0.0, 6.0), Vector3(-21.65, 0.0, 6.0), Vector3(-28.35, 0.0, 6.0), Vector3(-25.0, 0.0, 2.65), Vector3(-25.0, 0.0, 9.35),
+	Vector3(2.0, 0.0, -25.0), Vector3(-1.35, 0.0, -25.0), Vector3(5.35, 0.0, -25.0), Vector3(2.0, 0.0, -28.35), Vector3(2.0, 0.0, -21.65)
 ]
 
 const BUILDINGS := {
@@ -22,7 +25,18 @@ const BUILDINGS := {
 	"market_stall": {"title": "Торговые ряды", "description": "Приносят 5 монет каждые 22 секунды от торговли.", "wood": 20, "stone": 8, "crystals": 0, "coins": 12, "amount": 5, "interval": 22.0, "capacity": 50},
 	"inn": {"title": "Прибрежная таверна", "description": "Приносит 8 монет каждые 30 секунд за услуги.", "wood": 30, "stone": 14, "crystals": 1, "coins": 25, "amount": 8, "interval": 30.0, "capacity": 80},
 	"dock": {"title": "Пристань", "description": "Приносит 2 монеты каждые 35 секунд и открывает торговлю и морские экспедиции.", "wood": 26, "stone": 10, "crystals": 0, "coins": 18, "amount": 2, "interval": 35.0, "capacity": 20},
-	"lighthouse": {"title": "Маяк", "description": "Открывает дальние морские маршруты и завершает первую главу восстановления архипелага.", "wood": 42, "stone": 38, "crystals": 4, "coins": 30, "amount": 0, "interval": 9999.0, "capacity": 1}
+	"lighthouse": {"title": "Маяк", "description": "Открывает дальние морские маршруты и завершает первую главу восстановления архипелага.", "wood": 42, "stone": 38, "crystals": 4, "coins": 30, "amount": 0, "interval": 9999.0, "capacity": 1},
+
+	"herbal_garden": {"title": "Лекарственный сад", "description": "Собирает 2 припаса каждые 22 секунды. На новых грядках растут целебные травы.", "wood": 24, "stone": 14, "crystals": 1, "coins": 10, "amount": 2, "interval": 22.0, "capacity": 40},
+	"observatory": {"title": "Обсерватория", "description": "Находит 1 редкий кристалл каждые 75 секунд по звёздной карте.", "wood": 32, "stone": 24, "crystals": 3, "coins": 20, "amount": 1, "interval": 75.0, "capacity": 12},
+	"shipyard": {"title": "Верфь", "description": "Приносит 4 монеты каждые 35 секунд и сокращает время морских экспедиций на 20%.", "wood": 48, "stone": 32, "crystals": 2, "coins": 45, "iron": 10, "amount": 4, "interval": 35.0, "capacity": 48}
+}
+
+
+const TERRITORIES := {
+	"east": {"title": "Восточный мыс", "description": "Пять площадок у старого маячного мыса. Открывается после первой экспедиции.", "wood": 20, "stone": 15, "crystals": 0, "coins": 45, "flag": "territory_east_owned", "expeditions": 1},
+	"quiet": {"title": "Тихая бухта", "description": "Укрытая бухта с местом под жилой квартал и ремесленные мастерские. Нужны две экспедиции.", "wood": 32, "stone": 22, "crystals": 1, "coins": 70, "flag": "territory_quiet_owned", "expeditions": 2},
+	"north": {"title": "Северный риф", "description": "Высокий риф рядом с забытым астрономическим постом. Доступен после восстановления маяка.", "wood": 28, "stone": 30, "crystals": 3, "coins": 95, "flag": "territory_north_owned", "requires_lighthouse": true}
 }
 
 const WATER_SHADER := """
@@ -51,7 +65,13 @@ var build_layer: CanvasLayer
 var build_panel: PanelContainer
 var catalog_panel: PanelContainer
 var catalog_list: GridContainer
+var catalog_scroll: ScrollContainer
 var catalog_category := "Ресурсы"
+var catalog_pointer_active := false
+var catalog_pointer_is_touch := false
+var catalog_pointer_id := -1
+var catalog_pointer_origin := Vector2.ZERO
+var catalog_pointer_dragged := false
 var placement_preview: Node3D
 var placement_kind := ""
 var placement_valid := false
@@ -68,6 +88,52 @@ var generated_world: Node3D
 var nature_scene_cache: Dictionary = {}
 var surface_material_cache: Dictionary = {}
 var surface_texture_cache: Dictionary = {}
+
+func _input(event: InputEvent) -> void:
+	if not is_catalog_open() or not is_instance_valid(catalog_scroll):
+		catalog_pointer_active = false
+		return
+	var scroll_rect := catalog_scroll.get_global_rect()
+	if event is InputEventScreenTouch:
+		if event.pressed and scroll_rect.has_point(event.position):
+			catalog_pointer_active = true
+			catalog_pointer_is_touch = true
+			catalog_pointer_id = event.index
+			catalog_pointer_origin = event.position
+			catalog_pointer_dragged = false
+		elif not event.pressed and catalog_pointer_active and catalog_pointer_is_touch and event.index == catalog_pointer_id:
+			if catalog_pointer_dragged:
+				get_viewport().set_input_as_handled()
+			catalog_pointer_active = false
+	elif event is InputEventScreenDrag and catalog_pointer_active and catalog_pointer_is_touch and event.index == catalog_pointer_id:
+		if (event.position - catalog_pointer_origin).length() >= 8.0:
+			catalog_pointer_dragged = true
+			catalog_scroll.scroll_vertical = maxi(0, catalog_scroll.scroll_vertical - int(round(event.relative.y)))
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and scroll_rect.has_point(event.position):
+			catalog_pointer_active = true
+			catalog_pointer_is_touch = false
+			catalog_pointer_origin = event.position
+			catalog_pointer_dragged = false
+		elif not event.pressed and catalog_pointer_active and not catalog_pointer_is_touch:
+			if catalog_pointer_dragged:
+				get_viewport().set_input_as_handled()
+			catalog_pointer_active = false
+	elif event is InputEventMouseMotion and catalog_pointer_active and not catalog_pointer_is_touch and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		if (event.position - catalog_pointer_origin).length() >= 8.0:
+			catalog_pointer_dragged = true
+			catalog_scroll.scroll_vertical = maxi(0, catalog_scroll.scroll_vertical - int(round(event.relative.y)))
+			get_viewport().set_input_as_handled()
+
+func is_catalog_open() -> bool:
+	return is_instance_valid(catalog_panel) and catalog_panel.visible
+
+func has_building_kind(kind: String) -> bool:
+	for building in placed_buildings:
+		if is_instance_valid(building) and str(building.get_meta("building_type", "")) == kind:
+			return true
+	return false
 
 func _ready() -> void:
 	process_priority = 100
@@ -433,17 +499,28 @@ func _build_placement_ui() -> void:
 	categories.alignment = BoxContainer.ALIGNMENT_CENTER
 	categories.add_theme_constant_override("separation", 5)
 	catalog_column.add_child(categories)
-	for category in ["Ресурсы", "Поселение", "Торговля"]:
-		_add_build_button(categories, category, Callable(self, "_populate_catalog").bind(category), Vector2(92, 36))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	catalog_column.add_child(scroll)
+	var catalog_tabs := [
+		{"title": "РЕСУРСЫ", "key": "Ресурсы"},
+		{"title": "ПОСЕЛЕНИЕ", "key": "Поселение"},
+		{"title": "ТОРГОВЛЯ", "key": "Торговля"},
+		{"title": "ЗЕМЛИ", "key": "Земли"}
+	]
+	for tab in catalog_tabs:
+		_add_build_button(categories, str(tab.title), Callable(self, "_populate_catalog").bind(str(tab.key)), Vector2(76, 36))
+	catalog_scroll = ScrollContainer.new()
+	catalog_scroll.name = "CatalogDragScroll"
+	catalog_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	catalog_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	catalog_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	catalog_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	catalog_scroll.custom_minimum_size = Vector2(0, 190)
+	catalog_column.add_child(catalog_scroll)
 	catalog_list = GridContainer.new()
 	catalog_list.columns = 1
 	catalog_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	catalog_list.add_theme_constant_override("h_separation", 8)
 	catalog_list.add_theme_constant_override("v_separation", 8)
-	scroll.add_child(catalog_list)
+	catalog_scroll.add_child(catalog_list)
 	var close_row := HBoxContainer.new()
 	close_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	catalog_column.add_child(close_row)
@@ -470,10 +547,13 @@ func _populate_catalog(category: String) -> void:
 		return
 	for child in catalog_list.get_children():
 		child.queue_free()
+	if category == "Земли":
+		_populate_territories_catalog()
+		return
 	var groups := {
 		"Ресурсы": ["sawmill", "quarry", "farm", "workshop", "iron_mine"],
-		"Поселение": ["house", "inn", "lighthouse"],
-		"Торговля": ["fishing_hut", "market_stall", "dock", "forge"]
+		"Поселение": ["house", "inn", "lighthouse", "herbal_garden", "observatory"],
+		"Торговля": ["fishing_hut", "market_stall", "dock", "forge", "shipyard"]
 	}
 	for kind in groups.get(category, []):
 		var data: Dictionary = BUILDINGS[kind]
@@ -517,6 +597,102 @@ func _populate_catalog(category: String) -> void:
 		choose.add_theme_font_size_override("font_size", 10)
 		choose.pressed.connect(Callable(self, "_begin_placement").bind(kind))
 		item_column.add_child(choose)
+
+func _populate_territories_catalog() -> void:
+	if not is_instance_valid(catalog_list) or not is_instance_valid(game):
+		return
+	for key in ["east", "quiet", "north"]:
+		var data: Dictionary = TERRITORIES[key]
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(0, 112)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color(0.07, 0.14, 0.16, 0.98)
+		card_style.border_color = Color(0.63, 0.52, 0.32, 0.92)
+		card_style.set_border_width_all(1)
+		card_style.set_corner_radius_all(11)
+		card.add_theme_stylebox_override("panel", card_style)
+		catalog_list.add_child(card)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 3)
+		card.add_child(column)
+		var title := Label.new()
+		title.text = str(data.title)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 14)
+		title.add_theme_color_override("font_color", Color(0.96, 0.84, 0.59))
+		column.add_child(title)
+		var description := Label.new()
+		description.text = str(data.description)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		description.add_theme_font_size_override("font_size", 9)
+		description.add_theme_color_override("font_color", Color(0.81, 0.88, 0.84))
+		column.add_child(description)
+		var cost := Label.new()
+		cost.text = "Дерево %d • Камень %d • Кристалл %d • Монеты %d" % [int(data.wood), int(data.stone), int(data.crystals), int(data.coins)]
+		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cost.add_theme_font_size_override("font_size", 9)
+		column.add_child(cost)
+		var owned := bool(game.get(str(data.flag)))
+		var unlocked := int(game.get("expedition_count")) >= int(data.get("expeditions", 0))
+		if bool(data.get("requires_lighthouse", false)):
+			unlocked = bool(game.get("lighthouse_built"))
+		var status := Label.new()
+		status.text = "ТЕРРИТОРИЯ ПРИОБРЕТЕНА" if owned else ("ДОСТУПНА К ПОКУПКЕ" if unlocked else "УСЛОВИЕ: " + ("восстановить маяк" if data.get("requires_lighthouse", false) else "вернуться из %d экспедиций" % int(data.get("expeditions", 0))))
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		status.add_theme_font_size_override("font_size", 9)
+		status.add_theme_color_override("font_color", Color(0.57, 0.83, 0.66) if owned else Color(0.82, 0.77, 0.61))
+		column.add_child(status)
+		var purchase := Button.new()
+		purchase.text = "Земля освоена" if owned else "Купить участок архипелага"
+		purchase.custom_minimum_size = Vector2(0, 30)
+		purchase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		purchase.disabled = owned
+		purchase.focus_mode = Control.FOCUS_NONE
+		purchase.pressed.connect(Callable(self, "_buy_territory").bind(key))
+		column.add_child(purchase)
+
+func _buy_territory(key: String) -> void:
+	if not TERRITORIES.has(key) or not is_instance_valid(game):
+		return
+	var data: Dictionary = TERRITORIES[key]
+	var flag := str(data.flag)
+	if bool(game.get(flag)):
+		return
+	var unlocked := int(game.get("expedition_count")) >= int(data.get("expeditions", 0))
+	if bool(data.get("requires_lighthouse", false)):
+		unlocked = bool(game.get("lighthouse_built"))
+	if not unlocked:
+		game.call("_show_message", "Эта земля пока недоступна. Выполните условие открытия.")
+		game.call("_play_sfx", "deny")
+		return
+	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
+		game.call("_show_message", "Не хватает ресурсов и монет для покупки земли.")
+		game.call("_play_sfx", "deny")
+		return
+	game.set("wood", int(game.get("wood")) - int(data.wood))
+	game.set("stone", int(game.get("stone")) - int(data.stone))
+	game.set("crystals", int(game.get("crystals")) - int(data.crystals))
+	game.set("coins", int(game.get("coins")) - int(data.coins))
+	game.set(flag, true)
+	game.call("_show_message", "Земля «%s» приобретена. Открыто пять новых строительных площадок." % str(data.title))
+	game.call("_play_sfx", "build")
+	game.call("_update_ui")
+	game.call("_save_game", false)
+	_populate_catalog("Земли")
+
+func _island_is_owned(island_name: String) -> bool:
+	if island_name == "Центральный остров":
+		return true
+	if not is_instance_valid(game):
+		return false
+	match island_name:
+		"Восточный мыс": return bool(game.get("territory_east_owned"))
+		"Тихая бухта": return bool(game.get("territory_quiet_owned"))
+		"Северный риф": return bool(game.get("territory_north_owned"))
+	return false
+
 func _add_build_button(parent: Node, caption: String, callback: Callable, min_size: Vector2 = Vector2(112, 42)) -> void:
 	var button := Button.new()
 	button.text = caption
@@ -538,6 +714,14 @@ func _begin_placement(kind: String) -> void:
 	if not is_instance_valid(game) or not BUILDINGS.has(kind) or bool(game.get("paused")):
 		return
 	var data: Dictionary = BUILDINGS[kind]
+	if kind == "observatory" and int(game.get("expedition_count")) < 1:
+		game.call("_show_message", "Сначала откройте карту архипелага первой экспедицией.")
+		game.call("_play_sfx", "deny")
+		return
+	if kind == "shipyard" and not bool(game.get("lighthouse_built")):
+		game.call("_show_message", "Сначала восстановите маяк: верфь нужна для дальних маршрутов.")
+		game.call("_play_sfx", "deny")
+		return
 	if kind == "lighthouse" and int(game.get("expedition_count")) < 1:
 		game.call("_show_message", "Сначала отправьте первую морскую экспедицию и получите карту маршрутов.")
 		game.call("_play_sfx", "deny")
@@ -1057,11 +1241,11 @@ func _update_placement_preview() -> void:
 func _island_name_at(point: Vector3) -> String:
 	if absf(point.x) <= 17.0 and absf(point.z) <= 13.0:
 		return "Центральный остров"
-	if Vector2(point.x - 25.0, point.z - 1.5).length() <= 4.25:
+	if Vector2(point.x - 25.0, point.z - 1.5).length() <= 6.35:
 		return "Восточный мыс"
-	if Vector2(point.x + 25.0, point.z - 6.0).length() <= 3.65:
+	if Vector2(point.x + 25.0, point.z - 6.0).length() <= 6.10:
 		return "Тихая бухта"
-	if Vector2(point.x - 2.0, point.z + 25.0).length() <= 4.0:
+	if Vector2(point.x - 2.0, point.z + 25.0).length() <= 6.20:
 		return "Северный риф"
 	return ""
 
@@ -1069,6 +1253,8 @@ func _nearest_build_plot(point: Vector3) -> Variant:
 	var nearest: Variant = null
 	var best_distance := 2.85
 	for plot in BUILD_PLOT_POSITIONS:
+		if not _island_is_owned(_island_name_at(plot)):
+			continue
 		var distance := Vector2(point.x, point.z).distance_to(Vector2(plot.x, plot.z))
 		if distance <= best_distance:
 			best_distance = distance
@@ -1076,7 +1262,8 @@ func _nearest_build_plot(point: Vector3) -> Variant:
 	return nearest
 
 func _is_valid_placement(point: Vector3) -> bool:
-	if _nearest_build_plot(point) == null or _island_name_at(point) == "":
+	var island_name := _island_name_at(point)
+	if _nearest_build_plot(point) == null or island_name == "" or not _island_is_owned(island_name):
 		return false
 	for building in placed_buildings:
 		if is_instance_valid(building) and Vector2(building.position.x, building.position.z).distance_to(Vector2(point.x, point.z)) < 3.35:
