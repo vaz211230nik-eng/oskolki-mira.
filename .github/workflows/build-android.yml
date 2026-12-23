@@ -18,20 +18,17 @@ jobs:
       - name: Generate original soundtrack and sound effects
         shell: bash
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y ffmpeg
           python -m pip install --disable-pip-version-check numpy scipy
-          command -v ffmpeg
           mkdir -p audio
           python tools/generate_audio.py audio
-          test -s audio/island_theme.ogg
-          test -s audio/sfx_wood.ogg
-          test -s audio/sfx_stone.ogg
-          test -s audio/sfx_berries.ogg
-          test -s audio/sfx_crystal.ogg
-          test -s audio/sfx_build.ogg
-          test -s audio/sfx_deny.ogg
-          test -s audio/sfx_new_day.ogg
+          test -s audio/island_theme.wav
+          test -s audio/sfx_wood.wav
+          test -s audio/sfx_stone.wav
+          test -s audio/sfx_berries.wav
+          test -s audio/sfx_crystal.wav
+          test -s audio/sfx_build.wav
+          test -s audio/sfx_deny.wav
+          test -s audio/sfx_new_day.wav
 
       - name: Setup Java
         uses: actions/setup-java@v4
