@@ -679,6 +679,9 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 		var visual: Node = collider.get_node_or_null("Visual")
 		if visual != null:
 			visual.visible = false
+		_show_message("Участок исчерпан. Он восстановится через 120 секунд.")
+	else:
+		_show_message(selected_label + " Осталось сборов на участке: %d." % charges)
 	_update_ui()
 	_save_game(false)
 
@@ -1241,9 +1244,7 @@ func _update_resource_regen() -> void:
 func _advance_day() -> void:
 	day += 1
 	coins += 2
-	if sawmill_built: wood += 4
-	if farm_built: food += 6
-	if quarry_built: stone += 3
+	# Regular building production is handled by UnrealSystems; daily production is not duplicated here.
 	food -= workers
 	var shortage := food < 0
 	if shortage:
