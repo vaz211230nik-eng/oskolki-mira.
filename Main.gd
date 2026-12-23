@@ -63,9 +63,13 @@ var camera_target := Vector3.ZERO
 var camera_dragging := false
 var last_pointer := Vector2.ZERO
 var pointer_moved := false
+var active_touches: Dictionary = {}
+var touch_start_positions: Dictionary = {}
+var pinch_last_distance := 0.0
 var camera_zoom := 19.0
 var ui_layer: CanvasLayer
 var quest_label: Label
+var story_label: Label
 var music_player: AudioStreamPlayer
 var sfx_players: Array[AudioStreamPlayer] = []
 var sfx_index := 0
@@ -249,68 +253,115 @@ func _build_ui() -> void:
 	ui_layer = layer
 	add_child(layer)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(18, 18)
-	panel.custom_minimum_size = Vector2(410, 176)
+	panel.position = Vector2(18, 16)
+	panel.custom_minimum_size = Vector2(430, 0)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.075, 0.09, 0.91)
+	panel_style.border_color = Color(0.38, 0.68, 0.64, 0.72)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(16)
+	panel_style.content_margin_left = 16
+	panel_style.content_margin_right = 16
+	panel_style.content_margin_top = 12
+	panel_style.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", panel_style)
 	layer.add_child(panel)
 	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 7)
 	panel.add_child(column)
 	hud_label = Label.new()
-	hud_label.add_theme_font_size_override("font_size", 20)
+	hud_label.add_theme_font_size_override("font_size", 18)
+	hud_label.add_theme_color_override("font_color", Color(0.91, 0.96, 0.94))
 	column.add_child(hud_label)
+	column.add_child(HSeparator.new())
+	story_label = Label.new()
+	story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story_label.add_theme_font_size_override("font_size", 13)
+	story_label.add_theme_color_override("font_color", Color(0.67, 0.83, 0.80))
+	column.add_child(story_label)
+	quest_label = Label.new()
+	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quest_label.add_theme_font_size_override("font_size", 14)
+	quest_label.add_theme_color_override("font_color", Color(0.98, 0.82, 0.52))
+	column.add_child(quest_label)
 	message_label = Label.new()
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
+	message_label.add_theme_font_size_override("font_size", 13)
+	message_label.add_theme_color_override("font_color", Color(0.84, 0.90, 0.90))
 	column.add_child(message_label)
-	quest_label = Label.new()
-	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quest_label.add_theme_font_size_override("font_size",13)
-	quest_label.add_theme_color_override("font_color",Color(0.72,0.87,0.75))
-	column.add_child(quest_label)
+	var action_bar := PanelContainer.new()
+	action_bar.anchor_left = 0.5
+	action_bar.anchor_right = 0.5
+	action_bar.anchor_top = 1.0
+	action_bar.anchor_bottom = 1.0
+	action_bar.offset_left = -250
+	action_bar.offset_right = 250
+	action_bar.offset_top = -76
+	action_bar.offset_bottom = -14
+	var bar_style := StyleBoxFlat.new()
+	bar_style.bg_color = Color(0.035, 0.075, 0.09, 0.94)
+	bar_style.border_color = Color(0.38, 0.68, 0.64, 0.72)
+	bar_style.set_border_width_all(1)
+	bar_style.set_corner_radius_all(18)
+	bar_style.content_margin_left = 10
+	bar_style.content_margin_right = 10
+	bar_style.content_margin_top = 7
+	bar_style.content_margin_bottom = 7
+	action_bar.add_theme_stylebox_override("panel", bar_style)
+	layer.add_child(action_bar)
 	var buttons := HBoxContainer.new()
-	column.add_child(buttons)
-	build_button = Button.new()
-	build_button.text = "Постройки"
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 8)
+	action_bar.add_child(buttons)
+	build_button = _make_action_button("ПОСТРОЙКИ")
 	build_button.pressed.connect(_open_build_menu)
 	buttons.add_child(build_button)
-	pause_button = Button.new()
-	pause_button.text = "Пауза"
-	pause_button.pressed.connect(_open_pause_menu)
-	buttons.add_child(pause_button)
-	var trade_button := Button.new()
-	trade_button.text = "Торговля"
+	var trade_button := _make_action_button("ТОРГОВЛЯ")
 	trade_button.pressed.connect(_open_trade_menu)
 	buttons.add_child(trade_button)
-	var save_button := Button.new()
-	save_button.text = "Сохранить"
-	save_button.pressed.connect(_manual_save)
-	buttons.add_child(save_button)
-	var help := Label.new()
-	help.text = "Добывайте ресурсы. Перетаскивайте остров; +/− — масштаб."
-	help.position = Vector2(20,194)
-	layer.add_child(help)
-	var zoom_controls := HBoxContainer.new()
-	zoom_controls.anchor_left = 1.0
-	zoom_controls.anchor_right = 1.0
-	zoom_controls.offset_left = -188
-	zoom_controls.offset_right = -16
-	zoom_controls.offset_top = 18
-	zoom_controls.offset_bottom = 64
-	layer.add_child(zoom_controls)
-	var zoom_out_button := Button.new()
-	zoom_out_button.text = "−"
-	zoom_out_button.custom_minimum_size = Vector2(48,44)
-	zoom_out_button.pressed.connect(func(): _set_zoom(camera_zoom+2.0))
-	zoom_controls.add_child(zoom_out_button)
-	var zoom_in_button := Button.new()
-	zoom_in_button.text = "+"
-	zoom_in_button.custom_minimum_size = Vector2(48,44)
-	zoom_in_button.pressed.connect(func(): _set_zoom(camera_zoom-2.0))
-	zoom_controls.add_child(zoom_in_button)
-	var settings_button := Button.new()
-	settings_button.text = "⚙"
-	settings_button.custom_minimum_size = Vector2(58,44)
+	pause_button = _make_action_button("ПАУЗА")
+	pause_button.pressed.connect(_open_pause_menu)
+	buttons.add_child(pause_button)
+	var settings_button := _make_action_button("НАСТРОЙКИ")
 	settings_button.pressed.connect(_open_settings_from_game)
-	zoom_controls.add_child(settings_button)
+	buttons.add_child(settings_button)
+	var help := Label.new()
+	help.text = "Один палец — движение • два пальца — масштаб"
+	help.anchor_left = 0.5
+	help.anchor_right = 0.5
+	help.anchor_top = 1.0
+	help.anchor_bottom = 1.0
+	help.offset_left = -220
+	help.offset_right = 220
+	help.offset_top = -110
+	help.offset_bottom = -86
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help.add_theme_font_size_override("font_size", 11)
+	help.add_theme_color_override("font_color", Color(0.78, 0.86, 0.86))
+	layer.add_child(help)
+
+func _make_action_button(caption: String) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(112, 44)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 12)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.10, 0.20, 0.22, 1.0)
+	normal.border_color = Color(0.30, 0.56, 0.53, 0.9)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(11)
+	normal.content_margin_left = 8
+	normal.content_margin_right = 8
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.15, 0.29, 0.30, 1.0)
+	button.add_theme_stylebox_override("hover", hover)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.20, 0.36, 0.35, 1.0)
+	button.add_theme_stylebox_override("pressed", pressed)
+	return button
 
 func _unhandled_input(event: InputEvent) -> void:
 	if paused or not game_started:
@@ -326,29 +377,83 @@ func _unhandled_input(event: InputEvent) -> void:
 					_handle_world_tap(event.position)
 				camera_dragging = false
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_set_zoom(camera_zoom - 1.2)
+			_set_zoom(camera_zoom - 1.0)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_set_zoom(camera_zoom + 1.2)
+			_set_zoom(camera_zoom + 1.0)
 	elif event is InputEventMouseMotion and camera_dragging:
-		if (event.position - last_pointer).length() > 2.0:
+		var mouse_delta: Vector2 = event.position - last_pointer
+		if mouse_delta.length() >= 9.0:
 			pointer_moved = true
-		_pan_camera(event.position - last_pointer)
+		if pointer_moved:
+			_pan_camera(mouse_delta)
 		last_pointer = event.position
 	elif event is InputEventScreenTouch:
-		if event.pressed:
-			last_pointer = event.position
-			pointer_moved = false
-			camera_dragging = true
-		else:
-			if camera_dragging and not pointer_moved:
-				_handle_world_tap(event.position)
-			camera_dragging = false
+		_handle_screen_touch(event)
 	elif event is InputEventScreenDrag:
-		if event.relative.length() > 2.0:
-			pointer_moved = true
-		_pan_camera(event.relative)
+		_handle_screen_drag(event)
 	elif event is InputEventMagnifyGesture:
-		_set_zoom(camera_zoom / event.factor)
+		_set_zoom(camera_zoom / maxf(event.factor, 0.1))
+
+func _handle_screen_touch(event: InputEventScreenTouch) -> void:
+	var touch_id: int = event.index
+	if event.pressed:
+		active_touches[touch_id] = event.position
+		touch_start_positions[touch_id] = event.position
+		if active_touches.size() >= 2:
+			pointer_moved = true
+			camera_dragging = false
+			pinch_last_distance = _touch_distance()
+		elif active_touches.size() == 1:
+			camera_dragging = true
+			pointer_moved = false
+			last_pointer = event.position
+	else:
+		var was_single_tap: bool = active_touches.size() == 1 and not pointer_moved
+		active_touches.erase(touch_id)
+		touch_start_positions.erase(touch_id)
+		if was_single_tap and active_touches.is_empty():
+			_handle_world_tap(event.position)
+		if active_touches.is_empty():
+			camera_dragging = false
+			pointer_moved = false
+			pinch_last_distance = 0.0
+		elif active_touches.size() == 1:
+			var remaining_id: int = int(active_touches.keys()[0])
+			touch_start_positions[remaining_id] = active_touches[remaining_id]
+			last_pointer = active_touches[remaining_id]
+			pointer_moved = true
+			camera_dragging = true
+			pinch_last_distance = 0.0
+
+func _handle_screen_drag(event: InputEventScreenDrag) -> void:
+	var touch_id: int = event.index
+	if not active_touches.has(touch_id):
+		return
+	active_touches[touch_id] = event.position
+	if active_touches.size() >= 2:
+		var current_distance: float = _touch_distance()
+		if pinch_last_distance > 1.0 and current_distance > 1.0:
+			var zoom_factor: float = pinch_last_distance / current_distance
+			_set_zoom(camera_zoom * zoom_factor)
+		pinch_last_distance = current_distance
+		pointer_moved = true
+		camera_dragging = false
+		return
+	var start_position: Vector2 = touch_start_positions.get(touch_id, event.position)
+	if (event.position - start_position).length() >= 10.0:
+		pointer_moved = true
+	if pointer_moved:
+		_pan_camera(event.relative)
+
+func _touch_distance() -> float:
+	if active_touches.size() < 2:
+		return 0.0
+	var ids: Array = active_touches.keys()
+	var first: Vector2 = active_touches[ids[0]]
+	var second: Vector2 = active_touches[ids[1]]
+	return first.distance_to(second)
+
+func _handle_world_tap(screen_pos: Vector2) -> void:
 
 func _handle_world_tap(screen_pos: Vector2) -> void:
 	if paused or not game_started:
@@ -524,11 +629,25 @@ func _add_world_detail() -> void:
 	water_mesh.size = Vector2(180,180)
 	water.mesh = water_mesh
 	water.position = Vector3(0,-2.35,0)
-	var water_mat := StandardMaterial3D.new()
-	water_mat.albedo_color = Color(0.035,0.25,0.38)
-	water_mat.metallic = 0.2
-	water_mat.roughness = 0.2
-	water.material_override = water_mat
+	var water_shader := Shader.new()
+	water_shader.code = """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform vec4 deep_tint : source_color = vec4(0.025, 0.16, 0.25, 1.0);
+uniform vec4 shallow_tint : source_color = vec4(0.08, 0.34, 0.40, 1.0);
+void fragment() {
+	vec2 p = UV * 18.0;
+	float wave_a = sin(p.x * 1.3 + TIME * 0.65) * 0.5 + 0.5;
+	float wave_b = cos(p.y * 1.7 - TIME * 0.48) * 0.5 + 0.5;
+	float ripple = (wave_a + wave_b) * 0.5;
+	ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, ripple * 0.42);
+	ROUGHNESS = 0.24;
+	METALLIC = 0.22;
+}
+"""
+	var water_material := ShaderMaterial.new()
+	water_material.shader = water_shader
+	water.material_override = water_material
 	world_root.add_child(water)
 	var sand := Color(0.67,0.55,0.36)
 	_add_box("Песчаный берег",Vector3(0,-0.02,-6.86),Vector3(18,0.10,0.42),sand,false)
@@ -543,17 +662,17 @@ func _add_world_detail() -> void:
 	_add_special_resource("crystal",Vector3(-7.0,0.35,4.2))
 	_add_resource("Лесной участок",Vector3(2.0,0.35,-4.8),Color(0.16,0.43,0.20),"forest")
 	_add_resource("Каменный участок",Vector3(1.5,0.3,5.1),Color(0.42,0.45,0.48),"stone")
-	for i in range(30):
+	for i in range(72):
 		var p := Vector3(rng.randf_range(-7.4,7.4),0.05,rng.randf_range(-5.6,5.6))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
 			continue
 		_add_grass_clump(p)
-	for i in range(14):
+	for i in range(26):
 		var p := Vector3(rng.randf_range(-7.2,7.2),0.0,rng.randf_range(-5.3,5.3))
 		if abs(p.x)<2.2 and abs(p.z)<2.2:
 			continue
 		_add_small_bush(p)
-	for i in range(10):
+	for i in range(22):
 		var p := Vector3(rng.randf_range(-7.0,7.0),0.0,rng.randf_range(-5.0,5.0))
 		if abs(p.x)<2.1 and abs(p.z)<2.1:
 			continue
@@ -740,6 +859,15 @@ func _advance_day() -> void:
 		if not shortage: _show_message("После шторма найден кристалл: +1.")
 	if not shortage and (sawmill_built or farm_built or quarry_built):
 		_show_message("День %d: производство завершено. Жители потребили %d еды." % [day,workers])
+	match day:
+		2:
+			_show_message("Из-под обломков ратуши найден дневник смотрителя: «Маяк погас не сам. Кто-то увёз сердечник...»")
+		4:
+			_show_message("На стене старого дома обнаружена карта подземного склада. На ней отмечена торговая пристань.")
+		7:
+			_show_message("Ночью в тумане вспыхнул далёкий огонь. Возможно, на соседнем берегу тоже кто-то выжил.")
+		10:
+			_show_message("В дневнике последняя запись: «Когда маяк загорится вновь, море ответит».")
 	_update_quest()
 	_update_ui()
 	_play_sfx("new_day")
@@ -763,7 +891,21 @@ func _update_quest() -> void:
 		current_objective = "ЦЕЛЬ: восстановите маяк и подайте сигнал спасателям."
 	else:
 		current_objective = "ОСТРОВ ВОССТАНОВЛЕН. Продолжайте развитие!"
-	if is_instance_valid(quest_label): quest_label.text = current_objective
+	if is_instance_valid(quest_label):
+		quest_label.text = current_objective
+	if is_instance_valid(story_label):
+		if not sawmill_built:
+			story_label.text = "ГЛАВА I • ПОСЛЕДНИЙ ОГОНЬ\\nВ руинах ещё тлеют угли. Остров можно вернуть к жизни."
+		elif not house_built:
+			story_label.text = "ГЛАВА I • НОВЫЙ ПРИЮТ\\nВыжившие ждут, когда на острове появится безопасный дом."
+		elif not market_built:
+			story_label.text = "ГЛАВА II • СЛЕДЫ ПРОШЛОГО\\nСтарые записи указывают на кристаллы и заброшенную пристань."
+		elif not lighthouse_built:
+			story_label.text = "ГЛАВА III • СИГНАЛ\\nМаяк — последняя надежда связаться с внешним миром."
+		else:
+			story_label.text = "ЭПИЛОГ • НОВОЕ НАЧАЛО\\nОстров снова обитаем. Впереди — неизвестное море!"
+
+func _make_overlay(title: String) -> Dictionary:
 
 func _make_overlay(title: String) -> Dictionary:
 	var overlay := Control.new()
