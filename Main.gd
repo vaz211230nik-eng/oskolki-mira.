@@ -406,7 +406,7 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 	if charges<=0:
 		collider.set_meta("depleted",true)
 		collider.set_meta("depleted_until",play_time+RESOURCE_RESPAWN)
-		var visual := collider.get_node_or_null("Visual")
+		var visual: Node = collider.get_node_or_null("Visual")
 		if visual != null:
 			visual.visible = false
 	_update_ui()
@@ -926,7 +926,7 @@ func _open_build_menu() -> void:
 		name_label.text = BUILD_NAMES[kind]
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.add_child(name_label)
-		var cost := BUILD_COSTS[kind]
+		var cost: Dictionary = BUILD_COSTS[kind]
 		var cost_label := Label.new()
 		cost_label.text = "%d дерева • %d камня • %d кристаллов" % [int(cost.get("wood",0)),int(cost.get("stone",0)),int(cost.get("crystals",0))]
 		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
