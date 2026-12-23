@@ -454,8 +454,6 @@ func _touch_distance() -> float:
 	return first.distance_to(second)
 
 func _handle_world_tap(screen_pos: Vector2) -> void:
-
-func _handle_world_tap(screen_pos: Vector2) -> void:
 	if paused or not game_started:
 		return
 	var origin := camera.project_ray_origin(screen_pos)
@@ -904,8 +902,6 @@ func _update_quest() -> void:
 			story_label.text = "ГЛАВА III • СИГНАЛ\\nМаяк — последняя надежда связаться с внешним миром."
 		else:
 			story_label.text = "ЭПИЛОГ • НОВОЕ НАЧАЛО\\nОстров снова обитаем. Впереди — неизвестное море!"
-
-func _make_overlay(title: String) -> Dictionary:
 
 func _make_overlay(title: String) -> Dictionary:
 	var overlay := Control.new()
