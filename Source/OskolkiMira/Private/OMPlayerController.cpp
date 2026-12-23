@@ -27,7 +27,6 @@ void AOMPlayerController::SetupInputComponent()
     InputComponent->BindTouch(IE_Pressed, this, &AOMPlayerController::HandleTouchPressed);
     InputComponent->BindTouch(IE_Released, this, &AOMPlayerController::HandleTouchReleased);
     InputComponent->BindTouch(IE_Repeat, this, &AOMPlayerController::HandleTouchMoved);
-    InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, nullptr);
 }
 
 void AOMPlayerController::PlayerTick(float DeltaSeconds)
