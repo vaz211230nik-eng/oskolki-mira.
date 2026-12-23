@@ -551,12 +551,19 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 	_save_game(false)
 
 func _pan_camera(delta: Vector2) -> void:
-	var scale := camera_zoom / 1750.0
-	camera_target += (-camera.global_transform.basis.x * delta.x + camera.global_transform.basis.z * delta.y) * scale
-	camera_target.x = clampf(camera_target.x, -9.0, 9.0)
-	camera_target.z = clampf(camera_target.z, -8.0, 8.0)
+	if not is_instance_valid(camera):
+		return
+	var right := camera.global_transform.basis.x
+	var backward := camera.global_transform.basis.z
+	right.y = 0.0
+	backward.y = 0.0
+	right = right.normalized()
+	backward = backward.normalized()
+	var sensitivity := camera_zoom / 2350.0
+	camera_target += (-right * delta.x + backward * delta.y) * sensitivity
+	camera_target.x = clampf(camera_target.x, -15.0, 15.0)
+	camera_target.z = clampf(camera_target.z, -12.0, 12.0)
 	_update_camera_transform()
-
 func _set_zoom(value: float) -> void:
 	camera_zoom = clampf(value, 7.0, 30.0)
 	camera.size = camera_zoom
@@ -1083,44 +1090,10 @@ func _close_pause_menu() -> void:
 	paused = false
 
 func _open_build_menu() -> void:
-	if paused or not game_started: return
-	if is_instance_valid(build_menu_overlay): build_menu_overlay.queue_free()
-	var ui := _make_overlay("РАЗВИТИЕ ПОСЕЛЕНИЯ")
-	build_menu_overlay = ui.overlay
-	var column: VBoxContainer = ui.column
-	var hint := Label.new()
-	hint.text = "Постройки производят ресурсы каждый игровой день."
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color",Color(0.78,0.84,0.78))
-	column.add_child(hint)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(410,155)
-	column.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation",8)
-	grid.add_theme_constant_override("v_separation",7)
-	scroll.add_child(grid)
-	for kind in ["sawmill","farm","house","quarry","market","lighthouse"]:
-		var card := VBoxContainer.new()
-		card.custom_minimum_size = Vector2(192,75)
-		grid.add_child(card)
-		var name_label := Label.new()
-		name_label.text = BUILD_NAMES[kind]
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.add_child(name_label)
-		var cost: Dictionary = BUILD_COSTS[kind]
-		var cost_label := Label.new()
-		cost_label.text = "%d дерева • %d камня • %d кристаллов" % [int(cost.get("wood",0)),int(cost.get("stone",0)),int(cost.get("crystals",0))]
-		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cost_label.add_theme_font_size_override("font_size",11)
-		card.add_child(cost_label)
-		var button := _menu_button(card,"Построить",Callable(self,"_try_build").bind(kind),Vector2(180,34))
-		button.disabled = _building_exists(kind) or not _can_afford(kind)
-		if kind=="market" and not quarry_built: button.disabled = true
-		if kind=="lighthouse" and not market_built: button.disabled = true
-	_menu_button(column,"Закрыть",Callable(self,"_close_build_menu"),Vector2(300,40))
-
+	if paused or not game_started:
+		return
+	if is_instance_valid(UnrealSystems):
+		UnrealSystems.open_catalog()
 func _close_build_menu() -> void:
 	if is_instance_valid(build_menu_overlay):
 		build_menu_overlay.queue_free()
