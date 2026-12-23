@@ -103,17 +103,30 @@ func _process(delta: float) -> void:
 
 func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -35, 0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-48,-32,0)
+	sun.light_energy = 1.4
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 55.0
 	add_child(sun)
 
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.48, 0.68, 0.86)
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.13,0.28,0.48)
+	sky_material.sky_horizon_color = Color(0.66,0.79,0.83)
+	sky_material.ground_bottom_color = Color(0.08,0.15,0.19)
+	sky_material.ground_horizon_color = Color(0.48,0.60,0.58)
+	sky.sky_material = sky_material
+	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.72, 0.78, 0.88)
-	environment.ambient_light_energy = 0.9
+	environment.ambient_light_color = Color(0.66,0.75,0.86)
+	environment.ambient_light_energy = 0.82
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.57,0.72,0.77)
+	environment.fog_density = 0.004
 	env.environment = environment
 	add_child(env)
 
@@ -176,6 +189,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	body.set_meta("charges", 3 if kind == "forest" else 2)
 	body.set_meta("depleted_until", 0.0)
 	var visual := Node3D.new()
+	visual.name = "Visual"
 	body.add_child(visual)
 	if kind == "forest":
 		for i in range(3):
