@@ -273,10 +273,10 @@ func _build_ui() -> void:
 	ui_layer = layer
 	add_child(layer)
 	var top := PanelContainer.new()
-	top.anchor_left = 0.5
-	top.anchor_right = 0.5
-	top.offset_left = -610
-	top.offset_right = 610
+	top.anchor_left = 0.02
+	top.anchor_right = 0.98
+	top.offset_left = 0
+	top.offset_right = 0
 	top.offset_top = 12
 	top.offset_bottom = 76
 	var top_style := StyleBoxFlat.new()
@@ -294,10 +294,16 @@ func _build_ui() -> void:
 	hud_label.visible = false
 	top.add_child(hud_label)
 	resource_value_labels.clear()
+	var resource_scroll := ScrollContainer.new()
+	resource_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	resource_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	resource_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resource_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	top.add_child(resource_scroll)
 	var resource_row := HBoxContainer.new()
 	resource_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	resource_row.add_theme_constant_override("separation", 5)
-	top.add_child(resource_row)
+	resource_scroll.add_child(resource_row)
 	var hud_items := [
 		{"key":"day","title":"ДЕНЬ","value":"1"},
 		{"key":"wood","title":"ДЕРЕВО","value":"0"},
@@ -310,7 +316,7 @@ func _build_ui() -> void:
 	]
 	for item in hud_items:
 		var resource_card := PanelContainer.new()
-		resource_card.custom_minimum_size = Vector2(137, 48)
+		resource_card.custom_minimum_size = Vector2(92, 48)
 		var card_style := StyleBoxFlat.new()
 		card_style.bg_color = Color(0.045, 0.105, 0.12, 0.96)
 		card_style.border_color = Color(0.23, 0.43, 0.42, 0.88)
@@ -340,8 +346,12 @@ func _build_ui() -> void:
 		card_column.add_child(value_label)
 		resource_value_labels[str(item.key)] = value_label
 	var quest_card := PanelContainer.new()
-	quest_card.position = Vector2(16, 90)
-	quest_card.custom_minimum_size = Vector2(290, 0)
+	quest_card.anchor_left = 0.03
+	quest_card.anchor_right = 0.97
+	quest_card.offset_left = 0
+	quest_card.offset_right = 0
+	quest_card.offset_top = 90
+	quest_card.custom_minimum_size = Vector2(0, 0)
 	var quest_style := StyleBoxFlat.new()
 	quest_style.bg_color = Color(0.035, 0.075, 0.09, 0.90)
 	quest_style.border_color = Color(0.55, 0.63, 0.43, 0.75)
@@ -372,12 +382,12 @@ func _build_ui() -> void:
 	story_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.79))
 	quest_column.add_child(story_label)
 	message_label = Label.new()
-	message_label.anchor_left = 0.5
-	message_label.anchor_right = 0.5
-	message_label.offset_left = -280
-	message_label.offset_right = 280
-	message_label.offset_top = 88
-	message_label.offset_bottom = 122
+	message_label.anchor_left = 0.05
+	message_label.anchor_right = 0.95
+	message_label.offset_left = 0
+	message_label.offset_right = 0
+	message_label.offset_top = 176
+	message_label.offset_bottom = 214
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
@@ -386,12 +396,12 @@ func _build_ui() -> void:
 	layer.add_child(message_label)
 	var action_bar := PanelContainer.new()
 	action_bar_ui = action_bar
-	action_bar.anchor_left = 0.5
-	action_bar.anchor_right = 0.5
+	action_bar.anchor_left = 0.02
+	action_bar.anchor_right = 0.98
 	action_bar.anchor_top = 1.0
 	action_bar.anchor_bottom = 1.0
-	action_bar.offset_left = -250
-	action_bar.offset_right = 250
+	action_bar.offset_left = 0
+	action_bar.offset_right = 0
 	action_bar.offset_top = -72
 	action_bar.offset_bottom = -10
 	var bar_style := StyleBoxFlat.new()
@@ -407,7 +417,7 @@ func _build_ui() -> void:
 	layer.add_child(action_bar)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 8)
+	buttons.add_theme_constant_override("separation", 4)
 	action_bar.add_child(buttons)
 	build_button = _make_action_button("ПОСТРОЙКИ")
 	build_button.pressed.connect(_open_build_menu)
@@ -423,13 +433,13 @@ func _build_ui() -> void:
 	buttons.add_child(settings_button)
 	var help := Label.new()
 	camera_help_label = help
-	help.text = "Один палец — перемещение карты • два пальца — поворот и масштаб"
-	help.anchor_left = 0.5
-	help.anchor_right = 0.5
+	help.text = "1 палец — обзор • 2 пальца — поворот и масштаб"
+	help.anchor_left = 0.03
+	help.anchor_right = 0.97
 	help.anchor_top = 1.0
 	help.anchor_bottom = 1.0
-	help.offset_left = -270
-	help.offset_right = 270
+	help.offset_left = 0
+	help.offset_right = 0
 	help.offset_top = -100
 	help.offset_bottom = -78
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -440,9 +450,9 @@ func _build_ui() -> void:
 func _make_action_button(caption: String) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(112, 44)
+	button.custom_minimum_size = Vector2(78, 44)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_font_size_override("font_size", 9)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.10, 0.20, 0.22, 1.0)
 	normal.border_color = Color(0.30, 0.56, 0.53, 0.9)
