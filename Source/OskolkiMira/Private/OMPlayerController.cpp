@@ -45,6 +45,7 @@ void AOMPlayerController::HandleTouchPressed(const ETouchIndex::Type Finger, con
     bFingerDown[Index] = true;
     TouchPositions[Index] = FVector2D(Location.X, Location.Y);
     bGestureMoved = false;
+    if (PlacementPreview && !(bFingerDown[0] && bFingerDown[1])) UpdatePlacementPreview();
     if (bFingerDown[0] && bFingerDown[1])
     {
         LastPinchDistance = FVector2D::Distance(TouchPositions[0], TouchPositions[1]);
