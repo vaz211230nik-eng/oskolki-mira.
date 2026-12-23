@@ -114,16 +114,34 @@ jobs:
             exit 1
           fi
 
-      - name: Export debug APK
+      - name: Export and verify Android APK
+        shell: bash
         run: |
+          set -o pipefail
           mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira-1.0.0.apk
-          test -s build/OskolkiMira-0.3.apk
+          set +e
+          godot --headless --verbose --path . --export-debug "Android" build/OskolkiMira-1.0.0.apk 2>&1 | tee /tmp/godot-export.log
+          export_status=${PIPESTATUS[0]}
+          set -e
+          test -s build/OskolkiMira-1.0.0.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
+          "$APKSIGNER" verify --verbose build/OskolkiMira-1.0.0.apk
+          "$AAPT" dump badging build/OskolkiMira-1.0.0.apk | tee /tmp/apk-badging.txt
+          grep -F "package: name='org.openai.oskolkimira' versionCode='5' versionName='1.0.0'" /tmp/apk-badging.txt
+          if [ "$export_status" -ne 0 ]; then
+            if grep -E "SCRIPT ERROR|Parse Error|ERROR:|Failed to export|Failed to sign" /tmp/godot-export.log; then
+              echo "Godot export returned non-zero and reported an error."
+              exit "$export_status"
+            fi
+            grep -F "Successfully completed signing build." /tmp/godot-export.log
+            echo "Godot returned a non-zero shutdown status after signing; APK signature and embedded Android metadata were independently verified."
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: OskolkiMira-1.0.0-Android
-          path: build/OskolkiMira-0.3.apk
+          path: build/OskolkiMira-1.0.0.apk
           if-no-files-found: error
           retention-days: 14
