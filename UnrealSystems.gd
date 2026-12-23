@@ -174,7 +174,7 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	_add_island_build_plot_marker(island, Vector3(0.0, 0.37, 0.0), 3.35)
+	_add_island_build_plot_marker(island, Vector3(0.0, 0.20, 0.0), 3.35)
 	for i in range(tree_count):
 		var angle := rng.randf_range(0.0, TAU)
 		var distance := rng.randf_range(radius * 0.18, radius * 0.67)
@@ -400,7 +400,7 @@ func _build_placement_ui() -> void:
 	heading.add_theme_color_override("font_color", Color(0.91, 0.82, 0.59))
 	catalog_column.add_child(heading)
 	var subtitle := Label.new()
-	subtitle.text = "Выберите направление развития острова"
+	subtitle.text = "Размещайте здания на свободных площадках с золотой рамкой"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 11)
 	subtitle.add_theme_color_override("font_color", Color(0.72, 0.82, 0.81))
@@ -454,7 +454,7 @@ func _populate_catalog(category: String) -> void:
 	for kind in groups.get(category, []):
 		var data: Dictionary = BUILDINGS[kind]
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(0, 80)
+		card.custom_minimum_size = Vector2(0, 96)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var card_style := StyleBoxFlat.new()
 		card_style.bg_color = Color(0.075, 0.14, 0.16, 0.96)
@@ -530,7 +530,7 @@ func _begin_placement(kind: String) -> void:
 	if is_instance_valid(build_panel):
 		build_panel.visible = true
 	_update_placement_preview()
-	game.call("_show_message", "Передвиньте призрак на свободное место, затем нажмите «ПОСТРОИТЬ».")
+	game.call("_show_message", "Наведите призрак на свободный квадрат с золотой рамкой и нажмите «ПОСТРОИТЬ».")
 func _make_building_model(kind: String, preview: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = str(BUILDINGS[kind].title)
@@ -661,7 +661,11 @@ func _update_placement_preview() -> void:
 		return
 	var point: Vector3 = intersection
 	var island_name := _island_name_at(point)
-	var surface_height := 0.42 if island_name != "" and island_name != "Центральный остров" else 0.04
+	var surface_height := 0.04
+	match island_name:
+		"Восточный мыс": surface_height = 0.13
+		"Тихая бухта": surface_height = 0.0
+		"Северный риф": surface_height = -0.10
 	var nearest_plot = _nearest_build_plot(point)
 	if nearest_plot == null:
 		placement_preview.position = Vector3(point.x, surface_height, point.z)
@@ -711,7 +715,7 @@ func _confirm_placement() -> void:
 		return
 	if not placement_valid:
 		if is_instance_valid(game):
-			game.call("_show_message", "Место занято или находится за пределами острова. Переместите здание.")
+			game.call("_show_message", "Выберите свободную площадку с золотой рамкой. На занятом квадрате строить нельзя.")
 			game.call("_play_sfx", "deny")
 		return
 	var settlement_name := _island_name_at(placement_preview.position)
