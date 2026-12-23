@@ -252,44 +252,75 @@ func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	ui_layer = layer
 	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(18, 16)
-	panel.custom_minimum_size = Vector2(430, 0)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.035, 0.075, 0.09, 0.91)
-	panel_style.border_color = Color(0.38, 0.68, 0.64, 0.72)
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(16)
-	panel_style.content_margin_left = 16
-	panel_style.content_margin_right = 16
-	panel_style.content_margin_top = 12
-	panel_style.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", panel_style)
-	layer.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 7)
-	panel.add_child(column)
+	var top := PanelContainer.new()
+	top.anchor_left = 0.5
+	top.anchor_right = 0.5
+	top.offset_left = -610
+	top.offset_right = 610
+	top.offset_top = 12
+	top.offset_bottom = 76
+	var top_style := StyleBoxFlat.new()
+	top_style.bg_color = Color(0.025, 0.065, 0.075, 0.95)
+	top_style.border_color = Color(0.43, 0.68, 0.61, 0.82)
+	top_style.set_border_width_all(1)
+	top_style.set_corner_radius_all(15)
+	top_style.content_margin_left = 14
+	top_style.content_margin_right = 14
+	top_style.content_margin_top = 7
+	top_style.content_margin_bottom = 7
+	top.add_theme_stylebox_override("panel", top_style)
+	layer.add_child(top)
 	hud_label = Label.new()
-	hud_label.add_theme_font_size_override("font_size", 18)
-	hud_label.add_theme_color_override("font_color", Color(0.91, 0.96, 0.94))
-	column.add_child(hud_label)
-	column.add_child(HSeparator.new())
-	story_label = Label.new()
-	story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	story_label.add_theme_font_size_override("font_size", 13)
-	story_label.add_theme_color_override("font_color", Color(0.67, 0.83, 0.80))
-	column.add_child(story_label)
+	hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hud_label.add_theme_font_size_override("font_size", 16)
+	hud_label.add_theme_color_override("font_color", Color(0.96, 0.97, 0.89))
+	top.add_child(hud_label)
+	var quest_card := PanelContainer.new()
+	quest_card.position = Vector2(16, 90)
+	quest_card.custom_minimum_size = Vector2(290, 0)
+	var quest_style := StyleBoxFlat.new()
+	quest_style.bg_color = Color(0.035, 0.075, 0.09, 0.90)
+	quest_style.border_color = Color(0.55, 0.63, 0.43, 0.75)
+	quest_style.set_border_width_all(1)
+	quest_style.set_corner_radius_all(12)
+	quest_style.content_margin_left = 12
+	quest_style.content_margin_right = 12
+	quest_style.content_margin_top = 8
+	quest_style.content_margin_bottom = 8
+	quest_card.add_theme_stylebox_override("panel", quest_style)
+	layer.add_child(quest_card)
+	var quest_column := VBoxContainer.new()
+	quest_column.add_theme_constant_override("separation", 4)
+	quest_card.add_child(quest_column)
+	var quest_title := Label.new()
+	quest_title.text = "ТЕКУЩАЯ ЦЕЛЬ"
+	quest_title.add_theme_font_size_override("font_size", 10)
+	quest_title.add_theme_color_override("font_color", Color(0.67, 0.82, 0.72))
+	quest_column.add_child(quest_title)
 	quest_label = Label.new()
 	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quest_label.add_theme_font_size_override("font_size", 14)
-	quest_label.add_theme_color_override("font_color", Color(0.98, 0.82, 0.52))
-	column.add_child(quest_label)
+	quest_label.add_theme_font_size_override("font_size", 13)
+	quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.56))
+	quest_column.add_child(quest_label)
+	story_label = Label.new()
+	story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story_label.add_theme_font_size_override("font_size", 11)
+	story_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.79))
+	quest_column.add_child(story_label)
 	message_label = Label.new()
+	message_label.anchor_left = 0.5
+	message_label.anchor_right = 0.5
+	message_label.offset_left = -280
+	message_label.offset_right = 280
+	message_label.offset_top = 88
+	message_label.offset_bottom = 122
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
 	message_label.add_theme_font_size_override("font_size", 13)
-	message_label.add_theme_color_override("font_color", Color(0.84, 0.90, 0.90))
-	column.add_child(message_label)
+	message_label.add_theme_color_override("font_color", Color(0.94, 0.94, 0.84))
+	layer.add_child(message_label)
 	var action_bar := PanelContainer.new()
 	action_bar.anchor_left = 0.5
 	action_bar.anchor_right = 0.5
@@ -297,17 +328,17 @@ func _build_ui() -> void:
 	action_bar.anchor_bottom = 1.0
 	action_bar.offset_left = -250
 	action_bar.offset_right = 250
-	action_bar.offset_top = -76
-	action_bar.offset_bottom = -14
+	action_bar.offset_top = -72
+	action_bar.offset_bottom = -10
 	var bar_style := StyleBoxFlat.new()
-	bar_style.bg_color = Color(0.035, 0.075, 0.09, 0.94)
-	bar_style.border_color = Color(0.38, 0.68, 0.64, 0.72)
+	bar_style.bg_color = Color(0.025, 0.065, 0.075, 0.95)
+	bar_style.border_color = Color(0.43, 0.68, 0.61, 0.82)
 	bar_style.set_border_width_all(1)
-	bar_style.set_corner_radius_all(18)
+	bar_style.set_corner_radius_all(17)
 	bar_style.content_margin_left = 10
 	bar_style.content_margin_right = 10
-	bar_style.content_margin_top = 7
-	bar_style.content_margin_bottom = 7
+	bar_style.content_margin_top = 6
+	bar_style.content_margin_bottom = 6
 	action_bar.add_theme_stylebox_override("panel", bar_style)
 	layer.add_child(action_bar)
 	var buttons := HBoxContainer.new()
@@ -327,17 +358,17 @@ func _build_ui() -> void:
 	settings_button.pressed.connect(_open_settings_from_game)
 	buttons.add_child(settings_button)
 	var help := Label.new()
-	help.text = "Один палец — движение • два пальца — масштаб"
+	help.text = "Один палец — перемещение карты • два пальца — поворот и масштаб"
 	help.anchor_left = 0.5
 	help.anchor_right = 0.5
 	help.anchor_top = 1.0
 	help.anchor_bottom = 1.0
-	help.offset_left = -220
-	help.offset_right = 220
-	help.offset_top = -110
-	help.offset_bottom = -86
+	help.offset_left = -270
+	help.offset_right = 270
+	help.offset_top = -100
+	help.offset_bottom = -78
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.add_theme_font_size_override("font_size", 11)
+	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_color_override("font_color", Color(0.78, 0.86, 0.86))
 	layer.add_child(help)
 
@@ -366,6 +397,9 @@ func _make_action_button(caption: String) -> Button:
 func _unhandled_input(event: InputEvent) -> void:
 	if paused or not game_started:
 		return
+	if is_instance_valid(UnrealSystems) and UnrealSystems.is_placing():
+		if event is InputEventScreenDrag or event is InputEventMouseMotion or event is InputEventScreenTouch or event is InputEventMouseButton:
+			return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -516,7 +550,7 @@ func _handle_world_tap(screen_pos: Vector2) -> void:
 	_save_game(false)
 
 func _pan_camera(delta: Vector2) -> void:
-	var scale := camera_zoom / 950.0
+	var scale := camera_zoom / 1750.0
 	camera_target += (-camera.global_transform.basis.x * delta.x + camera.global_transform.basis.z * delta.y) * scale
 	camera_target.x = clampf(camera_target.x, -9.0, 9.0)
 	camera_target.z = clampf(camera_target.z, -8.0, 8.0)
@@ -616,7 +650,7 @@ func _show_message(value: String) -> void:
 
 func _update_ui() -> void:
 	if is_instance_valid(hud_label):
-		hud_label.text = "ДЕНЬ %d | ДЕРЕВО %d | КАМЕНЬ %d | ЕДА %d | КРИСТАЛЛЫ %d\nЖИТЕЛИ %d/%d | НАСТРОЕНИЕ %d%%" % [day,wood,stone,food,crystals,workers,worker_capacity,morale]
+		hud_label.text = "ДЕНЬ %d     ДЕРЕВО %d     КАМЕНЬ %d     ЕДА %d     КРИСТАЛЛЫ %d     ЖИТЕЛИ %d/%d     НАСТРОЕНИЕ %d%%" % [day,wood,stone,food,crystals,workers,worker_capacity,morale]
 	if is_instance_valid(quest_label):
 		quest_label.text = current_objective
 
