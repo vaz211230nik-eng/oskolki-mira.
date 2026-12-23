@@ -696,9 +696,9 @@ func _tick_production(delta: float) -> void:
 		var progress := float(building.get_meta("production_progress", 0.0)) + delta
 		var interval := float(building.get_meta("production_interval", 10.0))
 		var stored := int(building.get_meta("stored_output", 0))
-		var kind := str(building.get_meta("building_type", ""))
+		var production_kind := str(building.get_meta("building_type", ""))
 		while progress >= interval and stored < int(building.get_meta("storage_capacity", 0)):
-			if kind == "forge":
+			if production_kind == "forge":
 				var available_iron := int(game.get("iron"))
 				if available_iron <= 0:
 					break
