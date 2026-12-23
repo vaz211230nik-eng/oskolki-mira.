@@ -233,6 +233,18 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 	turf_mesh.radial_segments = 12
 	var turf_material := _get_surface_material("grass", Color(0.52, 0.68, 0.39))
 	turf_mesh.material = turf_material
+	var beach_mesh := CylinderMesh.new()
+	beach_mesh.top_radius = radius * 0.88
+	beach_mesh.bottom_radius = radius * 0.88
+	beach_mesh.height = 0.18
+	beach_mesh.radial_segments = 16
+	beach_mesh.material = _get_surface_material("sand", Color(0.78, 0.69, 0.48))
+	var beach := MeshInstance3D.new()
+	beach.mesh = beach_mesh
+	beach.position.y = 0.105
+	beach.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	island.add_child(beach)
+
 	var turf := MeshInstance3D.new()
 	turf.mesh = turf_mesh
 	turf.position.y = 0.19
@@ -560,6 +572,8 @@ func _populate_catalog(category: String) -> void:
 		return
 	for child in catalog_list.get_children():
 		child.queue_free()
+	if is_instance_valid(catalog_scroll):
+		catalog_scroll.scroll_vertical = 0
 	if category == "Земли":
 		_populate_territories_catalog()
 		return
