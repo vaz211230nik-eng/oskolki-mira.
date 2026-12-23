@@ -399,8 +399,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if paused or not game_started:
 		return
 	if is_instance_valid(UnrealSystems) and UnrealSystems.is_placing():
-		if event is InputEventScreenDrag or event is InputEventMouseMotion or event is InputEventScreenTouch or event is InputEventMouseButton:
-			return
+		if event is InputEventScreenTouch and event.pressed:
+			UnrealSystems.update_placement_pointer(event.position)
+		elif event is InputEventScreenDrag or event is InputEventMouseMotion:
+			UnrealSystems.update_placement_pointer(event.position)
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			UnrealSystems.update_placement_pointer(event.position)
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
