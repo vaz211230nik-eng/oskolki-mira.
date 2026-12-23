@@ -177,7 +177,7 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	_add_island_build_plot_marker(island, Vector3(0.0, 0.20, 0.0), 3.35)
+	_add_island_build_plot_marker(island, Vector3(0.0, 0.32, 0.0), 3.35)
 	for i in range(tree_count):
 		var angle := rng.randf_range(0.0, TAU)
 		var distance := rng.randf_range(radius * 0.18, radius * 0.67)
@@ -287,7 +287,7 @@ func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float)
 	floor.mesh = floor_mesh
 	var floor_material := _get_surface_material("stone", Color(0.68, 0.62, 0.48))
 	floor.material_override = floor_material
-	floor.position = center + Vector3(0.0, -0.02, 0.0)
+	floor.position = center + Vector3(0.0, 0.02, 0.0)
 	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(floor)
 	var material := StandardMaterial3D.new()
