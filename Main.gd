@@ -324,7 +324,6 @@ func _build_ui() -> void:
 
 	var top := PanelContainer.new()
 	top.anchor_left = 0.02
-	top.anchor_left = 0.02
 	top.anchor_right = 0.98
 	top.offset_top = 7
 	top.offset_bottom = 60
@@ -1865,7 +1864,8 @@ func _start_expedition(kind: String) -> void:
 	expedition_kind = kind
 	expedition_duration = float(mission.duration)
 	expedition_remaining = expedition_duration
-	expedition_reward = (mission.reward as Dictionary).duplicate(true)
+	var mission_rewards: Dictionary = mission.get("reward", {})
+	expedition_reward = mission_rewards.duplicate(true)
 	expedition_save_clock = 0.0
 	_close_expedition_menu()
 	_spawn_expedition_ship()
@@ -1918,21 +1918,26 @@ func _update_expedition_hud() -> void:
 
 func _format_time(seconds: float) -> String:
 	var total := maxi(0, int(ceil(seconds)))
-	return "%d:%02d" % [total / 60, total % 60]
+	return "%d:%02d" % [int(total / 60), total % 60]
 
 func _format_resource_reward(reward: Dictionary) -> String:
 	var parts: Array[String] = []
 	var labels := {"wood":"древесины", "stone":"камня", "iron":"железа", "food":"провианта", "crystals":"кристаллов", "coins":"монет"}
 	for key in reward.keys():
 		parts.append("%d %s" % [int(reward[key]), str(labels.get(str(key), key))])
-	return ", ".join(parts)
+	var result := ""
+	for part in parts:
+		if not result.is_empty():
+			result += ", "
+		result += part
+	return result
 
 func _spawn_expedition_ship() -> void:
 	if not is_instance_valid(world_root) or is_instance_valid(expedition_ship_root):
 		return
 	var ship := Node3D.new()
 	ship.name = "Экспедиционный корабль"
-	ship.position = Vector3(15.8, -1.98, -14.2)
+	ship.position = Vector3(19.2, -2.05, -17.2)
 	world_root.add_child(ship)
 	expedition_ship_root = ship
 	_add_ship_part(ship, Vector3(0.0, 0.0, 0.0), Vector3(2.8, 0.38, 0.92), Color(0.31, 0.18, 0.11), "wood")
@@ -1947,8 +1952,8 @@ func _spawn_expedition_ship() -> void:
 	for x in [-1.12, 1.12]:
 		_add_ship_part(ship, Vector3(x, 0.48, 0.0), Vector3(0.09, 0.22, 0.09), Color(0.27, 0.18, 0.11), "wood")
 	var tween := create_tween().set_loops()
-	tween.tween_property(ship, "position", Vector3(28.0, -1.98, -21.0), 16.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(ship, "position", Vector3(15.8, -1.98, -14.2), 16.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship, "position", Vector3(30.0, -2.05, -24.0), 16.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship, "position", Vector3(19.2, -2.05, -17.2), 16.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func _add_ship_part(parent: Node3D, position: Vector3, size: Vector3, color: Color, surface: String) -> void:
 	var part := MeshInstance3D.new()
@@ -2180,12 +2185,14 @@ func _return_to_menu() -> void:
 	_save_game(false)
 	game_started = false
 	paused = true
-	for item in [pause_overlay,build_menu_overlay,settings_overlay,victory_overlay]:
+	for item in [pause_overlay,build_menu_overlay,settings_overlay,victory_overlay,expedition_overlay,economy_overlay]:
 		if is_instance_valid(item): item.queue_free()
 	pause_overlay = null
 	build_menu_overlay = null
 	settings_overlay = null
 	victory_overlay = null
+	expedition_overlay = null
+	economy_overlay = null
 	_show_main_menu()
 
 func _show_victory() -> void:
