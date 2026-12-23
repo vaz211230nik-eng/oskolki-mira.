@@ -902,6 +902,14 @@ func _advance_day() -> void:
 			_show_message("Ночью в тумане вспыхнул далёкий огонь. Возможно, на соседнем берегу тоже кто-то выжил.")
 		10:
 			_show_message("В дневнике последняя запись: «Когда маяк загорится вновь, море ответит».")
+		12:
+			_show_message("Глава IV • За горизонтом. Сигнал маяка привлёк торговое судно. Капитан предлагает наладить постоянную торговлю.")
+		15:
+			_show_message("Рыбаки нашли обломок карты: на дальних островах есть залежи редкой руды и старые поселения.")
+		20:
+			_show_message("Глава V • Архипелаг надежды. Теперь задача — превратить остров в процветающий портовый город.")
+		25:
+			_show_message("К острову прибывают первые переселенцы. Развивайте жильё, ремесло, рыболовство и торговлю.")
 	_update_quest()
 	_update_ui()
 	_play_sfx("new_day")
@@ -1454,6 +1462,7 @@ func _save_game(show_feedback := false) -> void:
 	cfg.set_value("game","food",food)
 	cfg.set_value("game","crystals",crystals)
 	cfg.set_value("game","coins",coins)
+	cfg.set_value("game","coins",coins)
 	cfg.set_value("game","workers",workers)
 	cfg.set_value("game","worker_capacity",worker_capacity)
 	cfg.set_value("game","morale",morale)
@@ -1476,6 +1485,7 @@ func _load_game() -> bool:
 	stone = int(cfg.get_value("game","stone",0))
 	food = int(cfg.get_value("game","food",STARTING_FOOD))
 	crystals = int(cfg.get_value("game","crystals",0))
+	coins = int(cfg.get_value("game","coins",20))
 	coins = int(cfg.get_value("game","coins",20))
 	workers = int(cfg.get_value("game","workers",3))
 	worker_capacity = int(cfg.get_value("game","worker_capacity",5))
