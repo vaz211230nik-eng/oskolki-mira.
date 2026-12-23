@@ -166,3 +166,7 @@ void AOMPlayerController::CancelBuildingPlacement()
     PlacementPreview = nullptr;
     ActiveBuildingClass = nullptr;
 }
+void AOMPlayerController::UpdateResourceHUD(int32 Wood, int32 Stone, int32 Food, int32 Crystals, int32 Population)
+{
+    if (HUDWidget) HUDWidget->SetResources(Wood, Stone, Food, Crystals, Population);
+}
