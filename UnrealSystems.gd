@@ -77,15 +77,9 @@ func _process(delta: float) -> void:
 func is_placing() -> bool:
 	return placement_kind != "" and is_instance_valid(placement_preview)
 
-func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		pointer_position = event.position
-	elif event is InputEventScreenDrag:
-		pointer_position = event.position
-	elif event is InputEventMouseButton and event.pressed:
-		pointer_position = event.position
-	elif event is InputEventScreenTouch and event.pressed:
-		pointer_position = event.position
+func update_placement_pointer(position: Vector2) -> void:
+	if is_placing():
+		pointer_position = position
 
 func _attach_to_game() -> void:
 	var candidate := get_tree().current_scene
@@ -566,7 +560,6 @@ func _rotate_preview() -> void:
 func _confirm_placement() -> void:
 	if not is_instance_valid(placement_preview) or placement_kind == "":
 		return
-	_update_placement_preview()
 	if not placement_valid:
 		if is_instance_valid(game):
 			game.call("_show_message", "Место занято или находится за пределами острова. Переместите здание.")
