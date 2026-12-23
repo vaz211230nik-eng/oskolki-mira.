@@ -331,6 +331,7 @@ func _build_camera() -> void:
 	camera.size = camera_zoom
 	camera.near = 0.1
 	camera.far = 200.0
+	camera.position = Vector3(12.0, 14.0, 16.0)
 	add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.current = true
