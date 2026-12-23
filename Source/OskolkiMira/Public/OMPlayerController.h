@@ -2,12 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "OMBuilding.h"
 #include "OMPlayerController.generated.h"
 
 class AOMCameraPawn;
-class AOMBuilding;
 class UOMHUDWidget;
-enum class EOMBuildingType : uint8;
 
 UCLASS()
 class OSKOLKIMIRA_API AOMPlayerController : public APlayerController
