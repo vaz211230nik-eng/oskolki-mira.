@@ -193,9 +193,9 @@ func _build_archipelago() -> void:
 	generated_world.name = "UnrealSystems_Archipelago"
 	world_root.add_child(generated_world)
 
-	_make_island(Vector3(25.0, -0.22, 1.5), 5.6, 41, 4)
-	_make_island(Vector3(-25.0, -0.35, 6.0), 4.8, 73, 3)
-	_make_island(Vector3(2.0, -0.45, -25.0), 5.2, 97, 4)
+	_make_island(Vector3(25.0, -0.22, 1.5), 7.3, 41, 8)
+	_make_island(Vector3(-25.0, -0.35, 6.0), 7.0, 73, 7)
+	_make_island(Vector3(2.0, -0.45, -25.0), 7.1, 97, 8)
 
 func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) -> void:
 	var island := Node3D.new()
@@ -219,9 +219,7 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 	rock_mesh.bottom_radius = radius
 	rock_mesh.height = 2.25
 	rock_mesh.radial_segments = 12
-	var rock_material := StandardMaterial3D.new()
-	rock_material.albedo_color = Color(0.31, 0.29, 0.25)
-	rock_material.roughness = 0.94
+	var rock_material := _get_surface_material("cliff", Color(0.42, 0.39, 0.34))
 	rock_mesh.material = rock_material
 	var rock := MeshInstance3D.new()
 	rock.mesh = rock_mesh
@@ -233,9 +231,7 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 	turf_mesh.bottom_radius = radius * 0.82
 	turf_mesh.height = 0.28
 	turf_mesh.radial_segments = 12
-	var turf_material := StandardMaterial3D.new()
-	turf_material.albedo_color = Color(0.28, 0.43, 0.27)
-	turf_material.roughness = 0.96
+	var turf_material := _get_surface_material("grass", Color(0.52, 0.68, 0.39))
 	turf_mesh.material = turf_material
 	var turf := MeshInstance3D.new()
 	turf.mesh = turf_mesh
@@ -244,16 +240,33 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	_add_island_build_plot_marker(island, Vector3(0.0, 0.32, 0.0), 3.35)
-	for i in range(tree_count):
+	var island_plot_offsets := [Vector3.ZERO, Vector3(-3.35, 0.0, 0.0), Vector3(3.35, 0.0, 0.0), Vector3(0.0, 0.0, -3.35), Vector3(0.0, 0.0, 3.35)]
+	for plot_offset in island_plot_offsets:
+		_add_island_build_plot_marker(island, Vector3(plot_offset.x, 0.32, plot_offset.z), 3.15)
+	var added_tree_count := 0
+	var attempts := 0
+	while added_tree_count < tree_count and attempts < tree_count * 8:
+		attempts += 1
 		var angle := rng.randf_range(0.0, TAU)
-		var distance := rng.randf_range(radius * 0.18, radius * 0.67)
+		var distance := rng.randf_range(radius * 0.18, radius * 0.72)
 		var tree_pos := Vector3(cos(angle) * distance, 0.34, sin(angle) * distance)
-		_add_tree(island, tree_pos, rng.randf_range(0.78, 1.22), rng)
+		var near_plot := false
+		for plot_offset in island_plot_offsets:
+			if Vector2(tree_pos.x - plot_offset.x, tree_pos.z - plot_offset.z).length() < 2.15:
+				near_plot = true
+				break
+		if not near_plot:
+			_add_tree(island, tree_pos, rng.randf_range(0.78, 1.22), rng)
+			added_tree_count += 1
 
 	for i in range(2):
 		var pebble_position := Vector3(rng.randf_range(-radius * 0.62, radius * 0.62), 0.35, rng.randf_range(-radius * 0.62, radius * 0.62))
-		if Vector2(pebble_position.x, pebble_position.z).length() < 2.45:
+		var pebble_near_plot := false
+		for plot_offset in island_plot_offsets:
+			if Vector2(pebble_position.x - plot_offset.x, pebble_position.z - plot_offset.z).length() < 2.15:
+				pebble_near_plot = true
+				break
+		if pebble_near_plot:
 			continue
 		var pebble_body := StaticBody3D.new()
 		pebble_body.name = "Собираемый камень на острове"
@@ -748,6 +761,12 @@ func _tick_building_visuals(delta: float) -> void:
 	for building in placed_buildings:
 		if not is_instance_valid(building):
 			continue
+		var telescope := building.get_node_or_null("ObservatoryTelescope") as Node3D
+		if is_instance_valid(telescope):
+			telescope.rotate_y(delta * 0.34)
+		var crane := building.get_node_or_null("ShipyardCrane") as Node3D
+		if is_instance_valid(crane):
+			crane.rotate_y(delta * 0.16)
 		var wheel := building.get_node_or_null("AnimatedWheel") as Node3D
 		if is_instance_valid(wheel):
 			wheel.rotate_z(delta * 1.65)
@@ -952,6 +971,61 @@ func _make_building_model(kind: String, preview: bool) -> Node3D:
 			lighthouse_light.light_energy = 2.2
 			lighthouse_light.omni_range = 10.0
 			root.add_child(lighthouse_light)
+		"herbal_garden":
+			_add_foundation(root, 3.05, 2.95, Color(0.43, 0.38, 0.27))
+			for row in range(3):
+				var z := -0.84 + float(row) * 0.82
+				_add_box_part(root, Vector3(0.0, 0.34, z), Vector3(2.36, 0.24, 0.58), Color(0.39, 0.25, 0.15), "wood")
+				_add_box_part(root, Vector3(0.0, 0.48, z), Vector3(2.18, 0.10, 0.42), Color(0.31, 0.24, 0.14), "crop")
+				for plant in range(5):
+					var x := -0.84 + float(plant) * 0.42
+					_add_cylinder_vertical(root, Vector3(x, 0.76, z), 0.035, 0.46, Color(0.27, 0.48, 0.22), "crop")
+					_add_sphere_part(root, Vector3(x - 0.10, 0.82, z), 0.12, Color(0.40, 0.62, 0.28), "crop")
+					_add_sphere_part(root, Vector3(x + 0.10, 0.90, z + 0.04), 0.11, Color(0.56, 0.69, 0.33), "crop")
+			for x in [-1.22, 1.22]:
+				_add_box_part(root, Vector3(x, 1.24, -1.02), Vector3(0.10, 1.72, 0.10), Color(0.32, 0.22, 0.13), "wood")
+				_add_box_part(root, Vector3(x, 1.24, 1.02), Vector3(0.10, 1.72, 0.10), Color(0.32, 0.22, 0.13), "wood")
+			_add_beam_tool(root, Vector3(-1.22, 2.02, 0.0), Vector3(1.22, 2.02, 0.0), 0.075, Color(0.33, 0.23, 0.14))
+			_add_barrel(root, Vector3(-1.08, 0.48, 0.98), 0.22, 0.58)
+			_add_crate(root, Vector3(1.03, 0.48, 0.96), 0.42, Color(0.45, 0.31, 0.18))
+		"observatory":
+			_add_foundation(root, 3.05, 3.0, Color(0.46, 0.47, 0.45))
+			_add_cylinder_vertical(root, Vector3(0.0, 1.04, 0.0), 0.94, 1.58, Color(0.72, 0.65, 0.51), "plaster")
+			_add_cylinder_vertical(root, Vector3(0.0, 1.90, 0.0), 1.02, 0.18, Color(0.34, 0.28, 0.21), "wood")
+			_add_cylinder_vertical(root, Vector3(0.0, 2.18, 0.0), 0.78, 0.48, Color(0.28, 0.34, 0.39), "roof")
+			_add_cylinder_vertical(root, Vector3(0.0, 2.47, 0.0), 0.90, 0.12, Color(0.68, 0.57, 0.36), "metal")
+			_add_window(root, Vector3(0.0, 1.12, 0.91), Vector2(0.36, 0.52))
+			var telescope := Node3D.new()
+			telescope.name = "ObservatoryTelescope"
+			telescope.position = Vector3(0.0, 2.10, 0.0)
+			root.add_child(telescope)
+			_add_beam_tool(telescope, Vector3(0.0, 0.22, 0.0), Vector3(0.62, 0.72, 0.0), 0.13, Color(0.42, 0.48, 0.53))
+			_add_cylinder_part(telescope, Vector3(0.62, 0.72, 0.0), 0.15, 0.54, Color(0.65, 0.69, 0.72), "metal", Vector3(0.0, 0.0, -0.76))
+			_add_glow(root, Vector3(0.0, 2.70, 0.0), 0.18, Color(0.55, 0.82, 1.0))
+			_add_box_part(root, Vector3(0.0, 0.48, 1.34), Vector3(0.64, 0.10, 0.10), Color(0.43, 0.29, 0.17), "wood")
+		"shipyard":
+			_add_foundation(root, 3.20, 3.10, Color(0.41, 0.35, 0.27))
+			_add_box_part(root, Vector3(0.0, 0.30, 0.0), Vector3(2.92, 0.18, 2.80), Color(0.40, 0.27, 0.17), "wood")
+			for x in [-1.16, 1.16]:
+				_add_box_part(root, Vector3(x, 1.12, -0.50), Vector3(0.16, 1.82, 0.16), Color(0.30, 0.19, 0.12), "wood")
+				_add_box_part(root, Vector3(x, 1.12, 0.88), Vector3(0.16, 1.82, 0.16), Color(0.30, 0.19, 0.12), "wood")
+			for z in [-0.50, 0.88]:
+				_add_beam_tool(root, Vector3(-1.16, 2.02, z), Vector3(1.16, 2.02, z), 0.085, Color(0.31, 0.20, 0.12))
+			_add_box_part(root, Vector3(0.0, 0.56, 0.25), Vector3(1.74, 0.32, 0.74), Color(0.48, 0.30, 0.18), "wood")
+			_add_box_part(root, Vector3(0.0, 0.78, 0.25), Vector3(1.34, 0.16, 0.52), Color(0.62, 0.40, 0.22), "wood")
+			_add_box_part(root, Vector3(0.0, 1.16, 0.25), Vector3(0.12, 1.08, 0.12), Color(0.28, 0.18, 0.11), "wood")
+			_add_box_part(root, Vector3(-0.42, 1.30, 0.25), Vector3(0.78, 0.74, 0.055), Color(0.83, 0.78, 0.65), "canvas")
+			_add_box_part(root, Vector3(0.45, 1.28, 0.25), Vector3(0.76, 0.68, 0.055), Color(0.76, 0.34, 0.25), "canvas")
+			var crane := Node3D.new()
+			crane.name = "ShipyardCrane"
+			crane.position = Vector3(0.0, 1.98, -0.52)
+			root.add_child(crane)
+			_add_cylinder_vertical(crane, Vector3(0.0, 0.30, 0.0), 0.12, 0.62, Color(0.35, 0.24, 0.15), "wood")
+			_add_beam_tool(crane, Vector3(0.0, 0.58, 0.0), Vector3(0.72, 0.58, 0.0), 0.075, Color(0.36, 0.24, 0.15))
+			_add_rope_line(crane, Vector3(0.68, 0.56, 0.0), Vector3(0.68, -0.32, 0.0), 0.025, Color(0.77, 0.66, 0.49))
+			_add_cylinder_vertical(crane, Vector3(0.70, -0.40, 0.0), 0.13, 0.22, Color(0.56, 0.59, 0.58), "metal")
+			_add_barrel(root, Vector3(-1.02, 0.47, -1.02), 0.21, 0.56)
+			_add_crate(root, Vector3(1.03, 0.46, -1.02), 0.45, Color(0.46, 0.30, 0.17))
 	if preview:
 		_set_preview_material(root, Color(0.20, 0.92, 0.53, 0.48))
 	return root
@@ -1161,7 +1235,10 @@ func _get_surface_material(surface: String, color: Color) -> StandardMaterial3D:
 		"plaster": "res://assets/textures/plaster_stucco.svg",
 		"metal": "res://assets/textures/iron_forged.svg",
 		"canvas": "res://assets/textures/market_canvas.svg",
-		"crop": "res://assets/textures/grass_mottled.svg"
+		"crop": "res://assets/textures/grass_mottled.svg",
+		"grass": "res://assets/textures/grass_mottled.svg",
+		"sand": "res://assets/textures/sand_silt.svg",
+		"cliff": "res://assets/textures/cliff_layers.svg"
 	}
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
@@ -1195,7 +1272,7 @@ func _get_surface_material(surface: String, color: Color) -> StandardMaterial3D:
 		if texture != null:
 			material.albedo_texture = texture
 			material.uv1_triplanar = true
-			material.uv1_scale = Vector3(0.42, 0.42, 0.42)
+			material.uv1_scale = Vector3(0.30, 0.30, 0.30)
 	surface_material_cache[key] = material
 	return material
 
@@ -1403,6 +1480,12 @@ func _tick_production(delta: float) -> void:
 				game.set("coins", mini(999999, int(game.get("coins")) + stored))
 			"workshop":
 				game.set("wood", mini(9999, int(game.get("wood")) + stored))
+			"observatory":
+				game.set("crystals", mini(9999, int(game.get("crystals")) + stored))
+			"herbal_garden":
+				game.set("food", mini(9999, int(game.get("food")) + stored))
+			"shipyard":
+				game.set("coins", mini(999999, int(game.get("coins")) + stored))
 			"house":
 				game.set("workers", mini(int(game.get("worker_capacity")), int(game.get("workers")) + stored))
 		building.set_meta("stored_output", 0)
