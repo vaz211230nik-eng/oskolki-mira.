@@ -119,6 +119,17 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 	island.name = "SatelliteIsland"
 	island.position = center
 	generated_world.add_child(island)
+	var island_name := "Восточный мыс" if center.x > 10.0 else ("Тихая бухта" if center.x < -10.0 else "Северный риф")
+	var landmark := Label3D.new()
+	landmark.text = island_name.to_upper()
+	landmark.font_size = 42
+	landmark.pixel_size = 0.009
+	landmark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	landmark.modulate = Color(0.96, 0.84, 0.61, 0.92)
+	landmark.outline_size = 8
+	landmark.outline_modulate = Color(0.06, 0.12, 0.14, 0.95)
+	landmark.position = Vector3(0.0, 2.8, 0.0)
+	island.add_child(landmark)
 
 	var rock_mesh := CylinderMesh.new()
 	rock_mesh.top_radius = radius * 0.82
@@ -539,11 +550,24 @@ func _update_placement_preview() -> void:
 		_set_preview_material(placement_preview, Color(0.95, 0.18, 0.16, 0.48))
 		return
 	var point: Vector3 = intersection
-	placement_preview.position = Vector3(point.x, 0.04, point.z)
+	var island_name := _island_name_at(point)
+	var surface_height := 0.13 if island_name != "" and island_name != "Центральный остров" else 0.04
+	placement_preview.position = Vector3(point.x, surface_height, point.z)
 	placement_valid = _is_valid_placement(point)
 	_set_preview_material(placement_preview, Color(0.18, 0.92, 0.45, 0.55) if placement_valid else Color(0.95, 0.18, 0.16, 0.55))
+func _island_name_at(point: Vector3) -> String:
+	if absf(point.x) <= 17.0 and absf(point.z) <= 13.0:
+		return "Центральный остров"
+	if Vector2(point.x - 25.0, point.z - 1.5).length() <= 4.25:
+		return "Восточный мыс"
+	if Vector2(point.x + 25.0, point.z - 6.0).length() <= 3.65:
+		return "Тихая бухта"
+	if Vector2(point.x - 2.0, point.z + 25.0).length() <= 4.0:
+		return "Северный риф"
+	return ""
+
 func _is_valid_placement(point: Vector3) -> bool:
-	if absf(point.x) > 17.0 or absf(point.z) > 13.0:
+	if _island_name_at(point) == "":
 		return false
 	for building in placed_buildings:
 		if is_instance_valid(building) and Vector2(building.position.x, building.position.z).distance_to(Vector2(point.x, point.z)) < 2.7:
@@ -553,7 +577,6 @@ func _is_valid_placement(point: Vector3) -> bool:
 		if is_instance_valid(resource) and Vector2(resource.position.x, resource.position.z).distance_to(Vector2(point.x, point.z)) < 1.45:
 			return false
 	return true
-
 func _rotate_preview() -> void:
 	if is_instance_valid(placement_preview):
 		placement_preview.rotate_y(deg_to_rad(15.0))
@@ -566,6 +589,7 @@ func _confirm_placement() -> void:
 			game.call("_show_message", "Место занято или находится за пределами острова. Переместите здание.")
 			game.call("_play_sfx", "deny")
 		return
+	var settlement_name := _island_name_at(placement_preview.position)
 	var data: Dictionary = BUILDINGS[placement_kind]
 	if int(game.get("wood")) < int(data.wood) or int(game.get("stone")) < int(data.stone) or int(game.get("crystals")) < int(data.crystals) or int(game.get("coins")) < int(data.coins):
 		game.call("_show_message", "Ресурсов уже недостаточно.")
@@ -588,6 +612,11 @@ func _confirm_placement() -> void:
 	placed_buildings.append(building)
 	_set_story_flag(placement_kind)
 	var title: String = str(data.title)
+	if settlement_name != "Центральный остров":
+		var island_meta := "settled_" + settlement_name.to_lower().replace(" ", "_")
+		if not game.has_meta(island_meta):
+			game.set_meta(island_meta, true)
+			game.call("_show_message", "Экспедиция основала поселение на территории «" + settlement_name + "». Архипелаг открыт для освоения.")
 	placement_preview.queue_free()
 	placement_preview = null
 	placement_kind = ""
