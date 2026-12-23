@@ -2,16 +2,63 @@ extends Node3D
 
 const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
-const STARTING_WOOD := 15
+const STARTING_WOOD := 24
+const STARTING_FOOD := 24
+const STARTING_CRYSTALS := 0
+const RESOURCE_RESPAWN := 32.0
+const SETTINGS_PATH := "user://oskolki_mira_settings.cfg"
+const SAVE_PATH := "user://oskolki_mira_save.cfg"
+const SOUND_FILES := {
+	"wood": "res://audio/sfx_wood.ogg",
+	"stone": "res://audio/sfx_stone.ogg",
+	"berries": "res://audio/sfx_berries.ogg",
+	"crystal": "res://audio/sfx_crystal.ogg",
+	"build": "res://audio/sfx_build.ogg",
+	"deny": "res://audio/sfx_deny.ogg",
+	"new_day": "res://audio/sfx_new_day.ogg"
+}
+const BUILD_COSTS := {
+	"sawmill": {"wood": 10, "stone": 0, "crystals": 0},
+	"farm": {"wood": 16, "stone": 5, "crystals": 0},
+	"house": {"wood": 20, "stone": 8, "crystals": 0},
+	"quarry": {"wood": 15, "stone": 10, "crystals": 0},
+	"market": {"wood": 30, "stone": 20, "crystals": 3},
+	"lighthouse": {"wood": 38, "stone": 32, "crystals": 6}
+}
+const BUILD_NAMES := {
+	"sawmill": "Лесопилка",
+	"farm": "Ферма",
+	"house": "Жилой дом",
+	"quarry": "Каменоломня",
+	"market": "Торговая пристань",
+	"lighthouse": "Маяк"
+}
 
 var wood := STARTING_WOOD
 var stone := 0
 var workers := 3
+var worker_capacity := 5
+var food := STARTING_FOOD
+var crystals := STARTING_CRYSTALS
+var morale := 75
 var day := 1
 var paused := false
 var day_clock := 0.0
 var sawmill_built := false
+var farm_built := false
+var house_built := false
+var quarry_built := false
+var market_built := false
+var lighthouse_built := false
 var selected_label := "Выберите лесной участок или камни"
+var current_objective := "ЦЕЛЬ: соберите дерево и восстановите лесопилку."
+var game_started := false
+var game_won := false
+var play_time := 0.0
+var music_volume := 0.42
+var sfx_volume := 0.72
+var music_enabled := true
+var sfx_enabled := true
 
 var camera: Camera3D
 var hud_label: Label
@@ -25,26 +72,42 @@ var camera_dragging := false
 var last_pointer := Vector2.ZERO
 var pointer_moved := false
 var camera_zoom := 19.0
+var ui_layer: CanvasLayer
+var quest_label: Label
+var music_player: AudioStreamPlayer
+var sfx_players: Array[AudioStreamPlayer] = []
+var sfx_index := 0
+var rng := RandomNumberGenerator.new()
+var resource_nodes: Array[Node3D] = []
+var main_menu_overlay: Control
+var settings_overlay: Control
+var pause_overlay: Control
+var build_menu_overlay: Control
+var victory_overlay: Control
+var settings_return := "menu"
 
 func _ready() -> void:
+	rng.randomize()
+	_load_settings()
 	_build_world()
+	_add_world_detail()
 	_build_camera()
 	_build_ui()
 	_build_audio()
 	_update_camera_transform()
+	_update_quest()
 	_update_ui()
+	_show_main_menu()
 
 func _process(delta: float) -> void:
-	if paused:
+	if not game_started or paused:
 		return
+	play_time += delta
 	day_clock += delta
+	_update_resource_regen()
 	if day_clock >= DAY_SECONDS:
 		day_clock -= DAY_SECONDS
-		day += 1
-		if sawmill_built and workers < 3:
-			wood += 3
-			_show_message("День %d: лесопилка произвела 3 дерева." % day)
-		_update_ui()
+		_advance_day()
 
 func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
@@ -64,6 +127,7 @@ func _build_world() -> void:
 
 	world_root = Node3D.new()
 	world_root.name = "Island"
+	resource_nodes.clear()
 	add_child(world_root)
 
 	_add_box("Остров", Vector3(0, -0.65, 0), Vector3(18, 1.2, 14), Color(0.24, 0.38, 0.27), false)
@@ -117,6 +181,8 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	body.position = pos
 	body.set_meta("resource_kind", kind)
 	body.set_meta("depleted", false)
+	body.set_meta("charges", 3 if kind == "forest" else 2)
+	body.set_meta("depleted_until", 0.0)
 	var visual := Node3D.new()
 	body.add_child(visual)
 	if kind == "forest":
@@ -173,10 +239,11 @@ func _build_camera() -> void:
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	ui_layer = layer
 	add_child(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(18, 18)
-	panel.custom_minimum_size = Vector2(330, 150)
+	panel.custom_minimum_size = Vector2(410, 176)
 	layer.add_child(panel)
 	var column := VBoxContainer.new()
 	panel.add_child(column)
@@ -187,22 +254,60 @@ func _build_ui() -> void:
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.text = selected_label
 	column.add_child(message_label)
+	quest_label = Label.new()
+	quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quest_label.add_theme_font_size_override("font_size", 13)
+	quest_label.add_theme_color_override("font_color", Color(0.72,0.87,0.75))
+	column.add_child(quest_label)
 	var buttons := HBoxContainer.new()
 	column.add_child(buttons)
 	build_button = Button.new()
-	build_button.text = "Построить лесопилку (10 дерева)"
-	build_button.pressed.connect(_build_sawmill)
+	build_button.text = "Постройки"
+	build_button.pressed.connect(_open_build_menu)
 	buttons.add_child(build_button)
 	pause_button = Button.new()
 	pause_button.text = "Пауза"
-	pause_button.pressed.connect(_toggle_pause)
+	pause_button.pressed.connect(_open_pause_menu)
 	buttons.add_child(pause_button)
+	var trade_button := Button.new()
+	trade_button.text = "Торговля"
+	trade_button.pressed.connect(_open_trade_menu)
+	buttons.add_child(trade_button)
+	var save_button := Button.new()
+	save_button.text = "Сохранить"
+	save_button.pressed.connect(_manual_save)
+	buttons.add_child(save_button)
 	var help := Label.new()
-	help.text = "Нажмите на лес: +5 дерева. На камни: +2 камня."
-	help.position = Vector2(20, 185)
+	help.text = "Сбор: дерево, камень, ягоды и кристаллы. Перетаскивайте остров; +/- — масштаб."
+	help.position = Vector2(20, 194)
 	layer.add_child(help)
+	var zoom_controls := HBoxContainer.new()
+	zoom_controls.anchor_left = 1.0
+	zoom_controls.anchor_right = 1.0
+	zoom_controls.offset_left = -188
+	zoom_controls.offset_right = -16
+	zoom_controls.offset_top = 18
+	zoom_controls.offset_bottom = 64
+	layer.add_child(zoom_controls)
+	var zoom_out_button := Button.new()
+	zoom_out_button.text = "−"
+	zoom_out_button.custom_minimum_size = Vector2(48,44)
+	zoom_out_button.pressed.connect(func(): _set_zoom(camera_zoom + 2.0))
+	zoom_controls.add_child(zoom_out_button)
+	var zoom_in_button := Button.new()
+	zoom_in_button.text = "+"
+	zoom_in_button.custom_minimum_size = Vector2(48,44)
+	zoom_in_button.pressed.connect(func(): _set_zoom(camera_zoom - 2.0))
+	zoom_controls.add_child(zoom_in_button)
+	var settings_button := Button.new()
+	settings_button.text = "⚙"
+	settings_button.custom_minimum_size = Vector2(58,44)
+	settings_button.pressed.connect(_open_settings_from_game)
+	zoom_controls.add_child(settings_button)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if paused or not game_started:
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -237,138 +342,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pan_camera(event.relative)
 	elif event is InputEventMagnifyGesture:
 		_set_zoom(camera_zoom / event.factor)
-
-func _handle_world_tap(screen_pos: Vector2) -> void:
-	if paused:
-		return
-	var origin := camera.project_ray_origin(screen_pos)
-	var direction := camera.project_ray_normal(screen_pos)
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 100.0)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return
-	var collider: Object = hit.get("collider")
-	if collider is Node and collider.has_meta("resource_kind"):
-		if collider.get_meta("depleted"):
-			_show_message("Этот участок уже истощён.")
-			_play_sfx("deny")
-			return
-		var kind: String = collider.get_meta("resource_kind")
-		if kind == "forest":
-			wood += 5
-			_show_message("Добыто 5 дерева!")
-			_spawn_feedback(collider.global_position + Vector3.UP * 2.5, "+5 ДЕРЕВА", Color(0.45, 0.9, 0.48))
-			_play_sfx("wood")
-		else:
-			stone += 2
-			_show_message("Добыто 2 камня!")
-			_spawn_feedback(collider.global_position + Vector3.UP * 2.0, "+2 КАМНЯ", Color(0.72, 0.82, 1.0))
-			_play_sfx("stone")
-		_update_ui()
-
-func _pan_camera(delta: Vector2) -> void:
-	var scale := camera_zoom / 700.0
-	camera_target += (-camera.global_transform.basis.x * delta.x + camera.global_transform.basis.z * delta.y) * scale
-	camera_target.x = clampf(camera_target.x, -9.0, 9.0)
-	camera_target.z = clampf(camera_target.z, -8.0, 8.0)
-	_update_camera_transform()
-
-func _set_zoom(value: float) -> void:
-	camera_zoom = clampf(value, 10.0, 29.0)
-	camera.size = camera_zoom
-
-func _update_camera_transform() -> void:
-	if not is_instance_valid(camera):
-		return
-	camera.position = camera_target + Vector3(12, 14, 16)
-	camera.look_at(camera_target, Vector3.UP)
-
-func _spawn_feedback(world_position: Vector3, text_value: String, tint: Color) -> void:
-	var popup := Label3D.new()
-	popup.text = text_value
-	popup.font_size = 64
-	popup.pixel_size = 0.006
-	popup.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	popup.modulate = tint
-	popup.outline_size = 10
-	popup.outline_modulate = Color(0.08, 0.1, 0.12, 1)
-	popup.position = world_position
-	world_root.add_child(popup)
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(popup, "position:y", world_position.y + 1.2, 0.9)
-	tween.tween_property(popup, "modulate:a", 0.0, 0.9)
-	tween.chain().tween_callback(popup.queue_free)
-
-func _build_audio() -> void:
-	audio_player = AudioStreamPlayer.new()
-	audio_player.volume_db = -7.0
-	add_child(audio_player)
-
-func _play_sfx(kind: String) -> void:
-	if not is_instance_valid(audio_player):
-		return
-	var frequency := 520.0
-	var duration := 0.16
-	if kind == "stone":
-		frequency = 310.0
-		duration = 0.2
-	elif kind == "deny":
-		frequency = 145.0
-		duration = 0.12
-	elif kind == "build":
-		frequency = 420.0
-		duration = 0.34
-	var sample_rate := 22050
-	var count := int(sample_rate * duration)
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	for i in range(count):
-		var t := float(i) / sample_rate
-		var envelope := (1.0 - float(i) / count) * minf(1.0, float(i) / 80.0)
-		var sample := sin(TAU * frequency * t) * envelope * 0.42
-		bytes.encode_s16(i * 2, int(sample * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.stereo = false
-	stream.data = bytes
-	audio_player.stream = stream
-	audio_player.play()
-
-func _build_sawmill() -> void:
-	if paused:
-		return
-	if sawmill_built:
-		_show_message("Лесопилка уже построена.")
-		return
-	if wood < SAWMILL_COST:
-		_show_message("Недостаточно дерева: нужно 10.")
-		return
-	if workers <= 0:
-		_show_message("Нет свободных рабочих.")
-		return
-	wood -= SAWMILL_COST
-	workers -= 1
-	sawmill_built = true
-	_add_box("Лесопилка", Vector3(0, 0.75, -1.2), Vector3(1.8, 1.5, 1.5), Color(0.48, 0.29, 0.16), false)
-	_show_message("Лесопилка построена. Назначен 1 рабочий.")
-	_play_sfx("build")
-	_update_ui()
-
-func _toggle_pause() -> void:
-	paused = not paused
-	pause_button.text = "Продолжить" if paused else "Пауза"
-	_show_message("Игра на паузе." if paused else "Игра продолжается.")
-	_play_sfx("deny" if paused else "build")
-
-func _show_message(value: String) -> void:
-	selected_label = value
-	if is_instance_valid(message_label):
-		message_label.text = value
-
-func _update_ui() -> void:
-	if is_instance_valid(hud_label):
-		hud_label.text = "ОСКОЛКИ МИРА\nДень: %d   Дерево: %d   Камень: %d\nРабочие: %d/3" % [day, wood, stone, workers]
-	if is_instance_valid(build_button):
-		build_button.disabled = sawmill_built or wood < SAWMILL_COST or workers <= 0
