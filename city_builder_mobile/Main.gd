@@ -2832,6 +2832,27 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 		architecture.add_child(roof)
 		details.append({"center":Vector3(0.0, body_height + 0.55, 0.0),"size":Vector3(width * 0.28, 0.72, depth * 0.26)})
 		details.append({"center":Vector3(width * 0.25, body_height + 0.48, depth * 0.2),"size":Vector3(0.65, 0.42, 0.65)})
+	# Architectural rhythm: vertical pilasters, window sills and a raised street plinth.
+	if kind != "industrial" and kind != "farm":
+		for column_index in range(columns + 1):
+			var pilaster_x := (float(column_index) - float(columns) * 0.5) * (width / float(columns))
+			details.append({"center":Vector3(pilaster_x, body_height * 0.5, -depth * 0.5 - 0.105),"size":Vector3(0.105, body_height, 0.12)})
+			if column_index < columns:
+				var sill_x := (float(column_index) - float(columns - 1) * 0.5) * (width / float(columns))
+				for floor_index in range(floors):
+					var sill_y := 0.72 + float(floor_index) * floor_height + floor_height * 0.38 - 0.59
+					details.append({"center":Vector3(sill_x, sill_y, -depth * 0.5 - 0.14),"size":Vector3(window_width * 1.22, 0.10, 0.22)})
+		details.append({"center":Vector3(0.0, 0.20, -depth * 0.5 - 0.12),"size":Vector3(width + 0.18, 0.34, 0.20)})
+	if kind == "office":
+		# Slim vertical glass fins distinguish office towers from apartment blocks.
+		for column_index in range(columns + 1):
+			var fin_x := (float(column_index) - float(columns) * 0.5) * (width / float(columns))
+			details.append({"center":Vector3(fin_x, body_height * 0.5, -depth * 0.5 - 0.16),"size":Vector3(0.055, body_height, 0.08)})
+	if kind == "commercial":
+		# A projecting canopy and side piers make the ground-floor shopfront readable.
+		details.append({"center":Vector3(0.0, 2.38, -depth * 0.5 - 0.34),"size":Vector3(width * 0.88, 0.13, 0.72)})
+		for side in [-1.0, 1.0]:
+			details.append({"center":Vector3(side * width * 0.40, 1.35, -depth * 0.5 - 0.20),"size":Vector3(0.20, 2.55, 0.24)})
 	if not windows.is_empty():
 		var glass := MeshInstance3D.new()
 		glass.name = "WindowGrid"
