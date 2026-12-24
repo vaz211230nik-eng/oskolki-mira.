@@ -24,6 +24,22 @@ func _drag_world(viewport: Viewport, start: Vector2, finish: Vector2) -> void:
 	viewport.push_input(motion)
 	_send_mouse(viewport, finish, false)
 
+func _send_touch(viewport: Viewport, position: Vector2, pressed: bool, touch_index: int = 91) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = touch_index
+	event.position = position
+	event.pressed = pressed
+	viewport.push_input(event)
+
+func _drag_touch(viewport: Viewport, start: Vector2, finish: Vector2, touch_index: int = 91) -> void:
+	_send_touch(viewport, start, true, touch_index)
+	var drag := InputEventScreenDrag.new()
+	drag.index = touch_index
+	drag.position = finish
+	drag.relative = finish - start
+	viewport.push_input(drag)
+	_send_touch(viewport, finish, false, touch_index)
+
 func _find_ground_candidates(game: Node, viewport_size: Vector2) -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	var y := 130
@@ -497,6 +513,19 @@ func _run_gameplay_checks() -> void:
 	_drag_world(viewport, zone_pair[0], zone_pair[1])
 	if game.zones.size() != 3 or game.zones[2].get("shape", "") != "oriented":
 		push_error("GAMEPLAY TEST: road-aligned free-form zoning area was not created by drag selection")
+		quit(1)
+		return
+
+	# Native touch input must create the same area selection as mouse dragging.
+	var touch_pair := _find_pair(game, candidates, 4200.0, no_used_points)
+	if touch_pair.size() != 2:
+		push_error("GAMEPLAY TEST: could not find a second visible touch-zoning area")
+		quit(1)
+		return
+	var zones_before_touch: int = game.zones.size()
+	_drag_touch(viewport, touch_pair[0], touch_pair[1], 91)
+	if game.zones.size() != zones_before_touch + 1 or game.zones.back().get("shape", "") != "oriented":
+		push_error("GAMEPLAY TEST: native touch drag did not create an oriented zoning area")
 		quit(1)
 		return
 

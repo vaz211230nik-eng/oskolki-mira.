@@ -153,9 +153,18 @@ func _process(delta: float) -> void:
 		camera_info_label.text = "Координаты: X %+.0f м  Z %+.0f м   |   Масштаб: %.0f м" % [camera_target.x, camera_target.z, camera_distance]
 
 func _on_world_gui_input(event: InputEvent) -> void:
-	# Full-screen transparent Control sits below the HUD. Only world-area
-	# mouse events (including Android touch-to-mouse emulation) arrive here.
-	if event is InputEventMouseButton:
+	# Handle native Android touch events directly; mouse input remains available
+	# for desktop and automated tests without relying on touch emulation.
+	if event is InputEventScreenTouch:
+		var touch_id := event.index
+		if event.pressed:
+			_pointer_down(touch_id, event.position)
+		elif pointers.has(touch_id):
+			_pointer_up(touch_id, event.position)
+	elif event is InputEventScreenDrag:
+		if pointers.has(event.index):
+			_pointer_move(event.index, event.position)
+	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_pointer_down(-1, event.position)
@@ -353,21 +362,27 @@ void fragment() {
 	float grain = noise21(UV * 310.0);
 	float dry_patch = smoothstep(0.58, 0.84, noise21(UV * 11.0 + vec2(4.7, 8.2)));
 	float soil_fleck = smoothstep(0.78, 0.96, noise21(UV * 86.0 + vec2(2.4, 6.1)));
-	vec3 deep_grass = vec3(0.075, 0.17, 0.085);
-	vec3 fresh_grass = vec3(0.25, 0.38, 0.17);
-	vec3 sunlit_grass = vec3(0.39, 0.47, 0.23);
-	vec3 grass = mix(deep_grass, fresh_grass, macro_noise * 0.72 + patch_noise * 0.28);
-	grass = mix(grass, sunlit_grass, smoothstep(0.54, 0.88, patch_noise) * 0.34);
-	grass = mix(grass, vec3(0.31, 0.25, 0.13), dry_patch * 0.30);
-	grass = mix(grass, vec3(0.25, 0.22, 0.16), soil_fleck * 0.24 * detail_strength);
-	vec3 exposed_rock = vec3(0.34, 0.35, 0.31) * (0.82 + fine_noise * 0.22);
-	grass = mix(grass, exposed_rock, smoothstep(0.18, 0.56, terrain_slope) * 0.82);
-	grass *= 0.94 + (grain - 0.5) * 0.16 * detail_strength;
-	grass = mix(grass, COLOR.rgb, 0.23);
+	float blade_noise = noise21(UV * 520.0 + vec2(fine_noise * 3.0));
+	float pebble_noise = noise21(UV * 760.0 + vec2(8.1, 2.7));
+	float moss_noise = noise21(UV * 34.0 + vec2(3.2, 7.4));
+	vec3 deep_grass = vec3(0.045, 0.135, 0.065);
+	vec3 fresh_grass = vec3(0.16, 0.31, 0.105);
+	vec3 sunlit_grass = vec3(0.34, 0.43, 0.16);
+	vec3 grass = mix(deep_grass, fresh_grass, macro_noise * 0.64 + patch_noise * 0.36);
+	grass = mix(grass, sunlit_grass, smoothstep(0.48, 0.82, patch_noise) * 0.42);
+	grass = mix(grass, vec3(0.27, 0.22, 0.105), dry_patch * 0.34);
+	grass = mix(grass, vec3(0.12, 0.19, 0.105), moss_noise * 0.18);
+	grass = mix(grass, vec3(0.20, 0.17, 0.12), soil_fleck * 0.30 * detail_strength);
+	grass = mix(grass, vec3(0.28, 0.30, 0.26), smoothstep(0.78, 0.96, pebble_noise) * 0.20 * detail_strength);
+	vec3 exposed_rock = vec3(0.31, 0.32, 0.29) * (0.76 + fine_noise * 0.30);
+	grass = mix(grass, exposed_rock, smoothstep(0.16, 0.52, terrain_slope) * 0.86);
+	float micro_grain = mix(grain, blade_noise, 0.52);
+	grass *= 0.91 + (micro_grain - 0.5) * 0.22 * detail_strength;
+	grass = mix(grass, COLOR.rgb, 0.16);
 	ALBEDO = grass;
-	ROUGHNESS = 0.96;
+	ROUGHNESS = 0.99;
 	METALLIC = 0.0;
-	SPECULAR = 0.055;
+	SPECULAR = 0.035;
 }
 """
 	var material := ShaderMaterial.new()
@@ -636,7 +651,7 @@ func _add_tree_clusters() -> void:
 		Vector2(-210, 35), Vector2(-185, 105), Vector2(195, 95), Vector2(235, 25)
 	]
 	var attempts := 0
-	while tree_positions.size() < 240 and attempts < 1400:
+	while tree_positions.size() < 340 and attempts < 3000:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 68.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -675,8 +690,8 @@ func _add_tree_clusters() -> void:
 	world_root.add_child(trunks)
 
 	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 2.35
-	crown_mesh.height = 4.7
+	crown_mesh.radius = 2.8
+	crown_mesh.height = 5.6
 	var crown_material := StandardMaterial3D.new()
 	crown_material.albedo_color = Color.WHITE
 	crown_material.vertex_color_use_as_albedo = true
@@ -685,20 +700,20 @@ func _add_tree_clusters() -> void:
 	crown_instances.transform_format = MultiMesh.TRANSFORM_3D
 	crown_instances.use_colors = true
 	crown_instances.mesh = crown_mesh
-	crown_instances.instance_count = tree_positions.size() * 4
-	var crown_colors: Array[Color] = [Color(0.10, 0.29, 0.16), Color(0.16, 0.38, 0.20), Color(0.24, 0.43, 0.22), Color(0.29, 0.42, 0.25)]
+	crown_instances.instance_count = tree_positions.size() * 6
+	var crown_colors: Array[Color] = [Color(0.075, 0.24, 0.13), Color(0.10, 0.31, 0.16), Color(0.16, 0.39, 0.20), Color(0.23, 0.45, 0.23), Color(0.31, 0.47, 0.26)]
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
 		var y := _terrain_height(position_2d.x, position_2d.y)
 		var base_scale := rng.randf_range(1.30, 1.75)
-		for lobe in range(4):
-			var angle := TAU * float(lobe) / 4.0 + rng.randf_range(-0.28, 0.28)
-			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.56, 0.82)
-			var scale_value := base_scale * rng.randf_range(0.64, 0.88)
-			var scale := Vector3(scale_value, rng.randf_range(0.70, 0.94), scale_value * rng.randf_range(0.85, 1.12))
-			var center := Vector3(position_2d.x + offset.x, y + 5.25 + rng.randf_range(-0.25, 0.55), position_2d.y + offset.y)
+		for lobe in range(6):
+			var angle := TAU * float(lobe) / 6.0 + rng.randf_range(-0.34, 0.34)
+			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.48, 0.86)
+			var scale_value := base_scale * rng.randf_range(0.62, 0.96)
+			var scale := Vector3(scale_value, rng.randf_range(0.72, 1.05), scale_value * rng.randf_range(0.82, 1.16))
+			var center := Vector3(position_2d.x + offset.x, y + 6.0 + rng.randf_range(-0.35, 0.75), position_2d.y + offset.y)
 			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale), center)
-			var instance_index := i * 4 + lobe
+			var instance_index := i * 6 + lobe
 			crown_instances.set_instance_transform(instance_index, transform)
 			crown_instances.set_instance_color(instance_index, crown_colors[rng.randi_range(0, crown_colors.size() - 1)])
 	var crowns := MultiMeshInstance3D.new()
@@ -724,15 +739,15 @@ func _add_tree_clusters() -> void:
 	for i in range(tree_positions.size()):
 		if i % 4 == 1 or i % 7 == 0:
 			conifer_indices.append(i)
-	conifer_instances.instance_count = conifer_indices.size() * 3
+	conifer_instances.instance_count = conifer_indices.size() * 4
 	for n in range(conifer_indices.size()):
 		var position_2d: Vector2 = tree_positions[conifer_indices[n]]
 		var y := _terrain_height(position_2d.x, position_2d.y)
 		var size := rng.randf_range(0.82, 1.22)
-		for tier in range(3):
-			var tier_scale := size * (1.0 - float(tier) * 0.20)
-			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(tier_scale, 0.62 + tier_scale * 0.10, tier_scale)), Vector3(position_2d.x, y + 2.1 + float(tier) * 1.48, position_2d.y))
-			conifer_instances.set_instance_transform(n * 3 + tier, transform)
+		for tier in range(4):
+			var tier_scale := size * (1.0 - float(tier) * 0.18)
+			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(tier_scale, 0.58 + tier_scale * 0.11, tier_scale)), Vector3(position_2d.x, y + 1.9 + float(tier) * 1.25, position_2d.y))
+			conifer_instances.set_instance_transform(n * 4 + tier, transform)
 	var conifers := MultiMeshInstance3D.new()
 	conifers.name = "TreeConifers"
 	conifers.multimesh = conifer_instances
@@ -748,7 +763,7 @@ func _add_tree_clusters() -> void:
 	rock_material.roughness = 1.0
 	var rock_positions: Array[Vector2] = []
 	attempts = 0
-	while rock_positions.size() < 100 and attempts < 520:
+	while rock_positions.size() < 150 and attempts < 900:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-300.0, 300.0), rng.randf_range(-300.0, 300.0))
 		if candidate.length() < 62.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -779,7 +794,7 @@ func _add_tree_clusters() -> void:
 	shrub_material.roughness = 1.0
 	var shrub_positions: Array[Vector2] = []
 	attempts = 0
-	while shrub_positions.size() < 180 and attempts < 720:
+	while shrub_positions.size() < 280 and attempts < 1300:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 65.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -846,10 +861,10 @@ func _build_lighting() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.78, 0.84, 0.92)
-	environment.ambient_light_energy = 1.08
+	environment.ambient_light_energy = 0.92
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.66, 0.75, 0.79)
-	environment.fog_density = 0.00012
+	environment.fog_density = 0.000075
 	environment.fog_sun_scatter = 0.12
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -857,7 +872,7 @@ func _build_lighting() -> void:
 	var sun := sun_light
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	sun.light_color = Color(1.0, 0.94, 0.82)
-	sun.light_energy = 1.45
+	sun.light_energy = 1.68
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.035
 	sun.directional_shadow_max_distance = 520.0
@@ -1506,7 +1521,7 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 					draw_path_points.append(draw_current)
 			elif mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.AREA:
 				draw_current = _area_selection_endpoint(hit)
-		var dragged := pointer_down_screen.distance_to(screen) >= 8.0
+		var dragged := pointer_down_screen.distance_to(screen) >= 6.0
 		if dragged or draw_armed:
 			_commit_drawing()
 		else:
@@ -1544,15 +1559,15 @@ func _screen_to_ground(screen: Vector2) -> Variant:
 	if direction.y >= -0.00001:
 		return null
 	var previous_distance := 0.0
-	var current_distance := 8.0
-	for sample_index in range(700):
+	var current_distance := 4.0
+	for sample_index in range(1400):
 		var sample_point := origin + direction * current_distance
 		if absf(sample_point.x) > WORLD_SIZE * 0.5 or absf(sample_point.z) > WORLD_SIZE * 0.5:
 			return null
 		if sample_point.y <= _terrain_height(sample_point.x, sample_point.z):
 			var low := previous_distance
 			var high := current_distance
-			for refine_index in range(14):
+			for refine_index in range(18):
 				var middle := (low + high) * 0.5
 				var candidate := origin + direction * middle
 				if candidate.y > _terrain_height(candidate.x, candidate.z):
@@ -1563,7 +1578,7 @@ func _screen_to_ground(screen: Vector2) -> Variant:
 			hit.y = _terrain_height(hit.x, hit.z)
 			return hit
 		previous_distance = current_distance
-		current_distance += 8.0
+		current_distance += 4.0
 	return null
 
 func _area_selection_endpoint(hit: Vector3) -> Vector3:
@@ -2902,6 +2917,12 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 			var x_pos := (float(column_index) - float(columns - 1) * 0.5) * (width / float(columns))
 			windows.append({"center":Vector3(x_pos, window_y, -depth * 0.5 - 0.075),"size":Vector3(window_width, 1.05, 0.14)})
 			windows.append({"center":Vector3(x_pos, window_y, depth * 0.5 + 0.075),"size":Vector3(window_width, 1.05, 0.14)})
+			for face_sign in [-1.0, 1.0]:
+				var face_z := face_sign * (depth * 0.5 + 0.13)
+				details.append({"center":Vector3(x_pos - window_width * 0.56, window_y, face_z),"size":Vector3(0.075, 1.18, 0.12)})
+				details.append({"center":Vector3(x_pos + window_width * 0.56, window_y, face_z),"size":Vector3(0.075, 1.18, 0.12)})
+				details.append({"center":Vector3(x_pos, window_y - 0.59, face_z),"size":Vector3(window_width + 0.15, 0.075, 0.12)})
+				details.append({"center":Vector3(x_pos, window_y + 0.59, face_z),"size":Vector3(window_width + 0.15, 0.075, 0.12)})
 		for side_index in range(2):
 			var side_x: float = -width * 0.5 - 0.075 if side_index == 0 else width * 0.5 + 0.075
 			var side_columns := maxi(2, int(floor(depth / 2.6)))
@@ -2954,6 +2975,10 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 		architecture.add_child(roof)
 		details.append({"center":Vector3(0.0, body_height + 0.55, 0.0),"size":Vector3(width * 0.28, 0.72, depth * 0.26)})
 		details.append({"center":Vector3(width * 0.25, body_height + 0.48, depth * 0.2),"size":Vector3(0.65, 0.42, 0.65)})
+		for rooftop_unit in range(3):
+			var unit_x := rng.randf_range(-width * 0.32, width * 0.32)
+			var unit_z := rng.randf_range(-depth * 0.30, depth * 0.30)
+			details.append({"center":Vector3(unit_x, body_height + 0.62, unit_z),"size":Vector3(rng.randf_range(0.55, 0.95), 0.48, rng.randf_range(0.55, 0.95))})
 	# Architectural rhythm: vertical pilasters, window sills and a raised street plinth.
 	if kind != "industrial" and kind != "farm":
 		for column_index in range(columns + 1):
@@ -2970,6 +2995,11 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 		for column_index in range(columns + 1):
 			var fin_x := (float(column_index) - float(columns) * 0.5) * (width / float(columns))
 			details.append({"center":Vector3(fin_x, body_height * 0.5, -depth * 0.5 - 0.16),"size":Vector3(0.055, body_height, 0.08)})
+	if not gable_roof:
+		# Roof parapets and rooftop service boxes give flat-roof blocks a finished silhouette.
+		for edge_sign in [-1.0, 1.0]:
+			details.append({"center":Vector3(0.0, body_height + 0.36, edge_sign * (depth * 0.5 + 0.08)),"size":Vector3(width + 0.38, 0.32, 0.16)})
+			details.append({"center":Vector3(edge_sign * (width * 0.5 + 0.08), body_height + 0.36, 0.0),"size":Vector3(0.16, 0.32, depth + 0.38)})
 	if kind == "commercial":
 		# A projecting canopy and side piers make the ground-floor shopfront readable.
 		details.append({"center":Vector3(0.0, 2.38, -depth * 0.5 - 0.34),"size":Vector3(width * 0.88, 0.13, 0.72)})
