@@ -586,6 +586,56 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	# City utilities are required for zoning growth; municipal facilities improve service coverage.
+	game._set_mode(game.Mode.SERVICE)
+	if game.mode != game.Mode.SERVICE or game.service_picker == null or not game.service_picker.visible:
+		push_error("GAMEPLAY TEST: city-service mode did not reveal its building catalogue")
+		quit(1)
+		return
+	var watched_zone: Dictionary = game.zones[0]
+	var growth_before_utilities: int = int(watched_zone.growth)
+	game._simulate_city()
+	if int(game.zones[0].growth) != growth_before_utilities:
+		push_error("GAMEPLAY TEST: a district grew without electricity, water and sewage")
+		quit(1)
+		return
+	var utility_anchor_2d := road_midpoint + road_normal * 20.0
+	for service_build_index in range(game.SERVICE_TYPES.size()):
+		game.service_index = service_build_index
+		var offset_along := float(service_build_index - 3) * 14.0
+		var service_point_2d := utility_anchor_2d + road_direction * offset_along
+		var service_point := Vector3(service_point_2d.x, game._terrain_height(service_point_2d.x, service_point_2d.y), service_point_2d.y)
+		if not game._build_service_building(service_point):
+			push_error("GAMEPLAY TEST: city service %s could not be placed beside a road" % game.SERVICE_TYPES[service_build_index].name)
+			quit(1)
+			return
+	if game.service_buildings.size() != 7:
+		push_error("GAMEPLAY TEST: the full service-building catalogue was not created")
+		quit(1)
+		return
+	if not game._zone_has_essential_utilities(game.zones[0]):
+		push_error("GAMEPLAY TEST: power, water and sewage coverage did not reach a road-side district")
+		quit(1)
+		return
+	if game._utility_coverage_percent("power") < 25 or game._utility_coverage_percent("water") < 25 or game._utility_coverage_percent("sewage") < 25:
+		push_error("GAMEPLAY TEST: utility coverage percentages were not calculated")
+		quit(1)
+		return
+	game._simulate_city()
+	if int(game.zones[0].growth) <= growth_before_utilities:
+		push_error("GAMEPLAY TEST: zone growth did not resume after utility coverage was added")
+		quit(1)
+		return
+	if game.get_node_or_null("World/Service_power_1/ServiceCoverage") == null:
+		push_error("GAMEPLAY TEST: service coverage visualization was not created")
+		quit(1)
+		return
+	game._set_mode(game.Mode.ROAD)
+	if game.service_coverage_label.visible or game.service_picker.visible:
+		push_error("GAMEPLAY TEST: service-only HUD controls remained visible outside service mode")
+		quit(1)
+		return
+
 	await RenderingServer.frame_post_draw
 	var preview := viewport.get_texture().get_image()
 	var visible_land_pixels := 0
@@ -599,5 +649,5 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	preview.save_png("/tmp/skyline-preview.png")
-	print("GAMEPLAY TEST PASSED: map menu, multi-water presets, inverted X camera, curved road smoothing, rounded caps and junctions, new building architecture, natural vegetation, settings, melody and zoning")
+	print("GAMEPLAY TEST PASSED: map menu, utilities and city services, power-water-sewage growth gating, multi-water presets, inverted X camera, curved roads, new building architecture, natural vegetation, settings, melody and zoning")
 	quit(0)

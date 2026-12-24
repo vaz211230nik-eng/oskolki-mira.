@@ -1,6 +1,6 @@
 extends Node3D
 
-enum Mode { ROAD, ZONE, CAMERA, DEMOLISH }
+enum Mode { ROAD, ZONE, CAMERA, DEMOLISH, SERVICE }
 enum ZoneDrawStyle { PARCELS, AREA }
 const MAP_PRESETS := [
 	{"name":"Зелёная долина","description":"Мягкие холмы и небольшое озеро","height_scale":1.0,"water_bodies":[{"center":Vector2(-50.0, -20.0),"radii":Vector2(68.0, 46.0),"level":-8.0,"shape":0}]},
@@ -31,6 +31,16 @@ const ZONE_TYPES := [
 	{"name":"Промышленность высокой плотности","kind":"industrial","density":2,"cost":46,"color":Color(0.68,0.43,0.19)},
 	{"name":"Складская зона","kind":"industrial","density":1,"cost":28,"color":Color(0.55,0.53,0.47)},
 	{"name":"Сельское хозяйство","kind":"farm","density":1,"cost":18,"color":Color(0.63,0.67,0.32)}
+]
+
+const SERVICE_TYPES := [
+	{"name":"Электростанция","kind":"power","cost":9200,"upkeep":165,"radius":220.0,"color":Color(0.82,0.61,0.28)},
+	{"name":"Водонапорная башня","kind":"water","cost":4800,"upkeep":75,"radius":190.0,"color":Color(0.28,0.64,0.82)},
+	{"name":"Очистные сооружения","kind":"sewage","cost":6400,"upkeep":105,"radius":185.0,"color":Color(0.46,0.66,0.52)},
+	{"name":"Начальная школа","kind":"education","cost":7200,"upkeep":125,"radius":165.0,"color":Color(0.82,0.72,0.40)},
+	{"name":"Полицейский участок","kind":"police","cost":6800,"upkeep":130,"radius":160.0,"color":Color(0.25,0.48,0.78)},
+	{"name":"Пожарная станция","kind":"fire","cost":6900,"upkeep":120,"radius":160.0,"color":Color(0.78,0.30,0.24)},
+	{"name":"Медицинский центр","kind":"health","cost":6600,"upkeep":115,"radius":160.0,"color":Color(0.86,0.86,0.80)}
 ]
 
 var mode: int = Mode.ROAD
@@ -79,6 +89,8 @@ var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
+var service_buildings: Array[Dictionary] = []
+var service_index := 0
 var traffic_root: Node3D
 var pedestrian_root: Node3D
 var traffic_vehicles: Array[Dictionary] = []
@@ -92,6 +104,9 @@ var camera_info_label: Label
 var mode_label: Label
 var road_picker: OptionButton
 var zone_picker: OptionButton
+var service_picker: OptionButton
+var service_mode_button: Button
+var service_coverage_label: Label
 var world_input_area: Control
 var road_mode_button: Button
 var zone_mode_button: Button
@@ -210,6 +225,7 @@ func _choose_map(map_index: int) -> void:
 			world_root.free()
 		roads.clear()
 		zones.clear()
+		service_buildings.clear()
 		traffic_vehicles.clear()
 		walking_pedestrians.clear()
 		cash = STARTING_CASH
@@ -1016,7 +1032,7 @@ func _build_hud() -> void:
 	bottom.name = "BottomHUD"
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	bottom.offset_top = -224
+	bottom.offset_top = -248
 	bottom.offset_right = -10
 	bottom.offset_bottom = -10
 	bottom.add_theme_stylebox_override("panel", _panel_style())
@@ -1043,6 +1059,10 @@ func _build_hud() -> void:
 	demolish_mode_button.name = "DemolishModeButton"
 	demolish_mode_button.toggle_mode = true
 	modes.add_child(demolish_mode_button)
+	service_mode_button = _make_button("Службы", _set_mode.bind(Mode.SERVICE))
+	service_mode_button.name = "ServiceModeButton"
+	service_mode_button.toggle_mode = true
+	modes.add_child(service_mode_button)
 
 	var zone_tools := HBoxContainer.new()
 	zone_tools.name = "ZoneDrawTools"
@@ -1076,6 +1096,22 @@ func _build_hud() -> void:
 		zone_picker.add_item(zone.name)
 	zone_picker.item_selected.connect(func(index: int): zone_index = index)
 	selectors.add_child(zone_picker)
+	service_picker = OptionButton.new()
+	service_picker.name = "CityServicePicker"
+	service_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for service in SERVICE_TYPES:
+		service_picker.add_item("%s — €%d" % [service.name, int(service.cost)])
+	service_picker.item_selected.connect(func(index: int):
+		service_index = index
+		if mode == Mode.SERVICE:
+			_set_status("%s: стоимость €%d, содержание €%d за цикл, радиус %.0f м." % [SERVICE_TYPES[index].name, SERVICE_TYPES[index].cost, SERVICE_TYPES[index].upkeep, SERVICE_TYPES[index].radius])
+	)
+	selectors.add_child(service_picker)
+	service_coverage_label = Label.new()
+	service_coverage_label.name = "ServiceCoverageInfo"
+	service_coverage_label.add_theme_font_size_override("font_size", 12)
+	service_coverage_label.add_theme_color_override("font_color", Color(0.68, 0.83, 0.86))
+	column.add_child(service_coverage_label)
 
 	var camera_controls := HBoxContainer.new()
 	camera_controls.add_theme_constant_override("separation", 8)
@@ -1470,7 +1506,15 @@ func _set_mode(next_mode: int) -> void:
 		Mode.CAMERA:
 			_set_status("Камера: перетаскивайте карту; направление движения инвертировано.")
 		Mode.DEMOLISH:
-			_set_status("Снос: коснитесь дороги или зоны.")
+			_set_status("Снос: коснитесь дороги, зоны или городской службы.")
+		Mode.SERVICE:
+			_set_status("Городские службы: выберите объект и разместите его рядом с дорогой. Радиусы обслуживания можно просмотреть в этом режиме.")
+	for service in service_buildings:
+		var service_node := service.get("node") as Node3D
+		if service_node != null and is_instance_valid(service_node):
+			var coverage := service_node.get_node_or_null("ServiceCoverage") as MeshInstance3D
+			if coverage != null:
+				coverage.visible = mode == Mode.SERVICE
 	_update_hud()
 
 func _set_zone_draw_style(next_style: int) -> void:
@@ -1499,8 +1543,11 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 		if mode in [Mode.ROAD, Mode.ZONE]:
 			_set_status("Не удалось определить поверхность. Коснитесь открытого участка карты.")
 		return
-	if mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
+	if mode in [Mode.ROAD, Mode.ZONE, Mode.SERVICE] and _is_water_point(hit):
 		_set_status("Это водоём. Строительство на воде пока недоступно.")
+		return
+	if mode == Mode.SERVICE:
+		_build_service_building(hit)
 		return
 	if mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.PARCELS:
 		var parcel := _find_nearest_zoning_parcel(hit)
@@ -2343,6 +2390,29 @@ func _snap_to_road_network(point: Vector3) -> Vector3:
 					best_point = Vector3(candidate.x, _terrain_height(candidate.x, candidate.y), candidate.y)
 	return best_point
 func _demolish_at(point: Vector3) -> void:
+	var nearest_service_index := -1
+	var nearest_service_distance := 15.0
+	for service_index_value in range(service_buildings.size()):
+		var service: Dictionary = service_buildings[service_index_value]
+		var center: Vector3 = service.center
+		var distance := Vector2(point.x - center.x, point.z - center.z).length()
+		if distance < nearest_service_distance:
+			nearest_service_distance = distance
+			nearest_service_index = service_index_value
+	if nearest_service_index >= 0:
+		var service: Dictionary = service_buildings[nearest_service_index]
+		var service_node := service.get("node") as Node3D
+		if service_node != null and is_instance_valid(service_node):
+			service_node.queue_free()
+		cash += int(int(service.cost) * 0.35)
+		service_buildings.remove_at(nearest_service_index)
+		for index in range(zones.size()):
+			var refreshed_zone: Dictionary = zones[index]
+			refreshed_zone.growth = mini(int(refreshed_zone.growth), 1)
+			zones[index] = refreshed_zone
+		_set_status("%s демонтирован. Возвращено 35%% стоимости." % service.name)
+		_update_hud()
+		return
 	var nearest_index := -1
 	var nearest_distance := 12.0
 	var nearest_is_road := false
@@ -2809,16 +2879,32 @@ func _update_traffic(delta: float) -> void:
 func _simulate_city() -> void:
 	var residents := 0
 	var income := 0
+	var uncovered_power := 0
+	var uncovered_water := 0
+	var uncovered_sewage := 0
+	var optional_service_score := 0
 	for index in range(zones.size()):
 		var zone: Dictionary = zones[index]
 		if not _zone_has_road_access(zone):
+			continue
+		var has_power := _zone_is_covered_by_service(zone, "power")
+		var has_water := _zone_is_covered_by_service(zone, "water")
+		var has_sewage := _zone_is_covered_by_service(zone, "sewage")
+		if not has_power:
+			uncovered_power += 1
+		if not has_water:
+			uncovered_water += 1
+		if not has_sewage:
+			uncovered_sewage += 1
+		if not (has_power and has_water and has_sewage):
+			zones[index] = zone
 			continue
 		var growth: int = int(zone.growth)
 		if growth < 3:
 			growth += 1
 			zone.growth = growth
 			_spawn_zone_buildings(zone, growth)
-			zones[index] = zone
+		zones[index] = zone
 		var data: Dictionary = zone.data
 		match data.kind:
 			"residential":
@@ -2832,14 +2918,161 @@ func _simulate_city() -> void:
 				income += growth * int(data.density) * 150
 			"farm":
 				income += growth * 75
+		for service_kind in ["education", "police", "fire", "health"]:
+			if _zone_is_covered_by_service(zone, service_kind):
+				optional_service_score += 3
 	population = residents
-	var upkeep := roads.size() * 12 + int(population * 0.1) + 120
+	var service_upkeep := 0
+	for service in service_buildings:
+		service_upkeep += int(service.upkeep)
+	var upkeep := roads.size() * 12 + int(population * 0.1) + 120 + service_upkeep
 	var balance := income + int(population * 0.35) - upkeep
 	cash += balance
 	_refresh_pedestrian_agents()
-	happiness = clampi(70 + mini(20, zones.size()) - int(roads.size() / 8), 25, 98)
-	_set_status("Экономика: %s%d€ за цикл." % ["+" if balance >= 0 else "", abs(balance)])
+	var service_bonus := int(round(float(optional_service_score) / float(maxi(1, zones.size()))))
+	happiness = clampi(58 + mini(20, zones.size()) + service_bonus - int(roads.size() / 8), 25, 98)
+	if uncovered_power + uncovered_water + uncovered_sewage > 0:
+		_set_status("Инфраструктура: без электричества %d, воды %d, канализации %d район(ов). Рост приостановлен. Баланс %s%d€ за цикл." % [uncovered_power, uncovered_water, uncovered_sewage, "+" if balance >= 0 else "", abs(balance)])
+	else:
+		_set_status("Экономика: доходы города %s%d€ за цикл. Содержание служб €%d." % ["+" if balance >= 0 else "", abs(balance), service_upkeep])
 	_update_hud()
+
+func _build_service_building(point: Vector3) -> bool:
+	if service_index < 0 or service_index >= SERVICE_TYPES.size():
+		return false
+	if _is_water_point(point):
+		_set_status("Городские службы нельзя размещать на воде.")
+		return false
+	if not _point_near_road(point, 38.0):
+		_set_status("Для городской службы нужна дорога в радиусе 38 м.")
+		return false
+	var data: Dictionary = SERVICE_TYPES[service_index]
+	var cost := int(data.cost)
+	if cash < cost:
+		_set_status("Недостаточно средств. Для объекта «%s» нужно €%d." % [data.name, cost])
+		return false
+	var node := _create_service_building(point, data)
+	world_root.add_child(node)
+	service_buildings.append({"name":data.name,"kind":data.kind,"center":point,"radius":float(data.radius),"cost":cost,"upkeep":int(data.upkeep),"node":node})
+	cash -= cost
+	_set_status("%s построен. Зона действия — %.0f м, содержание — €%d за цикл." % [data.name, data.radius, data.upkeep])
+	_update_hud()
+	return true
+
+func _create_service_building(point: Vector3, data: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Service_%s_%d" % [str(data.kind), service_buildings.size() + 1]
+	root.position = Vector3(point.x, point.y + 0.55, point.z)
+	var palette: Color = data.color
+	_add_service_box(root, "Foundation", Vector3(17.0, 0.55, 14.0), Vector3(0.0, 0.0, 0.0), Color(0.31, 0.33, 0.31))
+	var coverage := MeshInstance3D.new()
+	coverage.name = "ServiceCoverage"
+	coverage.mesh = _make_ellipse_mesh(0.0, 0.0, float(data.radius), float(data.radius), 0.18)
+	var coverage_material := StandardMaterial3D.new()
+	coverage_material.albedo_color = Color(palette.r, palette.g, palette.b, 0.13)
+	coverage_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	coverage_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	coverage_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	coverage.material_override = coverage_material
+	coverage.visible = mode == Mode.SERVICE
+	root.add_child(coverage)
+	var roof_color := Color(0.18, 0.23, 0.26)
+	match str(data.kind):
+		"power":
+			_add_service_box(root, "TurbineHall", Vector3(11.0, 6.0, 8.0), Vector3(0.0, 3.2, 0.0), Color(0.55, 0.60, 0.59))
+			_add_service_box(root, "ControlWing", Vector3(5.0, 3.4, 6.0), Vector3(-5.0, 1.9, 1.0), Color(0.72, 0.74, 0.70))
+			_add_service_cylinder(root, "StackNorth", 0.48, 0.62, 8.0, Vector3(-3.3, 6.8, -2.0), Color(0.58, 0.57, 0.52))
+			_add_service_cylinder(root, "StackSouth", 0.48, 0.62, 8.0, Vector3(3.2, 6.8, -2.0), Color(0.58, 0.57, 0.52))
+			_add_service_box(root, "CoolingRoof", Vector3(9.0, 0.35, 6.0), Vector3(0.0, 6.35, 0.0), roof_color)
+		"water":
+			for x in [-3.6, 3.6]:
+				for z in [-3.4, 3.4]:
+					_add_service_box(root, "TowerLeg", Vector3(0.42, 6.0, 0.42), Vector3(x, 3.2, z), Color(0.36, 0.43, 0.46))
+			_add_service_cylinder(root, "WaterTank", 4.1, 4.4, 3.0, Vector3(0.0, 7.6, 0.0), Color(0.36, 0.62, 0.75))
+			_add_service_cylinder(root, "TankCap", 3.9, 4.0, 0.45, Vector3(0.0, 9.25, 0.0), Color(0.22, 0.42, 0.54))
+			_add_service_box(root, "PumpHouse", Vector3(5.0, 2.8, 4.0), Vector3(0.0, 1.65, 5.0), Color(0.75, 0.77, 0.72))
+		"sewage":
+			_add_service_cylinder(root, "SettlingBasin", 5.3, 5.6, 1.1, Vector3(-2.0, 1.0, 0.0), Color(0.48, 0.56, 0.51))
+			_add_service_cylinder(root, "FilterTank", 3.4, 3.6, 1.0, Vector3(4.0, 0.95, 1.2), Color(0.62, 0.66, 0.61))
+			_add_service_box(root, "ProcessBuilding", Vector3(5.5, 3.0, 5.0), Vector3(1.0, 1.8, -4.4), Color(0.72, 0.73, 0.68))
+			_add_service_cylinder(root, "Vent", 0.25, 0.32, 4.0, Vector3(2.6, 3.3, -4.5), Color(0.40, 0.44, 0.42))
+		"education":
+			_add_service_box(root, "SchoolBlock", Vector3(12.0, 5.2, 8.0), Vector3(0.0, 2.8, 0.0), Color(0.82, 0.75, 0.58))
+			_add_service_box(root, "SchoolWing", Vector3(5.0, 3.8, 6.0), Vector3(-4.2, 2.1, 5.0), Color(0.70, 0.70, 0.61))
+			_add_service_box(root, "SchoolRoof", Vector3(13.0, 0.28, 8.8), Vector3(0.0, 5.5, 0.0), palette)
+			_add_service_box(root, "SchoolSign", Vector3(1.8, 1.0, 0.16), Vector3(0.0, 4.0, 4.12), Color(0.93, 0.83, 0.49))
+		"police":
+			_add_service_box(root, "PoliceBlock", Vector3(10.0, 4.2, 8.0), Vector3(0.0, 2.3, 0.0), Color(0.72, 0.77, 0.82))
+			_add_service_box(root, "PoliceRoof", Vector3(10.7, 0.35, 8.7), Vector3(0.0, 4.55, 0.0), palette)
+			_add_service_box(root, "PoliceStripe", Vector3(10.1, 0.65, 0.16), Vector3(0.0, 2.1, 4.05), Color(0.18, 0.36, 0.66))
+			_add_service_box(root, "PoliceGarage", Vector3(4.2, 2.8, 0.18), Vector3(2.2, 1.65, 4.12), Color(0.34, 0.46, 0.58))
+		"fire":
+			_add_service_box(root, "FireStation", Vector3(12.0, 4.6, 8.5), Vector3(0.0, 2.5, 0.0), Color(0.75, 0.72, 0.66))
+			_add_service_box(root, "FireRoof", Vector3(12.6, 0.38, 9.0), Vector3(0.0, 4.95, 0.0), palette)
+			_add_service_box(root, "FireDoorLeft", Vector3(3.0, 3.0, 0.18), Vector3(-3.0, 1.9, 4.34), Color(0.72, 0.25, 0.20))
+			_add_service_box(root, "FireDoorRight", Vector3(3.0, 3.0, 0.18), Vector3(3.0, 1.9, 4.34), Color(0.72, 0.25, 0.20))
+			_add_service_cylinder(root, "TrainingTower", 1.0, 1.2, 8.0, Vector3(5.8, 4.5, -4.0), Color(0.73, 0.31, 0.25))
+		"health":
+			_add_service_box(root, "ClinicBlock", Vector3(11.0, 4.8, 8.0), Vector3(0.0, 2.6, 0.0), Color(0.84, 0.86, 0.82))
+			_add_service_box(root, "ClinicRoof", Vector3(11.6, 0.4, 8.6), Vector3(0.0, 5.05, 0.0), palette)
+			_add_service_box(root, "CrossVertical", Vector3(0.55, 2.0, 0.28), Vector3(0.0, 4.7, 4.12), Color(0.79, 0.16, 0.15))
+			_add_service_box(root, "CrossHorizontal", Vector3(2.0, 0.55, 0.28), Vector3(0.0, 4.7, 4.12), Color(0.79, 0.16, 0.15))
+	return root
+
+func _add_service_box(parent: Node3D, node_name: String, size: Vector3, offset: Vector3, color: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	instance.mesh = box
+	instance.position = offset
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.84
+	instance.material_override = material
+	parent.add_child(instance)
+	return instance
+
+func _add_service_cylinder(parent: Node3D, node_name: String, top_radius: float, bottom_radius: float, height: float, offset: Vector3, color: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = top_radius
+	cylinder.bottom_radius = bottom_radius
+	cylinder.height = height
+	cylinder.radial_segments = 20
+	instance.mesh = cylinder
+	instance.position = offset
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.72
+	instance.material_override = material
+	parent.add_child(instance)
+	return instance
+
+func _zone_is_covered_by_service(zone: Dictionary, service_kind: String) -> bool:
+	var center: Vector3 = zone.get("center", (zone.start + zone.end) * 0.5)
+	for service in service_buildings:
+		if str(service.kind) != service_kind:
+			continue
+		var service_center: Vector3 = service.center
+		var distance := Vector2(center.x - service_center.x, center.z - service_center.z).length()
+		if distance <= float(service.radius):
+			return true
+	return false
+
+func _zone_has_essential_utilities(zone: Dictionary) -> bool:
+	return _zone_is_covered_by_service(zone, "power") and _zone_is_covered_by_service(zone, "water") and _zone_is_covered_by_service(zone, "sewage")
+
+func _utility_coverage_percent(service_kind: String) -> int:
+	if zones.is_empty():
+		return 0
+	var covered := 0
+	for zone in zones:
+		if _zone_is_covered_by_service(zone, service_kind):
+			covered += 1
+	return int(round(100.0 * float(covered) / float(zones.size())))
+
 
 func _spawn_zone_buildings(zone: Dictionary, growth: int) -> void:
 	var a: Vector3 = zone.start
@@ -3261,6 +3494,8 @@ func _update_hud() -> void:
 		camera_mode_button.button_pressed = mode == Mode.CAMERA
 	if demolish_mode_button != null:
 		demolish_mode_button.button_pressed = mode == Mode.DEMOLISH
+	if service_mode_button != null:
+		service_mode_button.button_pressed = mode == Mode.SERVICE
 	if parcel_mode_button != null:
 		parcel_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.PARCELS
 	if area_mode_button != null:
@@ -3271,8 +3506,13 @@ func _update_hud() -> void:
 		road_picker.visible = mode == Mode.ROAD
 	if zone_picker != null:
 		zone_picker.visible = mode == Mode.ZONE
+	if service_picker != null:
+		service_picker.visible = mode == Mode.SERVICE
+	if service_coverage_label != null:
+		service_coverage_label.visible = mode == Mode.SERVICE
+		service_coverage_label.text = "Покрытие районов — электричество %d%% · вода %d%% · очистка %d%%" % [_utility_coverage_percent("power"), _utility_coverage_percent("water"), _utility_coverage_percent("sewage")]
 	if stats_label != null:
-		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%  |  Авто %d  |  Пешеходы %d" % [cash, population, happiness, traffic_vehicles.size(), walking_pedestrians.size()]
+		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%  |  Авто %d  |  Пешеходы %d  |  Службы %d" % [cash, population, happiness, traffic_vehicles.size(), walking_pedestrians.size(), service_buildings.size()]
 func _set_status(message: String) -> void:
 	if status_label != null:
 		status_label.text = message
