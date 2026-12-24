@@ -89,15 +89,19 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if _is_hud_touch(event.position):
-			return
 		if event.pressed:
+			if _is_hud_touch(event.position):
+				return
 			_pointer_down(event.index, event.position)
 		else:
-			_pointer_up(event.index, event.position)
+			if pointers.has(event.index):
+				var release_position: Vector2 = pointers[event.index].position if _is_hud_touch(event.position) else event.position
+				_pointer_up(event.index, release_position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		if not _is_hud_touch(event.position):
+		if pointers.has(event.index):
+			_pointer_move(event.index, event.position)
+		elif not _is_hud_touch(event.position):
 			_pointer_move(event.index, event.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
