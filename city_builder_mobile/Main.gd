@@ -63,6 +63,7 @@ var camera_mode_button: Button
 var demolish_mode_button: Button
 var zoom_in_button: Button
 var zoom_out_button: Button
+var reset_camera_button: Button
 var drawing := false
 var draw_armed := false
 var pointer_down_screen := Vector2.ZERO
@@ -453,9 +454,9 @@ func _build_hud() -> void:
 	zoom_in_button = _make_button("+  Приблизить", _zoom_camera.bind(0.82))
 	zoom_in_button.name = "ZoomInButton"
 	camera_controls.add_child(zoom_in_button)
-	var reset_button := _make_button("Сброс обзора", _reset_camera)
-	reset_button.name = "ResetCameraButton"
-	camera_controls.add_child(reset_button)
+	reset_camera_button = _make_button("Сброс обзора", _reset_camera)
+	reset_camera_button.name = "ResetCameraButton"
+	camera_controls.add_child(reset_camera_button)
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

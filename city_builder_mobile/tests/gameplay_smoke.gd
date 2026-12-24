@@ -151,7 +151,8 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: zone mode button did not activate")
 		quit(1)
 		return
-	var zone_pair := _find_pair(game, candidates, 5000.0, [])
+	var no_used_points: Array[Vector3] = []
+	var zone_pair := _find_pair(game, candidates, 5000.0, no_used_points)
 	if zone_pair.size() != 2:
 		push_error("GAMEPLAY TEST: could not find a visible zoning rectangle")
 		quit(1)
