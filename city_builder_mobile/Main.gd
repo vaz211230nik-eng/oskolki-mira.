@@ -148,7 +148,6 @@ func _reset_camera() -> void:
 	camera_yaw = deg_to_rad(45.0)
 	camera_pitch = deg_to_rad(45.0)
 	_set_status("Обзор возвращён к стартовой точке.")
-	_play_sfx(ui_click_stream)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -651,11 +650,9 @@ func _save_settings() -> void:
 
 func _open_settings() -> void:
 	settings_overlay.visible = true
-	_play_sfx(ui_click_stream)
 
 func _close_settings() -> void:
 	settings_overlay.visible = false
-	_play_sfx(ui_click_stream)
 
 func _on_sensitivity_changed(value: float) -> void:
 	camera_sensitivity = clampf(value, 0.5, 2.5)
@@ -670,6 +667,8 @@ func _on_music_toggled(enabled: bool) -> void:
 	music_enabled = enabled
 	_apply_audio_settings()
 	_save_settings()
+	if effects_enabled:
+		_play_sfx(ui_click_stream)
 
 func _on_effects_toggled(enabled: bool) -> void:
 	effects_enabled = enabled
@@ -683,12 +682,14 @@ func _on_music_volume_changed(value: float) -> void:
 	if music_volume_label != null:
 		music_volume_label.text = "Громкость музыки: %d%%" % int(round(music_volume * 100.0))
 	_apply_audio_settings()
+	_save_settings()
 
 func _on_effects_volume_changed(value: float) -> void:
 	effects_volume = clampf(value, 0.0, 1.0)
 	if effects_volume_label != null:
 		effects_volume_label.text = "Громкость эффектов: %d%%" % int(round(effects_volume * 100.0))
 	_apply_audio_settings()
+	_save_settings()
 
 func _apply_audio_settings() -> void:
 	if music_player != null:

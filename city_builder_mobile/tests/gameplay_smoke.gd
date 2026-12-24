@@ -73,6 +73,55 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: world input surface is not active")
 		quit(1)
 		return
+	if game.music_player == null or game.music_player.stream == null or not game.music_player.playing:
+		push_error("GAMEPLAY TEST: background music is not playing")
+		quit(1)
+		return
+	if game.effects_player == null or game.ui_click_stream == null or game.road_build_stream == null or game.zone_build_stream == null:
+		push_error("GAMEPLAY TEST: sound effects are not initialized")
+		quit(1)
+		return
+
+	# Settings are opened through the visible HUD button and saved persistently.
+	_click_control(viewport, game.settings_button)
+	await process_frame
+	if not game.settings_overlay.visible:
+		push_error("GAMEPLAY TEST: settings menu did not open")
+		quit(1)
+		return
+	game.sensitivity_slider.value = 2.0
+	await process_frame
+	if absf(game.camera_sensitivity - 2.0) > 0.001:
+		push_error("GAMEPLAY TEST: camera sensitivity slider did not update")
+		quit(1)
+		return
+	var saved_settings := ConfigFile.new()
+	if saved_settings.load("user://settings.cfg") != OK or absf(float(saved_settings.get_value("camera", "sensitivity", 0.0)) - 2.0) > 0.001:
+		push_error("GAMEPLAY TEST: camera sensitivity was not saved")
+		quit(1)
+		return
+	game._on_music_toggled(false)
+	if game.music_player.playing:
+		push_error("GAMEPLAY TEST: music toggle did not stop the music")
+		quit(1)
+		return
+	game._on_music_toggled(true)
+	if not game.music_player.playing:
+		push_error("GAMEPLAY TEST: music toggle did not resume the music")
+		quit(1)
+		return
+	game._on_effects_toggled(false)
+	if game.effects_enabled:
+		push_error("GAMEPLAY TEST: effects toggle did not disable effects")
+		quit(1)
+		return
+	game._on_effects_toggled(true)
+	_click_control(viewport, game.settings_close_button)
+	await process_frame
+	if game.settings_overlay.visible:
+		push_error("GAMEPLAY TEST: settings menu did not close")
+		quit(1)
+		return
 
 	# Exercise GUI controls using real viewport mouse events.
 	var initial_zoom: float = game.camera_distance_goal
@@ -128,6 +177,22 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: world-area drag did not create a road")
 		quit(1)
 		return
+	var first_road: Dictionary = game.roads[0]
+	var road_direction := Vector2(first_road.end.x - first_road.start.x, first_road.end.z - first_road.start.z).normalized()
+	var road_normal := Vector2(-road_direction.y, road_direction.x)
+	var road_midpoint := first_road.start.lerp(first_road.end, 0.5)
+	var near_road_point := Vector3(road_midpoint.x + road_normal.x * 10.0, 0.0, road_midpoint.z + road_normal.y * 10.0)
+	var snapped_road_point: Vector3 = game._snap_to_road_network(near_road_point)
+	var snap_error := absf(Vector2(snapped_road_point.x - road_midpoint.x, snapped_road_point.z - road_midpoint.z).dot(road_normal))
+	if snap_error > 0.75:
+		push_error("GAMEPLAY TEST: a nearby road start did not snap to the existing road")
+		quit(1)
+		return
+	var zoning_guides := first_road.node.get_node_or_null("ZoningGuides") as Node3D
+	if zoning_guides == null or zoning_guides.get_child_count() < 4:
+		push_error("GAMEPLAY TEST: road-adjacent zoning parcels were not generated")
+		quit(1)
+		return
 	used_world.append(road_a)
 	used_world.append(road_b)
 
@@ -149,6 +214,10 @@ func _run_gameplay_checks() -> void:
 	await process_frame
 	if game.mode != 1:
 		push_error("GAMEPLAY TEST: zone mode button did not activate")
+		quit(1)
+		return
+	if not zoning_guides.visible:
+		push_error("GAMEPLAY TEST: zoning guides did not appear when zone mode was selected")
 		quit(1)
 		return
 	var no_used_points: Array[Vector3] = []
