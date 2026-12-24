@@ -252,7 +252,6 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 	var beach := MeshInstance3D.new()
 	beach.mesh = beach_mesh
 	beach.position.y = 0.105
-	beach.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	island.add_child(beach)
 
 	var turf := MeshInstance3D.new()
@@ -390,7 +389,6 @@ func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float)
 	var floor_material := _get_surface_material("stone", Color(0.68, 0.62, 0.48))
 	floor.material_override = floor_material
 	floor.position = center + Vector3(0.0, 0.02, 0.0)
-	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(floor)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
@@ -405,7 +403,6 @@ func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float)
 			marker.mesh = marker_mesh
 			marker.material_override = material
 			marker.position = center + Vector3(corner_x, 0.12, corner_z)
-			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(marker)
 	for edge in range(4):
 		var strip := MeshInstance3D.new()
@@ -421,7 +418,6 @@ func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float)
 			strip.position = center + Vector3(-half, 0.09, 0)
 		else:
 			strip.position = center + Vector3(half, 0.09, 0)
-		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(strip)
 
 func _update_orbit_from_touches() -> void:
@@ -1464,7 +1460,6 @@ func _set_preview_material(root: Node3D, tint: Color) -> void:
 	preview_material.albedo_color = tint
 	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
 		mesh_node.material_override = preview_material
-		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _update_placement_preview() -> void:
 	if not is_instance_valid(placement_preview) or not is_instance_valid(camera):
