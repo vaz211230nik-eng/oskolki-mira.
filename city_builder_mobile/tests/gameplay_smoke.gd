@@ -163,7 +163,7 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
-	if game._terrain_height(225.0, -170.0) < 15.0:
+	if game._terrain_height(-75.0, -130.0) < 20.0:
 		push_error("GAMEPLAY TEST: nearby hill was not generated")
 		quit(1)
 		return
