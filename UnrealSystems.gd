@@ -88,6 +88,8 @@ var generated_world: Node3D
 var nature_scene_cache: Dictionary = {}
 var surface_material_cache: Dictionary = {}
 var surface_texture_cache: Dictionary = {}
+var production_tick_accumulator := 0.0
+var visual_tick_accumulator := 0.0
 
 func _input(event: InputEvent) -> void:
 	if not is_catalog_open() or not is_instance_valid(catalog_scroll):
@@ -152,8 +154,14 @@ func _process(delta: float) -> void:
 		catalog_panel.visible = not is_placing() and catalog_panel.visible and bool(game.get("game_started"))
 	if is_instance_valid(placement_preview):
 		_update_placement_preview()
-	_tick_production(delta)
-	_tick_building_visuals(delta)
+	production_tick_accumulator += delta
+	if production_tick_accumulator >= 0.10:
+		_tick_production(production_tick_accumulator)
+		production_tick_accumulator = 0.0
+	visual_tick_accumulator += delta
+	if visual_tick_accumulator >= 0.05:
+		_tick_building_visuals(visual_tick_accumulator)
+		visual_tick_accumulator = 0.0
 func is_placing() -> bool:
 	return placement_kind != "" and is_instance_valid(placement_preview)
 
@@ -181,6 +189,8 @@ func _sync_world() -> void:
 	placement_preview = null
 	placement_kind = ""
 	_build_archipelago()
+	if game.has_method("_apply_graphics_settings"):
+		game.call("_apply_graphics_settings")
 	_build_placement_ui()
 	var saved_data = game.get("saved_buildings")
 	if saved_data is Array and not saved_data.is_empty():
@@ -193,9 +203,11 @@ func _build_archipelago() -> void:
 	generated_world.name = "UnrealSystems_Archipelago"
 	world_root.add_child(generated_world)
 
-	_make_island(Vector3(25.0, -0.22, 1.5), 7.3, 41, 8)
-	_make_island(Vector3(-25.0, -0.35, 6.0), 7.0, 73, 7)
-	_make_island(Vector3(2.0, -0.45, -25.0), 7.1, 97, 8)
+	var quality := str(game.get("graphics_quality"))
+	var trees := 3 if quality == "low" else (5 if quality == "balanced" else 8)
+	_make_island(Vector3(25.0, -0.22, 1.5), 7.3, 41, trees)
+	_make_island(Vector3(-25.0, -0.35, 6.0), 7.0, 73, maxi(3, trees - 1))
+	_make_island(Vector3(2.0, -0.45, -25.0), 7.1, 97, trees)
 
 func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) -> void:
 	var island := Node3D.new()
@@ -281,6 +293,7 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 		if pebble_near_plot:
 			continue
 		var pebble_body := StaticBody3D.new()
+		pebble_body.set_meta("graphics_detail_level", 1)
 		pebble_body.name = "Собираемый камень на острове"
 		pebble_body.position = pebble_position
 		pebble_body.set_meta("resource_kind", "stone")
@@ -315,6 +328,7 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	if Vector2(position.x, position.z).length() < 2.45:
 		return
 	var body := StaticBody3D.new()
+	body.set_meta("graphics_detail_level", 2)
 	body.name = "Собираемое дерево соседнего острова"
 	body.position = position
 	body.set_meta("resource_kind", "forest")
