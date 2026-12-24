@@ -431,6 +431,13 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	# The original free-form zoning mode remains available and follows road orientation.
+	game._set_zone_draw_style(game.ZoneDrawStyle.AREA)
+	if game.zone_draw_style != game.ZoneDrawStyle.AREA:
+		push_error("GAMEPLAY TEST: free-form area zoning mode could not be selected")
+		quit(1)
+		return
+
 	# Free-form area selection must retain the exact touch anchor near a road.
 	var near_candidates: Array[Dictionary] = []
 	for candidate in candidates:
@@ -475,12 +482,6 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
-	# The original free-form zoning mode remains available and follows road orientation.
-	game._set_zone_draw_style(game.ZoneDrawStyle.AREA)
-	if game.zone_draw_style != game.ZoneDrawStyle.AREA:
-		push_error("GAMEPLAY TEST: free-form area zoning mode could not be selected")
-		quit(1)
-		return
 	var no_used_points: Array[Vector3] = []
 	var zone_pair := _find_pair(game, candidates, 5000.0, no_used_points)
 	if zone_pair.size() != 2:
