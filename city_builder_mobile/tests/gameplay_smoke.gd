@@ -24,6 +24,39 @@ func _drag_world(viewport: Viewport, start: Vector2, finish: Vector2) -> void:
 	viewport.push_input(motion)
 	_send_mouse(viewport, finish, false)
 
+func _find_ground_candidates(game: Node, viewport_size: Vector2) -> Array[Dictionary]:
+	var candidates: Array[Dictionary] = []
+	var y := 130
+	while y < int(viewport_size.y) - 205:
+		var x := 90
+		while x < int(viewport_size.x) - 90:
+			var screen := Vector2(float(x), float(y))
+			var hit: Variant = game._screen_to_ground(screen)
+			if hit != null and not game._is_water_point(hit):
+				candidates.append({"screen": screen, "world": hit})
+			x += 105
+		y += 52
+	return candidates
+
+func _find_pair(game: Node, candidates: Array[Dictionary], min_area: float, used: Array[Vector3]) -> Array[Vector2]:
+	for i in range(candidates.size()):
+		for j in range(i + 1, candidates.size()):
+			var a: Vector3 = candidates[i].world
+			var b: Vector3 = candidates[j].world
+			var area := absf(a.x - b.x) * absf(a.z - b.z)
+			if a.distance_to(b) < 55.0 or area < min_area:
+				continue
+			if game._segment_crosses_water(a, b):
+				continue
+			var overlaps := false
+			for used_point in used:
+				if a.distance_to(used_point) < 35.0 or b.distance_to(used_point) < 35.0:
+					overlaps = true
+			if overlaps:
+				continue
+			return [candidates[i].screen, candidates[j].screen]
+	return []
+
 func _run_gameplay_checks() -> void:
 	var packed_scene := load("res://Main.tscn") as PackedScene
 	if packed_scene == null:
@@ -41,7 +74,7 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
-	# Verify actual GUI button routing rather than calling button callbacks directly.
+	# Exercise GUI controls using real viewport mouse events.
 	var initial_zoom: float = game.camera_distance_goal
 	_click_control(viewport, game.zoom_in_button)
 	await process_frame
@@ -67,30 +100,46 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	_click_control(viewport, game.reset_camera_button)
+	await process_frame
+	await process_frame
 	_click_control(viewport, game.road_mode_button)
 	await process_frame
 	if game.mode != 0:
 		push_error("GAMEPLAY TEST: road mode button did not activate")
 		quit(1)
 		return
-	var road_start := Vector3(-115.0, game._terrain_height(-115.0, -55.0), -55.0)
-	var road_end := Vector3(-25.0, game._terrain_height(-25.0, -15.0), -15.0)
-	var road_start_screen: Vector2 = game.camera.unproject_position(road_start)
-	var road_end_screen: Vector2 = game.camera.unproject_position(road_end)
-	_drag_world(viewport, road_start_screen, road_end_screen)
+
+	var candidates := _find_ground_candidates(game, viewport_size)
+	if candidates.size() < 4:
+		push_error("GAMEPLAY TEST: could not find clear ground points inside the visible game area")
+		quit(1)
+		return
+	var used_world: Array[Vector3] = []
+	var road_pair := _find_pair(game, candidates, 1000.0, used_world)
+	if road_pair.size() != 2:
+		push_error("GAMEPLAY TEST: could not find a visible road test segment")
+		quit(1)
+		return
+	var road_a: Vector3 = game._screen_to_ground(road_pair[0])
+	var road_b: Vector3 = game._screen_to_ground(road_pair[1])
+	_drag_world(viewport, road_pair[0], road_pair[1])
 	if game.roads.size() != 1:
 		push_error("GAMEPLAY TEST: world-area drag did not create a road")
 		quit(1)
 		return
+	used_world.append(road_a)
+	used_world.append(road_b)
 
-	var second_start := Vector3(-145.0, game._terrain_height(-145.0, 35.0), 35.0)
-	var second_end := Vector3(-35.0, game._terrain_height(-35.0, 85.0), 85.0)
-	var second_start_screen: Vector2 = game.camera.unproject_position(second_start)
-	var second_end_screen: Vector2 = game.camera.unproject_position(second_end)
-	_send_mouse(viewport, second_start_screen, true)
-	_send_mouse(viewport, second_start_screen, false)
-	_send_mouse(viewport, second_end_screen, true)
-	_send_mouse(viewport, second_end_screen, false)
+	var second_pair := _find_pair(game, candidates, 1000.0, used_world)
+	if second_pair.size() != 2:
+		push_error("GAMEPLAY TEST: could not find a second visible road segment")
+		quit(1)
+		return
+	_send_mouse(viewport, second_pair[0], true)
+	_send_mouse(viewport, second_pair[0], false)
+	_send_mouse(viewport, second_pair[1], true)
+	_send_mouse(viewport, second_pair[1], false)
 	if game.roads.size() != 2:
 		push_error("GAMEPLAY TEST: two world-area taps did not create a road")
 		quit(1)
@@ -102,9 +151,12 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: zone mode button did not activate")
 		quit(1)
 		return
-	var zone_start := Vector3(-180.0, game._terrain_height(-180.0, 125.0), 125.0)
-	var zone_end := Vector3(-75.0, game._terrain_height(-75.0, 210.0), 210.0)
-	_drag_world(viewport, game.camera.unproject_position(zone_start), game.camera.unproject_position(zone_end))
+	var zone_pair := _find_pair(game, candidates, 5000.0, [])
+	if zone_pair.size() != 2:
+		push_error("GAMEPLAY TEST: could not find a visible zoning rectangle")
+		quit(1)
+		return
+	_drag_world(viewport, zone_pair[0], zone_pair[1])
 	if game.zones.size() != 1:
 		push_error("GAMEPLAY TEST: world-area drag did not create a zoning area")
 		quit(1)
