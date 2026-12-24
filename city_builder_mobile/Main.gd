@@ -39,8 +39,8 @@ var world_root: Node3D
 var camera: Camera3D
 var camera_target := Vector3.ZERO
 var camera_yaw := deg_to_rad(45.0)
-var camera_pitch := deg_to_rad(48.0)
-var camera_distance := 95.0
+var camera_pitch := deg_to_rad(55.0)
+var camera_distance := 130.0
 var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
@@ -52,6 +52,8 @@ var mode_label: Label
 var road_picker: OptionButton
 var zone_picker: OptionButton
 var drawing := false
+var draw_armed := false
+var pointer_down_screen := Vector2.ZERO
 var draw_start := Vector3.ZERO
 var draw_current := Vector3.ZERO
 var preview_mesh: MeshInstance3D
@@ -85,26 +87,41 @@ func _process(delta: float) -> void:
 	if camera_info_label != null:
 		camera_info_label.text = "Координаты: X %+.0f м  Z %+.0f м   |   Масштаб: %.0f м" % [camera_target.x, camera_target.z, camera_distance]
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		if _is_hud_touch(event.position):
+			return
 		if event.pressed:
 			_pointer_down(event.index, event.position)
 		else:
 			_pointer_up(event.index, event.position)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		_pointer_move(event.index, event.position)
+		if not _is_hud_touch(event.position):
+			_pointer_move(event.index, event.position)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			if _is_hud_touch(event.position):
+				return
 			if event.pressed:
 				_pointer_down(-1, event.position)
 			else:
 				_pointer_up(-1, event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera_distance = clampf(camera_distance * 0.88, 18.0, 360.0)
+			_zoom_camera(0.88)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera_distance = clampf(camera_distance * 1.12, 18.0, 360.0)
+			_zoom_camera(1.12)
 	elif event is InputEventMouseMotion and pointers.has(-1):
 		_pointer_move(-1, event.position)
+
+func _is_hud_touch(screen: Vector2) -> bool:
+	var viewport_height := get_viewport().get_visible_rect().size.y
+	return screen.y < 108.0 or screen.y > viewport_height - 190.0
+
+func _zoom_camera(factor: float) -> void:
+	camera_distance = clampf(camera_distance * factor, 24.0, 420.0)
+	_update_camera(0.0)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -193,7 +210,7 @@ func _build_hud() -> void:
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	bottom.offset_top = -126
+	bottom.offset_top = -174
 	bottom.offset_right = -10
 	bottom.offset_bottom = -10
 	bottom.add_theme_stylebox_override("panel", _panel_style())
@@ -221,6 +238,11 @@ func _build_hud() -> void:
 		zone_picker.add_item(zone.name)
 	zone_picker.item_selected.connect(func(index: int): zone_index = index)
 	selectors.add_child(zone_picker)
+	var camera_controls := HBoxContainer.new()
+	camera_controls.add_theme_constant_override("separation", 8)
+	column.add_child(camera_controls)
+	camera_controls.add_child(_make_button("−  Отдалить", _zoom_camera.bind(1.22)))
+	camera_controls.add_child(_make_button("+  Приблизить", _zoom_camera.bind(0.82)))
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -247,14 +269,15 @@ func _make_button(caption: String, callback: Callable) -> Button:
 func _set_mode(next_mode: int) -> void:
 	mode = next_mode
 	drawing = false
+	draw_armed = false
 	preview_mesh.visible = false
 	match mode:
 		Mode.ROAD:
-			_set_status("Режим дорог: протяните линию от начала до конца.")
+			_set_status("Дороги: протяните линию или коснитесь начала, затем конца дороги.")
 		Mode.ZONE:
-			_set_status("Зонирование: выделите прямоугольный участок произвольного размера.")
+			_set_status("Зоны: протяните прямоугольник или коснитесь двух его противоположных углов.")
 		Mode.CAMERA:
-			_set_status("Камера: один палец — панорама; два пальца — панорама, масштаб и поворот. Следите за координатами выше.")
+			_set_status("Камера: медленное движение одним пальцем; масштаб двумя пальцами или кнопками ниже.")
 		Mode.DEMOLISH:
 			_set_status("Снос: коснитесь дороги или зоны.")
 	_update_hud()
@@ -268,7 +291,9 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 			var hit: Variant = _screen_to_ground(screen)
 			if hit != null and mode in [Mode.ROAD, Mode.ZONE]:
 				drawing = true
-				draw_start = hit
+				pointer_down_screen = screen
+				if not draw_armed:
+					draw_start = hit
 				draw_current = hit
 				_update_preview()
 			elif hit != null and mode == Mode.DEMOLISH:
@@ -303,7 +328,14 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
 			draw_current = hit
-		_commit_drawing()
+		var dragged := pointer_down_screen.distance_to(screen) >= 18.0
+		if dragged or draw_armed:
+			_commit_drawing()
+		else:
+			draw_armed = true
+			drawing = false
+			preview_mesh.visible = false
+			_set_status("Начальная точка выбрана. Коснитесь конечной точки или протяните линию.")
 	pointers.erase(id)
 	if pointers.size() == 1:
 		var remaining_id = pointers.keys()[0]
@@ -345,8 +377,9 @@ func _update_two_finger_gesture() -> void:
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
-	var scale := camera_distance * 0.0017
-	camera_target += (-right * screen_delta.x + forward * screen_delta.y) * scale
+	var scale := camera_distance * 0.00055
+	var movement := (-right * screen_delta.x + forward * screen_delta.y) * scale
+	camera_target += movement * 0.62
 	camera_velocity = Vector3.ZERO
 
 func _update_camera(_delta: float) -> void:
@@ -382,6 +415,7 @@ func _update_preview() -> void:
 	preview_mesh.visible = true
 
 func _commit_drawing() -> void:
+	draw_armed = false
 	if mode == Mode.ROAD:
 		draw_start = _snap_to_road_network(draw_start)
 		draw_current = _snap_to_road_network(draw_current)
