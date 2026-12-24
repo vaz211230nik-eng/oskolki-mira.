@@ -2578,9 +2578,10 @@ func _apply_graphics_to_node(node: Node, filter_mode: int) -> void:
 			(geometry.material_override as BaseMaterial3D).texture_filter = filter_mode
 		if geometry is MeshInstance3D:
 			var mesh_instance := geometry as MeshInstance3D
-			if mesh_instance.mesh != null:
-				for surface_index in range(mesh_instance.mesh.get_surface_count()):
-					var surface_material := mesh_instance.mesh.surface_get_material(surface_index)
+			var mesh_resource := mesh_instance.mesh
+			if mesh_resource != null and mesh_resource.get_rid().is_valid():
+				for surface_index in range(mesh_resource.get_surface_count()):
+					var surface_material := mesh_resource.surface_get_material(surface_index)
 					if surface_material is BaseMaterial3D:
 						(surface_material as BaseMaterial3D).texture_filter = filter_mode
 	for child in node.get_children():
