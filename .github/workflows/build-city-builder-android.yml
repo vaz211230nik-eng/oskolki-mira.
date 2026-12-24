@@ -85,6 +85,16 @@ jobs:
             exit 1
           fi
 
+      - name: Gameplay smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path city_builder_mobile --script res://tests/gameplay_smoke.gd 2>&1 | tee /tmp/skyline-gameplay-test.log
+          if grep -E "SCRIPT ERROR|Parse Error|GAMEPLAY TEST:" /tmp/skyline-gameplay-test.log | grep -v "PASSED"; then
+            echo "Gameplay smoke test failed"
+            exit 1
+          fi
+
       - name: Export Android APK
         shell: bash
         run: |
