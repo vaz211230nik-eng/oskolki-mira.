@@ -1,498 +1,561 @@
 extends Node3D
 
-enum BuildTool {
-	ROAD,
-	RESIDENTIAL,
-	COMMERCIAL,
-	INDUSTRIAL,
-	BULLDOZER
-}
+enum Mode { ROAD, ZONE, CAMERA, DEMOLISH }
 
-const GRID_SIZE: int = 40
-const CELL_SIZE: float = 2.0
-const STARTING_CASH: int = 30000
-const SIMULATION_INTERVAL: float = 8.0
-const TOOL_COSTS: Dictionary = {
-	BuildTool.ROAD: 80,
-	BuildTool.RESIDENTIAL: 180,
-	BuildTool.COMMERCIAL: 260,
-	BuildTool.INDUSTRIAL: 240,
-	BuildTool.BULLDOZER: 0
-}
+const STARTING_CASH := 50000
+const WORLD_SIZE := 5000.0
+const SIMULATION_INTERVAL := 8.0
+const ROAD_TYPES := [
+	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
+	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
+	{"name":"Проспект 6 полос","width":14.0,"cost":230,"speed":50,"color":Color(0.16,0.18,0.20)},
+	{"name":"Магистраль 4 полосы","width":12.0,"cost":260,"speed":80,"color":Color(0.13,0.15,0.17)},
+	{"name":"Шоссе 6 полос","width":18.0,"cost":390,"speed":100,"color":Color(0.11,0.13,0.15)},
+	{"name":"Односторонняя","width":4.5,"cost":85,"speed":40,"color":Color(0.22,0.23,0.24)},
+	{"name":"Просёлочная","width":4.0,"cost":45,"speed":20,"color":Color(0.36,0.31,0.23)}
+]
+const ZONE_TYPES := [
+	{"name":"Жилая низкая плотность","kind":"residential","density":1,"cost":22,"color":Color(0.34,0.62,0.34)},
+	{"name":"Жилая средняя плотность","kind":"residential","density":2,"cost":38,"color":Color(0.25,0.53,0.31)},
+	{"name":"Жилая высокая плотность","kind":"residential","density":3,"cost":58,"color":Color(0.18,0.43,0.27)},
+	{"name":"Коммерческая низкая плотность","kind":"commercial","density":1,"cost":32,"color":Color(0.28,0.48,0.78)},
+	{"name":"Коммерческая высокая плотность","kind":"commercial","density":3,"cost":55,"color":Color(0.20,0.36,0.72)},
+	{"name":"Офисная застройка","kind":"office","density":3,"cost":62,"color":Color(0.40,0.52,0.78)},
+	{"name":"Промышленная зона","kind":"industrial","density":1,"cost":30,"color":Color(0.76,0.58,0.25)},
+	{"name":"Промышленность высокой плотности","kind":"industrial","density":2,"cost":46,"color":Color(0.68,0.43,0.19)},
+	{"name":"Складская зона","kind":"industrial","density":1,"cost":28,"color":Color(0.55,0.53,0.47)},
+	{"name":"Сельское хозяйство","kind":"farm","density":1,"cost":18,"color":Color(0.63,0.67,0.32)}
+]
 
-var cells: Dictionary = {}
-var cash: int = STARTING_CASH
-var population: int = 0
-var happiness: int = 72
-var current_tool: int = BuildTool.ROAD
-var simulation_elapsed: float = 0.0
+var mode: int = Mode.ROAD
+var road_index := 0
+var zone_index := 0
+var cash := STARTING_CASH
+var population := 0
+var happiness := 72
+var simulation_elapsed := 0.0
 
-var camera: Camera3D
 var world_root: Node3D
+var camera: Camera3D
+var camera_target := Vector3.ZERO
+var camera_yaw := deg_to_rad(45.0)
+var camera_pitch := deg_to_rad(48.0)
+var camera_distance := 95.0
+var camera_velocity := Vector3.ZERO
+
+var roads: Array[Dictionary] = []
+var zones: Array[Dictionary] = []
 var stats_label: Label
 var status_label: Label
-
-var pointer_down: bool = false
-var pointer_moved: bool = false
-var pointer_start: Vector2 = Vector2.ZERO
-var active_pointer_id: int = -1
-
+var mode_label: Label
+var road_picker: OptionButton
+var zone_picker: OptionButton
+var drawing := false
+var draw_start := Vector3.ZERO
+var draw_current := Vector3.ZERO
+var preview_mesh: MeshInstance3D
+var pointers: Dictionary = {}
+var gesture_previous_center := Vector2.ZERO
+var gesture_previous_distance := 0.0
+var gesture_previous_angle := 0.0
+var last_tap_time := 0
+var last_tap_position := Vector2.ZERO
 
 func _ready() -> void:
 	_build_world()
 	_build_camera()
 	_build_lighting()
 	_build_hud()
+	_update_camera(0.0)
 	_update_hud()
-	_set_status("Постройте дорогу, затем размещайте жилые, торговые и промышленные зоны.")
-
+	_set_status("Выберите инструмент. Дороги и районы строятся протягиванием пальца.")
 
 func _process(delta: float) -> void:
 	simulation_elapsed += delta
 	if simulation_elapsed >= SIMULATION_INTERVAL:
 		simulation_elapsed = 0.0
 		_simulate_city()
-
+	if camera_velocity.length() > 0.02:
+		camera_target += camera_velocity * delta
+		camera_velocity = camera_velocity.lerp(Vector3.ZERO, minf(delta * 4.5, 1.0))
+	_update_camera(delta)
+	if drawing:
+		_update_preview()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_pointer_down(event.index, event.position)
+		else:
+			_pointer_up(event.index, event.position)
+	elif event is InputEventScreenDrag:
+		_pointer_move(event.index, event.position)
+	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
-				_start_pointer(event.position, -1)
+				_pointer_down(-1, event.position)
 			else:
-				_finish_pointer(event.position)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom_camera(-3.0)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom_camera(3.0)
-	elif event is InputEventMouseMotion and pointer_down and active_pointer_id == -1:
-		_drag_pointer(event.position, event.relative)
-	elif event is InputEventScreenTouch:
-		if event.pressed:
-			_start_pointer(event.position, event.index)
-		elif event.index == active_pointer_id:
-			_finish_pointer(event.position)
-	elif event is InputEventScreenDrag and event.index == active_pointer_id:
-		_drag_pointer(event.position, event.relative)
-
+				_pointer_up(-1, event.position)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera_distance = clampf(camera_distance * 0.88, 18.0, 360.0)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera_distance = clampf(camera_distance * 1.12, 18.0, 360.0)
+	elif event is InputEventMouseMotion and pointers.has(-1):
+		_pointer_move(-1, event.position)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "World"
 	add_child(world_root)
-
-	var ground := MeshInstance3D.new()
-	ground.name = "Terrain"
-	var ground_mesh := PlaneMesh.new()
-	ground_mesh.size = Vector2(GRID_SIZE * CELL_SIZE, GRID_SIZE * CELL_SIZE)
-	ground.mesh = ground_mesh
-	var ground_material := StandardMaterial3D.new()
-	ground_material.albedo_color = Color(0.38, 0.48, 0.34)
-	ground_material.roughness = 1.0
-	ground.material_override = ground_material
-	world_root.add_child(ground)
-
-	var grid_mesh := ImmediateMesh.new()
-	var grid_material := StandardMaterial3D.new()
-	grid_material.albedo_color = Color(0.18, 0.25, 0.19, 0.55)
-	grid_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	grid_mesh.surface_begin(Mesh.PRIMITIVE_LINES, grid_material)
-	var half_extent: float = GRID_SIZE * CELL_SIZE * 0.5
-	for i in range(GRID_SIZE + 1):
-		var line_position: float = -half_extent + float(i) * CELL_SIZE
-		grid_mesh.surface_add_vertex(Vector3(line_position, 0.055, -half_extent))
-		grid_mesh.surface_add_vertex(Vector3(line_position, 0.055, half_extent))
-		grid_mesh.surface_add_vertex(Vector3(-half_extent, 0.055, line_position))
-		grid_mesh.surface_add_vertex(Vector3(half_extent, 0.055, line_position))
-	grid_mesh.surface_end()
-
-	var grid_instance := MeshInstance3D.new()
-	grid_instance.name = "BuildGrid"
-	grid_instance.mesh = grid_mesh
-	world_root.add_child(grid_instance)
-
+	var terrain := MeshInstance3D.new()
+	terrain.name = "OpenTerrain"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(WORLD_SIZE, WORLD_SIZE)
+	terrain.mesh = plane
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.39, 0.49, 0.34)
+	mat.roughness = 1.0
+	terrain.material_override = mat
+	world_root.add_child(terrain)
+	preview_mesh = MeshInstance3D.new()
+	preview_mesh.name = "BuildPreview"
+	preview_mesh.visible = false
+	world_root.add_child(preview_mesh)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.name = "CityCamera"
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 58.0
-	camera.position = Vector3(47.0, 52.0, 47.0)
+	camera.name = "OrbitCamera"
+	camera.fov = 48.0
+	camera.near = 0.1
+	camera.far = 2500.0
 	add_child(camera)
-	camera.look_at(Vector3.ZERO, Vector3.UP)
-	camera.current = true
-
 
 func _build_lighting() -> void:
-	var environment_node := WorldEnvironment.new()
+	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.055, 0.075, 0.09)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.78, 0.82, 0.88)
 	environment.ambient_light_energy = 0.8
-	environment_node.environment = environment
-	add_child(environment_node)
-
+	world_environment.environment = environment
+	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
+	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	add_child(sun)
-
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
 	add_child(layer)
-
-	var top_panel := PanelContainer.new()
-	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_panel.offset_left = 16.0
-	top_panel.offset_top = 14.0
-	top_panel.offset_right = -16.0
-	top_panel.offset_bottom = 112.0
-	top_panel.add_theme_stylebox_override("panel", _make_panel_style())
-	layer.add_child(top_panel)
-
-	var top_column := VBoxContainer.new()
-	top_column.add_theme_constant_override("separation", 4)
-	top_panel.add_child(top_column)
-
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 16)
-	top_column.add_child(top_row)
-
+	var top := PanelContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 12
+	top.offset_top = 10
+	top.offset_right = -12
+	top.offset_bottom = 92
+	top.add_theme_stylebox_override("panel", _panel_style())
+	layer.add_child(top)
+	var top_box := VBoxContainer.new()
+	top_box.add_theme_constant_override("separation", 3)
+	top.add_child(top_box)
+	var header := HBoxContainer.new()
+	top_box.add_child(header)
 	var title := Label.new()
 	title.text = "SKYLINE MOBILE"
-	title.add_theme_font_size_override("font_size", 25)
-	title.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
-	top_row.add_child(title)
-
+	title.add_theme_font_size_override("font_size", 22)
+	header.add_child(title)
 	stats_label = Label.new()
 	stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	stats_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stats_label.add_theme_font_size_override("font_size", 20)
-	stats_label.add_theme_color_override("font_color", Color(0.88, 0.93, 0.98))
-	top_row.add_child(stats_label)
-
+	stats_label.add_theme_font_size_override("font_size", 16)
+	header.add_child(stats_label)
 	status_label = Label.new()
-	status_label.text = ""
-	status_label.add_theme_font_size_override("font_size", 15)
-	status_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.9))
-	top_column.add_child(status_label)
+	status_label.add_theme_font_size_override("font_size", 14)
+	top_box.add_child(status_label)
 
-	var bottom_panel := PanelContainer.new()
-	bottom_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_panel.offset_left = 16.0
-	bottom_panel.offset_top = -100.0
-	bottom_panel.offset_right = -16.0
-	bottom_panel.offset_bottom = -14.0
-	bottom_panel.add_theme_stylebox_override("panel", _make_panel_style())
-	layer.add_child(bottom_panel)
+	var bottom := PanelContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_left = 10
+	bottom.offset_top = -126
+	bottom.offset_right = -10
+	bottom.offset_bottom = -10
+	bottom.add_theme_stylebox_override("panel", _panel_style())
+	layer.add_child(bottom)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 5)
+	bottom.add_child(column)
+	var modes := HBoxContainer.new()
+	column.add_child(modes)
+	modes.add_child(_make_button("Дороги", _set_mode.bind(Mode.ROAD)))
+	modes.add_child(_make_button("Зоны", _set_mode.bind(Mode.ZONE)))
+	modes.add_child(_make_button("Камера", _set_mode.bind(Mode.CAMERA)))
+	modes.add_child(_make_button("Снос", _set_mode.bind(Mode.DEMOLISH)))
+	var selectors := HBoxContainer.new()
+	column.add_child(selectors)
+	road_picker = OptionButton.new()
+	road_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for road in ROAD_TYPES:
+		road_picker.add_item(road.name)
+	road_picker.item_selected.connect(func(index: int): road_index = index)
+	selectors.add_child(road_picker)
+	zone_picker = OptionButton.new()
+	zone_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for zone in ZONE_TYPES:
+		zone_picker.add_item(zone.name)
+	zone_picker.item_selected.connect(func(index: int): zone_index = index)
+	selectors.add_child(zone_picker)
 
-	var tools_row := HBoxContainer.new()
-	tools_row.add_theme_constant_override("separation", 8)
-	bottom_panel.add_child(tools_row)
-
-	tools_row.add_child(_make_tool_button("ДОРОГА", BuildTool.ROAD))
-	tools_row.add_child(_make_tool_button("ЖИЛЬЁ", BuildTool.RESIDENTIAL))
-	tools_row.add_child(_make_tool_button("ТОРГОВЛЯ", BuildTool.COMMERCIAL))
-	tools_row.add_child(_make_tool_button("ЗАВОД", BuildTool.INDUSTRIAL))
-	tools_row.add_child(_make_tool_button("СНОС", BuildTool.BULLDOZER))
-
-
-func _make_panel_style() -> StyleBoxFlat:
+func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.045, 0.07, 0.095, 0.94)
 	style.border_color = Color(0.25, 0.38, 0.46, 0.9)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	return style
 
-
-func _make_tool_button(caption: String, tool: int) -> Button:
+func _make_button(caption: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(130.0, 62.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 18)
+	button.custom_minimum_size = Vector2(0, 44)
+	button.add_theme_font_size_override("font_size", 16)
 	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(_select_tool.bind(tool))
+	button.pressed.connect(callback)
 	return button
 
+func _set_mode(next_mode: int) -> void:
+	mode = next_mode
+	drawing = false
+	preview_mesh.visible = false
+	match mode:
+		Mode.ROAD:
+			mode_label = null
+			_set_status("Режим дорог: протяните линию от начала до конца.")
+		Mode.ZONE:
+			_set_status("Зонирование: выделите прямоугольный участок произвольного размера.")
+		Mode.CAMERA:
+			_set_status("Камера: один палец — панорама; два пальца — панорама, масштаб и поворот.")
+		Mode.DEMOLISH:
+			_set_status("Снос: коснитесь дороги или зоны.")
+	_update_hud()
 
-func _select_tool(tool: int) -> void:
-	current_tool = tool
-	match current_tool:
-		BuildTool.ROAD:
-			_set_status("Дороги соединяют районы и открывают возможность застройки.")
-		BuildTool.RESIDENTIAL:
-			_set_status("Жилые зоны дают население. Размещайте их рядом с дорогами.")
-		BuildTool.COMMERCIAL:
-			_set_status("Торговые зоны увеличивают доход бюджета.")
-		BuildTool.INDUSTRIAL:
-			_set_status("Промышленные зоны дают доход, но немного снижают счастье.")
-		BuildTool.BULLDOZER:
-			_set_status("Нажмите на занятую клетку, чтобы удалить объект.")
+func _pointer_down(id: int, screen: Vector2) -> void:
+	pointers[id] = {"position": screen, "previous": screen}
+	if pointers.size() == 1:
+		if mode == Mode.CAMERA:
+			gesture_previous_center = screen
+		else:
+			var hit: Variant = _screen_to_ground(screen)
+			if hit != null and mode in [Mode.ROAD, Mode.ZONE]:
+				drawing = true
+				draw_start = hit
+				draw_current = hit
+				_update_preview()
+	elif pointers.size() == 2:
+		drawing = false
+		preview_mesh.visible = false
+		_reset_two_finger_gesture()
 
+func _pointer_move(id: int, screen: Vector2) -> void:
+	if not pointers.has(id):
+		return
+	var pointer: Dictionary = pointers[id]
+	pointer["previous"] = pointer["position"]
+	pointer["position"] = screen
+	pointers[id] = pointer
+	if pointers.size() >= 2:
+		_update_two_finger_gesture()
+	elif mode == Mode.CAMERA:
+		var delta: Vector2 = screen - pointer["previous"]
+		_pan_camera(delta)
+	elif drawing:
+		var hit: Variant = _screen_to_ground(screen)
+		if hit != null:
+			draw_current = hit
+			_update_preview()
 
-func _start_pointer(position: Vector2, pointer_id: int) -> void:
-	pointer_down = true
-	pointer_moved = false
-	pointer_start = position
-	active_pointer_id = pointer_id
+func _pointer_up(id: int, screen: Vector2) -> void:
+	if not pointers.has(id):
+		return
+	if pointers.size() == 1 and drawing:
+		var hit: Variant = _screen_to_ground(screen)
+		if hit != null:
+			draw_current = hit
+		_commit_drawing()
+	pointers.erase(id)
+	if pointers.size() == 1:
+		var remaining_id = pointers.keys()[0]
+		var remaining: Dictionary = pointers[remaining_id]
+		remaining["previous"] = remaining["position"]
+		pointers[remaining_id] = remaining
+		gesture_previous_center = remaining["position"]
+	elif pointers.is_empty():
+		drawing = false
+		preview_mesh.visible = false
 
+func _reset_two_finger_gesture() -> void:
+	var values: Array = pointers.values()
+	if values.size() < 2:
+		return
+	var a: Vector2 = values[0]["position"]
+	var b: Vector2 = values[1]["position"]
+	gesture_previous_center = (a + b) * 0.5
+	gesture_previous_distance = a.distance_to(b)
+	gesture_previous_angle = (b - a).angle()
 
-func _drag_pointer(position: Vector2, relative: Vector2) -> void:
-	if not pointer_moved and position.distance_to(pointer_start) > 10.0:
-		pointer_moved = true
-	if pointer_moved:
-		var factor: float = camera.size * 0.0015
-		camera.position.x -= relative.x * factor
-		camera.position.z -= relative.y * factor
+func _update_two_finger_gesture() -> void:
+	var values: Array = pointers.values()
+	if values.size() < 2:
+		return
+	var a: Vector2 = values[0]["position"]
+	var b: Vector2 = values[1]["position"]
+	var center := (a + b) * 0.5
+	var distance := a.distance_to(b)
+	var angle := (b - a).angle()
+	if gesture_previous_distance > 1.0:
+		camera_distance = clampf(camera_distance * gesture_previous_distance / maxf(distance, 1.0), 18.0, 360.0)
+		camera_yaw += wrapf(angle - gesture_previous_angle, -PI, PI) * 0.8
+		_pan_camera(center - gesture_previous_center)
+	gesture_previous_center = center
+	gesture_previous_distance = distance
+	gesture_previous_angle = angle
 
+func _pan_camera(screen_delta: Vector2) -> void:
+	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
+	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
+	var scale := camera_distance * 0.0017
+	camera_target += (-right * screen_delta.x + forward * screen_delta.y) * scale
+	camera_velocity = Vector3.ZERO
 
-func _finish_pointer(position: Vector2) -> void:
-	if pointer_down and not pointer_moved:
-		_handle_build(position)
-	pointer_down = false
-	pointer_moved = false
-	active_pointer_id = -1
+func _update_camera(_delta: float) -> void:
+	var horizontal := camera_distance * cos(camera_pitch)
+	var offset := Vector3(
+		sin(camera_yaw) * horizontal,
+		camera_distance * sin(camera_pitch),
+		cos(camera_yaw) * horizontal
+	)
+	camera.position = camera_target + offset
+	camera.look_at(camera_target, Vector3.UP)
 
-
-func _zoom_camera(amount: float) -> void:
-	camera.size = clampf(camera.size + amount, 26.0, 96.0)
-
-
-func _screen_to_ground(screen_position: Vector2) -> Variant:
-	var ray_origin: Vector3 = camera.project_ray_origin(screen_position)
-	var ray_direction: Vector3 = camera.project_ray_normal(screen_position)
-	if absf(ray_direction.y) < 0.0001:
+func _screen_to_ground(screen: Vector2) -> Variant:
+	var origin := camera.project_ray_origin(screen)
+	var direction := camera.project_ray_normal(screen)
+	if absf(direction.y) < 0.00001:
 		return null
-	var distance: float = -ray_origin.y / ray_direction.y
+	var distance := -origin.y / direction.y
 	if distance < 0.0:
 		return null
-	return ray_origin + ray_direction * distance
+	return origin + direction * distance
 
-
-func _handle_build(screen_position: Vector2) -> void:
-	var world_position: Variant = _screen_to_ground(screen_position)
-	if world_position == null:
-		return
-
-	var cell: Vector2i = _world_to_cell(world_position)
-	if not _is_inside_grid(cell):
-		_set_status("За пределами строительной области.")
-		return
-
-	if current_tool == BuildTool.BULLDOZER:
-		if cells.has(cell):
-			_remove_cell(cell)
-			_set_status("Объект удалён.")
-			_update_hud()
-		else:
-			_set_status("На этой клетке нет объекта.")
-		return
-
-	if cells.has(cell):
-		_set_status("Клетка уже занята.")
-		return
-
-	if current_tool != BuildTool.ROAD and not _has_adjacent_road(cell):
-		_set_status("Сначала проведите дорогу рядом с этой зоной.")
-		return
-
-	var cost: int = int(TOOL_COSTS[current_tool])
-	if cash < cost:
-		_set_status("Недостаточно средств. Требуется €%d." % cost)
-		return
-
-	cash -= cost
-	var tile: MeshInstance3D = _make_tile(cell, current_tool)
-	cells[cell] = {
-		"type": current_tool,
-		"tile": tile,
-		"building": null,
-		"growth": 0
-	}
-	_set_status("Построено: %s. Стоимость €%d." % [_tool_name(current_tool), cost])
-	_update_hud()
-
-
-func _make_tile(cell: Vector2i, tool: int) -> MeshInstance3D:
-	var tile := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(CELL_SIZE * 0.94, 0.1, CELL_SIZE * 0.94)
-	tile.mesh = box
-
+func _update_preview() -> void:
+	if mode == Mode.ROAD:
+		preview_mesh.mesh = _make_strip(draw_start, draw_current, float(ROAD_TYPES[road_index].width), 0.10, Color(0.85, 0.88, 0.9, 0.65))
+	else:
+		preview_mesh.mesh = _make_rectangle(draw_start, draw_current, 0.12, Color(0.3, 0.85, 0.5, 0.35))
 	var material := StandardMaterial3D.new()
-	material.roughness = 0.95
-	match tool:
-		BuildTool.ROAD:
-			material.albedo_color = Color(0.16, 0.18, 0.2)
-		BuildTool.RESIDENTIAL:
-			material.albedo_color = Color(0.32, 0.62, 0.32)
-		BuildTool.COMMERCIAL:
-			material.albedo_color = Color(0.25, 0.48, 0.75)
-		BuildTool.INDUSTRIAL:
-			material.albedo_color = Color(0.78, 0.58, 0.22)
-	tile.material_override = material
-	tile.position = _cell_to_world(cell) + Vector3(0.0, 0.075, 0.0)
-	tile.name = "Tile_%d_%d" % [cell.x, cell.y]
-	world_root.add_child(tile)
-	return tile
+	material.albedo_color = Color(0.85, 0.9, 0.95, 0.5)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	preview_mesh.material_override = material
+	preview_mesh.visible = true
 
+func _commit_drawing() -> void:
+	if draw_start.distance_to(draw_current) < 2.0:
+		_set_status("Протяните линию или выделите участок большего размера.")
+		return
+	if mode == Mode.ROAD:
+		var road: Dictionary = ROAD_TYPES[road_index]
+		var length := draw_start.distance_to(draw_current)
+		var cost := int(ceil(length * float(road.cost) / 10.0))
+		if cash < cost:
+			_set_status("Недостаточно средств. Требуется €%d." % cost)
+			return
+		var mesh := MeshInstance3D.new()
+		mesh.name = "Road_%d" % roads.size()
+		mesh.mesh = _make_strip(draw_start, draw_current, float(road.width), 0.06, road.color)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = road.color
+		material.roughness = 0.95
+		mesh.material_override = material
+		world_root.add_child(mesh)
+		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"node":mesh})
+		cash -= cost
+		_set_status("%s построена. Длина %.0f м, стоимость €%d." % [road.name, length, cost])
+	elif mode == Mode.ZONE:
+		var zone_type: Dictionary = ZONE_TYPES[zone_index]
+		var area := absf(draw_current.x - draw_start.x) * absf(draw_current.z - draw_start.z)
+		var cost := int(ceil(area * float(zone_type.cost) / 100.0))
+		if area < 16.0:
+			_set_status("Участок слишком мал.")
+			return
+		if cash < cost:
+			_set_status("Недостаточно средств. Требуется €%d." % cost)
+			return
+		var mesh := MeshInstance3D.new()
+		mesh.name = "Zone_%d" % zones.size()
+		mesh.mesh = _make_rectangle(draw_start, draw_current, 0.035, zone_type.color)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(zone_type.color.r, zone_type.color.g, zone_type.color.b, 0.38)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mesh.material_override = material
+		world_root.add_child(mesh)
+		zones.append({"start":draw_start,"end":draw_current,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
+		cash -= cost
+		_set_status("%s: участок %.0f м², €%d." % [zone_type.name, area, cost])
+	_update_hud()
+	preview_mesh.visible = false
+	drawing = false
 
-func _create_building(cell: Vector2i, kind: int, growth: int) -> Node3D:
-	var building := Node3D.new()
-	building.name = "Building_%d_%d" % [cell.x, cell.y]
-	building.position = _cell_to_world(cell) + Vector3(0.0, 0.13, 0.0)
+func _make_strip(a: Vector3, b: Vector3, width: float, y: float, _color: Color) -> ArrayMesh:
+	var direction := Vector2(b.x - a.x, b.z - a.z)
+	if direction.length() < 0.01:
+		direction = Vector2(0.01, 0.0)
+	direction = direction.normalized()
+	var side := Vector2(-direction.y, direction.x) * width * 0.5
+	var p1 := Vector3(a.x + side.x, y, a.z + side.y)
+	var p2 := Vector3(a.x - side.x, y, a.z - side.y)
+	var p3 := Vector3(b.x - side.x, y, b.z - side.y)
+	var p4 := Vector3(b.x + side.x, y, b.z + side.y)
+	return _quad_mesh(p1,p2,p3,p4)
 
-	var height: float = 0.8 + float(growth) * 0.75
-	var body := MeshInstance3D.new()
-	var body_mesh := BoxMesh.new()
-	body_mesh.size = Vector3(1.05, height, 1.05)
-	body.mesh = body_mesh
+func _make_rectangle(a: Vector3, b: Vector3, y: float, _color: Color) -> ArrayMesh:
+	var min_x := minf(a.x,b.x)
+	var max_x := maxf(a.x,b.x)
+	var min_z := minf(a.z,b.z)
+	var max_z := maxf(a.z,b.z)
+	return _quad_mesh(Vector3(min_x,y,min_z),Vector3(max_x,y,min_z),Vector3(max_x,y,max_z),Vector3(min_x,y,max_z))
 
-	var body_material := StandardMaterial3D.new()
-	match kind:
-		BuildTool.RESIDENTIAL:
-			body_material.albedo_color = Color(0.78, 0.69, 0.52)
-		BuildTool.COMMERCIAL:
-			body_material.albedo_color = Color(0.55, 0.72, 0.83)
-		BuildTool.INDUSTRIAL:
-			body_material.albedo_color = Color(0.62, 0.64, 0.62)
-	body.material_override = body_material
-	body.position.y = height * 0.5
-	building.add_child(body)
-
-	var roof := MeshInstance3D.new()
-	var roof_mesh := BoxMesh.new()
-	roof_mesh.size = Vector3(1.14, 0.14, 1.14)
-	roof.mesh = roof_mesh
-	var roof_material := StandardMaterial3D.new()
-	roof_material.albedo_color = Color(0.22, 0.25, 0.28)
-	roof.material_override = roof_material
-	roof.position.y = height + 0.07
-	building.add_child(roof)
-
-	world_root.add_child(building)
-	return building
-
+func _quad_mesh(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([a,b,c,a,c,d])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 func _simulate_city() -> void:
-	var roads: int = 0
-	var commercial_levels: int = 0
-	var industrial_levels: int = 0
-	var residents: int = 0
-
-	for cell_variant in cells.keys():
-		var cell: Vector2i = cell_variant
-		var entry: Dictionary = cells[cell]
-		var kind: int = int(entry["type"])
-
-		if kind == BuildTool.ROAD:
-			roads += 1
+	var residents := 0
+	var income := 0
+	for index in range(zones.size()):
+		var zone: Dictionary = zones[index]
+		if not _zone_has_road_access(zone):
 			continue
-		if not _has_adjacent_road(cell):
-			continue
-
-		var growth: int = int(entry.get("growth", 0))
+		var growth: int = int(zone.growth)
 		if growth < 3:
 			growth += 1
-			entry["growth"] = growth
-			var previous_building: Node3D = entry.get("building")
-			if previous_building != null:
-				previous_building.queue_free()
-			entry["building"] = _create_building(cell, kind, growth)
-			cells[cell] = entry
-
-		match kind:
-			BuildTool.RESIDENTIAL:
-				residents += growth * 18
-			BuildTool.COMMERCIAL:
-				commercial_levels += growth
-			BuildTool.INDUSTRIAL:
-				industrial_levels += growth
-
+			zone.growth = growth
+			_spawn_zone_buildings(zone, growth)
+			zones[index] = zone
+		var data: Dictionary = zone.data
+		match data.kind:
+			"residential":
+				residents += growth * int(data.density) * 35
+			"commercial":
+				income += growth * int(data.density) * 180
+			"office":
+				income += growth * 260
+				residents += growth * 12
+			"industrial":
+				income += growth * int(data.density) * 150
+			"farm":
+				income += growth * 75
 	population = residents
-	var income: int = int(float(population) * 0.4) + commercial_levels * 75 + industrial_levels * 60
-	var upkeep: int = roads * 3 + int(float(population) * 0.12) + 100
-	var balance: int = income - upkeep
+	var upkeep := roads.size() * 12 + int(population * 0.1) + 120
+	var balance := income + int(population * 0.35) - upkeep
 	cash += balance
-	happiness = clampi(70 + commercial_levels * 2 - industrial_levels * 2 - int(maxi(0, roads - 25) / 5), 25, 98)
-
-	_set_status("Экономика обновлена: %s%d€ за цикл." % ["+" if balance >= 0 else "", abs(balance)])
+	happiness = clampi(70 + mini(20, zones.size()) - int(roads.size() / 8), 25, 98)
+	_set_status("Экономика: %s%d€ за цикл." % ["+" if balance >= 0 else "", abs(balance)])
 	_update_hud()
 
+func _spawn_zone_buildings(zone: Dictionary, growth: int) -> void:
+	var a: Vector3 = zone.start
+	var b: Vector3 = zone.end
+	var min_x := minf(a.x,b.x)
+	var max_x := maxf(a.x,b.x)
+	var min_z := minf(a.z,b.z)
+	var max_z := maxf(a.z,b.z)
+	var data: Dictionary = zone.data
+	var spacing := 8.0 / float(maxi(1,int(data.density)))
+	var positions: Array[Vector3] = []
+	var x := min_x + 3.0
+	while x < max_x - 2.0:
+		var z := min_z + 3.0
+		while z < max_z - 2.0:
+			var point := Vector3(x,0.0,z)
+			if _point_near_road(point, 30.0) and positions.size() < 80:
+				positions.append(point)
+			z += spacing
+		x += spacing
+	if positions.is_empty():
+		return
+	var buildings: Array = zone.buildings
+	if growth == 1:
+		for point in positions:
+			var building := _create_building(point,data,growth)
+			buildings.append(building)
+	else:
+		for building in buildings:
+			if is_instance_valid(building):
+				_building_set_height(building, 1.0 + float(growth) * 1.2)
+	zone.buildings = buildings
 
-func _remove_cell(cell: Vector2i) -> void:
-	var entry: Dictionary = cells[cell]
-	var tile: Node = entry.get("tile")
-	var building: Node = entry.get("building")
-	if tile != null:
-		tile.queue_free()
-	if building != null:
-		building.queue_free()
-	cells.erase(cell)
+func _create_building(point: Vector3, data: Dictionary, growth: int) -> Node3D:
+	var root := Node3D.new()
+	root.position = point
+	var height := 1.0 + float(growth) * 1.2
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(3.0, height, 3.0)
+	body.mesh = box
+	body.position.y = height * 0.5
+	var material := StandardMaterial3D.new()
+	material.albedo_color = data.color.lightened(0.22)
+	body.material_override = material
+	root.add_child(body)
+	world_root.add_child(root)
+	return root
 
+func _building_set_height(root: Node3D, height: float) -> void:
+	if root.get_child_count() == 0:
+		return
+	var body := root.get_child(0) as MeshInstance3D
+	if body == null:
+		return
+	var box := body.mesh as BoxMesh
+	if box != null:
+		box.size.y = height
+	body.position.y = height * 0.5
 
-func _has_adjacent_road(cell: Vector2i) -> bool:
-	var directions: Array[Vector2i] = [
-		Vector2i(1, 0),
-		Vector2i(-1, 0),
-		Vector2i(0, 1),
-		Vector2i(0, -1)
-	]
-	for direction in directions:
-		var neighbour: Vector2i = cell + direction
-		if cells.has(neighbour) and int(cells[neighbour]["type"]) == BuildTool.ROAD:
+func _zone_has_road_access(zone: Dictionary) -> bool:
+	var a: Vector3 = zone.start
+	var b: Vector3 = zone.end
+	var center := Vector3((a.x+b.x)*0.5,0.0,(a.z+b.z)*0.5)
+	return _point_near_road(center, 55.0) or _point_near_road(Vector3(a.x,0,a.z),55.0) or _point_near_road(Vector3(b.x,0,b.z),55.0)
+
+func _point_near_road(point: Vector3, max_distance: float) -> bool:
+	for road in roads:
+		var a: Vector3 = road.start
+		var b: Vector3 = road.end
+		var segment := Vector2(b.x-a.x,b.z-a.z)
+		var p := Vector2(point.x-a.x,point.z-a.z)
+		var t := clampf(p.dot(segment) / maxf(segment.length_squared(),0.001),0.0,1.0)
+		var closest := Vector2(a.x,a.z) + segment*t
+		if Vector2(point.x,point.z).distance_to(closest) <= max_distance + float(road.width)*0.5:
 			return true
 	return false
 
-
-func _world_to_cell(position: Vector3) -> Vector2i:
-	var x: int = floori(position.x / CELL_SIZE + float(GRID_SIZE) * 0.5)
-	var y: int = floori(position.z / CELL_SIZE + float(GRID_SIZE) * 0.5)
-	return Vector2i(x, y)
-
-
-func _cell_to_world(cell: Vector2i) -> Vector3:
-	return Vector3(
-		(float(cell.x) - float(GRID_SIZE) * 0.5 + 0.5) * CELL_SIZE,
-		0.0,
-		(float(cell.y) - float(GRID_SIZE) * 0.5 + 0.5) * CELL_SIZE
-	)
-
-
-func _is_inside_grid(cell: Vector2i) -> bool:
-	return cell.x >= 0 and cell.y >= 0 and cell.x < GRID_SIZE and cell.y < GRID_SIZE
-
-
-func _tool_name(tool: int) -> String:
-	match tool:
-		BuildTool.ROAD:
-			return "дорога"
-		BuildTool.RESIDENTIAL:
-			return "жилая зона"
-		BuildTool.COMMERCIAL:
-			return "торговая зона"
-		BuildTool.INDUSTRIAL:
-			return "промышленная зона"
-	return "объект"
-
-
 func _update_hud() -> void:
 	if stats_label != null:
-		stats_label.text = "Бюджет: €%d    Жители: %d    Счастье: %d%%" % [cash, population, happiness]
-
+		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%" % [cash,population,happiness]
 
 func _set_status(message: String) -> void:
 	if status_label != null:
