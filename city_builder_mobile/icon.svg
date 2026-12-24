@@ -31,7 +31,7 @@
  <path d="M0 450 188 378 512 431" fill="none" stroke="#f4f6f7" stroke-width="3" stroke-dasharray="14 18" opacity=".8"/>
  <g fill="#f3f5f7"><path d="m88 405 30-12 22 8-30 13z"/><path d="m362 420 29-8 22 8-30 9z"/></g>
  <g fill="#1a344c"><path d="m102 400 14-6 14 5-15 6z"/><path d="m376 415 14-5 14 5-15 5z"/></g>
- <g fill="#277d4c"><circle cx="30" cy="370" r="20"/><circle cx="69" cy="354" r="16"/><circle cx="463" cy="365" r="22/><circle cx="492" cy="378" r="16"/></g>
+ <g fill="#277d4c"><circle cx="30" cy="370" r="20"/><circle cx="69" cy="354" r="16"/><circle cx="463" cy="365" r="22"/><circle cx="492" cy="378" r="16"/></g>
  <g fill="#174f3b"><circle cx="30" cy="374" r="10"/><circle cx="69" cy="357" r="9"/><circle cx="463" cy="369" r="11"/><circle cx="492" cy="381" r="9"/></g>
 </g>
 </svg>
