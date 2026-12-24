@@ -176,9 +176,12 @@ func _zoom_camera(factor: float) -> void:
 
 func _reset_camera() -> void:
 	camera_target_goal = Vector3.ZERO
+	camera_target = Vector3.ZERO
 	camera_distance_goal = 175.0
+	camera_distance = camera_distance_goal
 	camera_yaw = deg_to_rad(45.0)
 	camera_pitch = deg_to_rad(38.0)
+	_update_camera(0.0)
 	_set_status("Обзор возвращён к стартовой точке.")
 
 func _configure_map(map_index: int) -> void:
