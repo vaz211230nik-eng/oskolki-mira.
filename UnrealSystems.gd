@@ -203,11 +203,9 @@ func _build_archipelago() -> void:
 	generated_world.name = "UnrealSystems_Archipelago"
 	world_root.add_child(generated_world)
 
-	var quality := str(game.get("graphics_quality"))
-	var trees := 3 if quality == "low" else (5 if quality == "balanced" else 8)
-	_make_island(Vector3(25.0, -0.22, 1.5), 7.3, 41, trees)
-	_make_island(Vector3(-25.0, -0.35, 6.0), 7.0, 73, maxi(3, trees - 1))
-	_make_island(Vector3(2.0, -0.45, -25.0), 7.1, 97, trees)
+	_make_island(Vector3(25.0, -0.22, 1.5), 7.3, 41, 8)
+	_make_island(Vector3(-25.0, -0.35, 6.0), 7.0, 73, 7)
+	_make_island(Vector3(2.0, -0.45, -25.0), 7.1, 97, 8)
 
 func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) -> void:
 	var island := Node3D.new()
@@ -293,7 +291,6 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 		if pebble_near_plot:
 			continue
 		var pebble_body := StaticBody3D.new()
-		pebble_body.set_meta("graphics_detail_level", 1)
 		pebble_body.name = "Собираемый камень на острове"
 		pebble_body.position = pebble_position
 		pebble_body.set_meta("resource_kind", "stone")
@@ -328,7 +325,6 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	if Vector2(position.x, position.z).length() < 2.45:
 		return
 	var body := StaticBody3D.new()
-	body.set_meta("graphics_detail_level", 2)
 	body.name = "Собираемое дерево соседнего острова"
 	body.position = position
 	body.set_meta("resource_kind", "forest")
