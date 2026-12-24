@@ -82,7 +82,7 @@ func _run_gameplay_checks() -> void:
 		return
 	var terrain_surface := game.world_root.get_node("ProceduralTerrain") as MeshInstance3D
 	var terrain_shader := terrain_surface.material_override as ShaderMaterial
-	if terrain_shader == null or terrain_shader.shader.code.find("noise21") < 0:
+	if terrain_shader == null or terrain_shader.shader.code.find("noise21") < 0 or terrain_shader.shader.code.find("cull_disabled") < 0:
 		push_error("GAMEPLAY TEST: terrain shader and procedural surface detail are missing")
 		quit(1)
 		return
