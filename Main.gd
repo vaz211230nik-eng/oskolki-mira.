@@ -294,13 +294,14 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	visual.name = "Visual"
 	body.add_child(visual)
 	var loaded_models := 0
+	var visual_parts := 1 if graphics_quality == "low" else (2 if graphics_quality == "balanced" else 3)
 	if kind == "forest":
-		for i in range(3):
+		for i in range(visual_parts):
 			var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
 			if _add_nature_asset_to_parent(visual, asset_name, Vector3((i - 1) * 0.68, 0.0, rng.randf_range(-0.18, 0.18)), rng.randf_range(0.48, 0.62), rng.randf_range(0.0, TAU)):
 				loaded_models += 1
 	elif kind == "stone" or kind == "iron":
-		for i in range(3):
+		for i in range(visual_parts):
 			var rock_scale := rng.randf_range(0.38, 0.54) if kind == "stone" else rng.randf_range(0.42, 0.58)
 			if _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3((i - 1) * 0.55, 0.0, rng.randf_range(-0.18, 0.18)), rock_scale, rng.randf_range(0.0, TAU)):
 				loaded_models += 1
@@ -1068,7 +1069,7 @@ func _get_nature_scene(asset_name: String) -> PackedScene:
 		nature_scene_cache[path] = packed
 	return packed
 
-func _add_nature_asset_to_parent(parent: Node3D, asset_name: String, local_pos: Vector3, scale_factor: float, rotation_y: float = 0.0) -> bool:
+func _add_nature_asset_to_parent(parent: Node3D, asset_name: String, local_pos: Vector3, scale_factor: float, rotation_y: float = 0.0, detail_level: int = 0) -> bool:
 	var packed := _get_nature_scene(asset_name)
 	if packed == null:
 		return false
@@ -1078,16 +1079,19 @@ func _add_nature_asset_to_parent(parent: Node3D, asset_name: String, local_pos: 
 	instance.position = local_pos
 	instance.scale = Vector3.ONE * scale_factor
 	instance.rotation.y = rotation_y
+	if detail_level > 0:
+		instance.set_meta("graphics_detail_level", detail_level)
 	parent.add_child(instance)
 	return true
 
-func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, rotation_y: float = 0.0) -> bool:
+func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, rotation_y: float = 0.0, detail_level: int = 0) -> bool:
 	if not is_instance_valid(world_root):
 		return false
-	return _add_nature_asset_to_parent(world_root, asset_name, pos, scale_factor, rotation_y)
+	return _add_nature_asset_to_parent(world_root, asset_name, pos, scale_factor, rotation_y, detail_level)
 
 func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	var body := StaticBody3D.new()
+	body.set_meta("graphics_detail_level", 2)
 	body.name = "Собираемое дерево"
 	body.position = pos
 	body.set_meta("resource_kind", "forest")
@@ -1130,7 +1134,7 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	resource_nodes.append(body)
 
 func _add_grass_clump(pos: Vector3) -> void:
-	if _spawn_nature_asset("q-stylized-nature-grass-common-short", pos, rng.randf_range(0.62, 0.9), rng.randf_range(0.0, TAU)):
+	if _spawn_nature_asset("q-stylized-nature-grass-common-short", pos, rng.randf_range(0.62, 0.9), rng.randf_range(0.0, TAU), 2):
 		return
 	for i in range(3):
 		var blade := MeshInstance3D.new()
@@ -1147,6 +1151,7 @@ func _add_grass_clump(pos: Vector3) -> void:
 
 func _add_small_bush(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
+	body.set_meta("graphics_detail_level", 1)
 	body.name = "Собираемый ягодный куст"
 	body.position = pos
 	body.set_meta("resource_kind", "berries")
@@ -1190,6 +1195,7 @@ func _add_small_bush(pos: Vector3) -> void:
 
 func _add_decorative_rock(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
+	body.set_meta("graphics_detail_level", 1)
 	body.name = "Собираемый каменный участок"
 	body.position = pos
 	body.set_meta("resource_kind", "stone")
