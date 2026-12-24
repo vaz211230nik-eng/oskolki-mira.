@@ -73,6 +73,13 @@ var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
+var traffic_root: Node3D
+var pedestrian_root: Node3D
+var traffic_vehicles: Array[Dictionary] = []
+var walking_pedestrians: Array[Dictionary] = []
+var facade_texture: Texture2D
+var roof_texture: Texture2D
+var zone_tools_container: Control
 var stats_label: Label
 var status_label: Label
 var camera_info_label: Label
@@ -133,6 +140,7 @@ func _process(delta: float) -> void:
 	camera_target = camera_target.lerp(camera_target_goal, camera_blend)
 	camera_distance = lerpf(camera_distance, camera_distance_goal, camera_blend)
 	_update_camera(delta)
+	_update_traffic(delta)
 	if drawing:
 		_update_preview()
 	if camera_info_label != null:
@@ -184,6 +192,8 @@ func _choose_map(map_index: int) -> void:
 			world_root.free()
 		roads.clear()
 		zones.clear()
+		traffic_vehicles.clear()
+		walking_pedestrians.clear()
 		cash = STARTING_CASH
 		population = 0
 		happiness = 72
@@ -208,6 +218,14 @@ func _build_world() -> void:
 	terrain.mesh = _make_terrain_mesh()
 	terrain.material_override = _make_terrain_material()
 	world_root.add_child(terrain)
+	facade_texture = _make_facade_texture()
+	roof_texture = _make_roof_texture()
+	traffic_root = Node3D.new()
+	traffic_root.name = "Traffic"
+	world_root.add_child(traffic_root)
+	pedestrian_root = Node3D.new()
+	pedestrian_root.name = "Pedestrians"
+	world_root.add_child(pedestrian_root)
 	_add_lake()
 	_add_tree_clusters()
 	preview_mesh = MeshInstance3D.new()
@@ -294,14 +312,106 @@ func _make_grass_texture() -> Texture2D:
 			image.set_pixel(x, y, Color(value * 0.94, value, value * 0.82, 1.0))
 	return ImageTexture.create_from_image(image)
 
-func _make_terrain_material() -> StandardMaterial3D:
+func _make_terrain_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise21(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+void fragment() {
+	float broad = noise21(UV * 2.4);
+	float mid = noise21(UV * 18.0);
+	float fine = noise21(UV * 94.0);
+	float blades = smoothstep(0.72, 0.94, noise21(UV * 42.0 + vec2(mid * 2.7, broad * 1.9)));
+	vec3 grass = COLOR.rgb;
+	grass *= 0.88 + broad * 0.17 + (mid - 0.5) * 0.10 + (fine - 0.5) * 0.08;
+	grass = mix(grass, grass * vec3(0.72, 0.78, 0.54), blades * 0.15);
+	ALBEDO = grass;
+	ROUGHNESS = 0.98;
+	SPECULAR = 0.08;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+func _make_facade_texture() -> Texture2D:
+	var size := 256
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			var hash_value := sin(float(x) * 127.1 + float(y) * 311.7) * 43758.5453
+			var grain: float = hash_value - floor(hash_value)
+			var panel_seam := posmod(x, 64) < 2 or posmod(y, 32) < 2
+			var value := 0.87 + (grain - 0.5) * 0.065
+			if panel_seam:
+				value -= 0.12
+			image.set_pixel(x, y, Color(value, value, value * 0.99, 1.0))
+	return ImageTexture.create_from_image(image)
+
+func _make_roof_texture() -> Texture2D:
+	var size := 128
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			var row := posmod(y + int(floor(float(x) / 32.0)) * 9, 24)
+			var seam := row < 2 or posmod(x, 32) < 2
+			var hash_value := sin(float(x) * 41.7 + float(y) * 91.3) * 15731.7
+			var grain: float = hash_value - floor(hash_value)
+			var value := 0.72 + (grain - 0.5) * 0.12
+			if seam:
+				value -= 0.24
+			image.set_pixel(x, y, Color(value, value * 0.96, value * 0.92, 1.0))
+	return ImageTexture.create_from_image(image)
+
+func _make_road_material(base_color: Color) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec4 road_color : source_color = vec4(0.2, 0.22, 0.24, 1.0);
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise21(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	float aggregate = noise21(UV * 31.0);
+	float patches = noise21(UV * 2.7);
+	float wear = noise21(UV * 7.0);
+	vec3 asphalt = road_color.rgb * (0.88 + aggregate * 0.13 + patches * 0.06);
+	asphalt *= 0.985 + wear * 0.025;
+	ALBEDO = asphalt;
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.12;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("road_color", base_color)
+	return material
+
+func _make_sidewalk_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.albedo_texture = _make_grass_texture()
-	material.roughness = 1.0
-	# Procedural terrain indices use a generated grid; keep both sides visible
-	# on mobile renderers and rely on the explicit upward vertex normals.
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = Color(0.43, 0.47, 0.46)
+	material.roughness = 0.96
 	return material
 
 func _lake_radius_factor(angle: float, shape: int = 0) -> float:
@@ -560,17 +670,24 @@ func _build_camera() -> void:
 func _build_lighting() -> void:
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.055, 0.075, 0.09)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.78, 0.82, 0.88)
-	environment.ambient_light_energy = 1.0
+	environment.ambient_light_energy = 0.92
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.63, 0.71, 0.72)
+	environment.fog_density = 0.00012
+	environment.fog_sky_affect = 0.15
 	world_environment.environment = environment
 	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
 	sun.light_energy = 1.3
 	sun.shadow_enabled = true
+	sun.shadow_bias = 0.04
+	sun.directional_shadow_max_distance = 520.0
 	add_child(sun)
 
 func _build_hud() -> void:
@@ -597,7 +714,7 @@ func _build_hud() -> void:
 	top.offset_left = 12
 	top.offset_top = 10
 	top.offset_right = -12
-	top.offset_bottom = 98
+	top.offset_bottom = 104
 	top.add_theme_stylebox_override("panel", _panel_style())
 	game_controls.add_child(top)
 	var top_box := VBoxContainer.new()
@@ -607,12 +724,12 @@ func _build_hud() -> void:
 	top_box.add_child(header)
 	var title := Label.new()
 	title.text = "SKYLINE MOBILE"
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 19)
 	header.add_child(title)
 	stats_label = Label.new()
 	stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	stats_label.add_theme_font_size_override("font_size", 16)
+	stats_label.add_theme_font_size_override("font_size", 13)
 	header.add_child(stats_label)
 	map_button = _make_button("Карты", _open_map_menu)
 	map_button.name = "MapMenuButton"
@@ -636,7 +753,7 @@ func _build_hud() -> void:
 	bottom.name = "BottomHUD"
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	bottom.offset_top = -238
+	bottom.offset_top = -224
 	bottom.offset_right = -10
 	bottom.offset_bottom = -10
 	bottom.add_theme_stylebox_override("panel", _panel_style())
@@ -645,6 +762,7 @@ func _build_hud() -> void:
 	column.add_theme_constant_override("separation", 5)
 	bottom.add_child(column)
 	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 7)
 	column.add_child(modes)
 	road_mode_button = _make_button("Дороги", _set_mode.bind(Mode.ROAD))
 	road_mode_button.name = "RoadModeButton"
@@ -665,7 +783,8 @@ func _build_hud() -> void:
 
 	var zone_tools := HBoxContainer.new()
 	zone_tools.name = "ZoneDrawTools"
-	zone_tools.add_theme_constant_override("separation", 8)
+	zone_tools_container = zone_tools
+	zone_tools.add_theme_constant_override("separation", 7)
 	column.add_child(zone_tools)
 	parcel_mode_button = _make_button("Участки", _set_zone_draw_style.bind(ZoneDrawStyle.PARCELS))
 	parcel_mode_button.name = "ParcelModeButton"
@@ -678,6 +797,7 @@ func _build_hud() -> void:
 	zone_tools.add_child(area_mode_button)
 
 	var selectors := HBoxContainer.new()
+	selectors.name = "ContextSelectors"
 	column.add_child(selectors)
 	road_picker = OptionButton.new()
 	road_picker.name = "RoadTypePicker"
@@ -709,6 +829,7 @@ func _build_hud() -> void:
 
 	_build_settings_overlay(layer)
 	_build_main_menu_overlay(layer)
+	_update_hud()
 	game_controls.visible = false
 
 func _build_settings_overlay(layer: CanvasLayer) -> void:
@@ -1010,8 +1131,8 @@ func _make_button(caption: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size = Vector2(0, 42)
-	button.add_theme_font_size_override("font_size", 14)
+	button.custom_minimum_size = Vector2(0, 44)
+	button.add_theme_font_size_override("font_size", 15)
 	button.add_theme_color_override("font_color", Color(0.88, 0.93, 0.94))
 	button.add_theme_color_override("font_hover_color", Color(0.98, 1.0, 1.0))
 	button.add_theme_color_override("font_pressed_color", Color(1.0, 1.0, 1.0))
@@ -1318,15 +1439,29 @@ func _commit_drawing() -> void:
 			return
 		var road_root := Node3D.new()
 		road_root.name = "Road_%d" % roads.size()
-		var material := StandardMaterial3D.new()
-		material.albedo_color = road.color
-		material.roughness = 0.90
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var material := _make_road_material(road.color)
 		var mesh := MeshInstance3D.new()
 		mesh.name = "Asphalt"
 		mesh.mesh = _make_road_path_mesh(smooth_path, float(road.width), 1.05)
 		mesh.material_override = material
 		road_root.add_child(mesh)
+		if float(road.width) <= 10.0:
+			var sidewalk_material := _make_sidewalk_material()
+			for sidewalk_side in [-1.0, 1.0]:
+				var sidewalk_offset := (float(road.width) * 0.5 + 1.0) * sidewalk_side
+				var sidewalk := MeshInstance3D.new()
+				sidewalk.name = "SidewalkLeft" if sidewalk_side < 0.0 else "SidewalkRight"
+				sidewalk.mesh = _make_road_path_mesh(_offset_road_path(smooth_path, sidewalk_offset), 1.8, 0.99)
+				sidewalk.material_override = sidewalk_material
+				road_root.add_child(sidewalk)
+				var curb := MeshInstance3D.new()
+				curb.name = "CurbLeft" if sidewalk_side < 0.0 else "CurbRight"
+				curb.mesh = _make_road_path_mesh(_offset_road_path(smooth_path, (float(road.width) * 0.5 + 1.96) * sidewalk_side), 0.18, 1.08)
+				var curb_material := StandardMaterial3D.new()
+				curb_material.albedo_color = Color(0.65, 0.68, 0.66)
+				curb_material.roughness = 0.88
+				curb.material_override = curb_material
+				road_root.add_child(curb)
 		var marking := MeshInstance3D.new()
 		marking.name = "CenterMarking"
 		marking.mesh = _make_road_path_mesh(smooth_path, 0.24, 1.38)
@@ -1358,6 +1493,8 @@ func _commit_drawing() -> void:
 		zoning_guides.visible = mode == Mode.ZONE
 		roads.append({"start":draw_start,"end":draw_current,"path":smooth_path,"width":float(road.width),"type":road_index,"cost":cost,"color":road.color,"node":road_root})
 		_refresh_road_junctions()
+		_refresh_traffic_agents()
+		_refresh_pedestrian_agents()
 		cash -= cost
 		_set_status("%s построена. Длина %.0f м, закруглённые края и плавные повороты добавлены." % [road.name, length])
 		_play_sfx(road_build_stream)
@@ -1429,6 +1566,7 @@ func _make_road_path_mesh(path: Array[Vector3], width: float, y_offset: float) -
 		return _make_strip(Vector3.ZERO, Vector3(1.0, 0.0, 0.0), width, y_offset, Color.WHITE)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for i in range(path.size()):
 		var previous: Vector3 = path[maxi(0, i - 1)]
@@ -1445,6 +1583,8 @@ func _make_road_path_mesh(path: Array[Vector3], width: float, y_offset: float) -
 		var right_z := center.z - side.y
 		vertices.append(Vector3(left_x, _terrain_height(left_x, left_z) + y_offset, left_z))
 		vertices.append(Vector3(right_x, _terrain_height(right_x, right_z) + y_offset, right_z))
+		uvs.append(Vector2(left_x, left_z) * 0.12)
+		uvs.append(Vector2(right_x, right_z) * 0.12)
 		normals.append(Vector3.UP)
 		normals.append(Vector3.UP)
 	for i in range(path.size() - 1):
@@ -1454,10 +1594,23 @@ func _make_road_path_mesh(path: Array[Vector3], width: float, y_offset: float) -
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var road_mesh := ArrayMesh.new()
 	road_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return road_mesh
+
+func _offset_road_path(path: Array[Vector3], offset: float) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for i in range(path.size()):
+		var previous: Vector3 = path[maxi(0, i - 1)]
+		var next: Vector3 = path[mini(path.size() - 1, i + 1)]
+		var tangent := Vector2(next.x - previous.x, next.z - previous.z).normalized()
+		var side := Vector2(-tangent.y, tangent.x) * offset
+		var x := path[i].x + side.x
+		var z := path[i].z + side.y
+		result.append(Vector3(x, _terrain_height(x, z), z))
+	return result
 
 func _make_strip(a: Vector3, b: Vector3, width: float, y: float, _color: Color) -> ArrayMesh:
 	var direction := Vector2(b.x - a.x, b.z - a.z)
@@ -1964,6 +2117,314 @@ func _demolish_at(point: Vector3) -> void:
 		zones.remove_at(nearest_index)
 	_set_status("Объект демонтирован. Возвращено 35% стоимости.")
 	_update_hud()
+
+func _refresh_traffic_agents() -> void:
+	if not is_instance_valid(traffic_root):
+		return
+	for child in traffic_root.get_children():
+		traffic_root.remove_child(child)
+		child.free()
+	traffic_vehicles.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 734219 + selected_map_index * 173
+	var total := 0
+	var car_colors: Array[Color] = [
+		Color(0.72, 0.18, 0.14), Color(0.12, 0.35, 0.58), Color(0.78, 0.72, 0.58),
+		Color(0.18, 0.20, 0.22), Color(0.72, 0.74, 0.72), Color(0.22, 0.43, 0.31),
+		Color(0.68, 0.40, 0.17), Color(0.82, 0.82, 0.78)
+	]
+	for road_index_value in range(roads.size()):
+		if total >= 22:
+			break
+		var road: Dictionary = roads[road_index_value]
+		var path: Array[Vector3] = []
+		for point_value in road.get("path", [road.start, road.end]):
+			path.append(point_value)
+		if path.size() < 2:
+			continue
+		var road_length := _road_path_length(path)
+		if road_length < 28.0:
+			continue
+		var vehicle_count := clampi(int(road_length / 92.0), 1, 4)
+		var road_type_index := clampi(int(road.get("type", 0)), 0, ROAD_TYPES.size() - 1)
+		var speed_limit := float(ROAD_TYPES[road_type_index].speed)
+		for vehicle_index in range(vehicle_count):
+			if total >= 22:
+				break
+			var direction: float = 1.0 if vehicle_index % 2 == 0 else -1.0
+			var lane_offset: float = -0.72 if vehicle_index % 2 == 0 else 0.72
+			var car := _make_vehicle_model(car_colors[rng.randi_range(0, car_colors.size() - 1)])
+			car.name = "Car_%02d" % total
+			traffic_root.add_child(car)
+			traffic_vehicles.append({
+				"path":path,
+				"length":road_length,
+				"distance":road_length * (float(vehicle_index) + 0.45) / float(vehicle_count),
+				"direction":direction,
+				"lane_offset":lane_offset,
+				"speed":maxf(2.8, speed_limit * 0.17) * rng.randf_range(0.78, 1.08),
+				"node":car
+			})
+			total += 1
+	_update_hud()
+
+func _make_vehicle_model(paint_color: Color) -> Node3D:
+	var vehicle := Node3D.new()
+	var body_material := StandardMaterial3D.new()
+	body_material.albedo_color = paint_color
+	body_material.metallic = 0.24
+	body_material.roughness = 0.34
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.075, 0.15, 0.20)
+	glass_material.metallic = 0.28
+	glass_material.roughness = 0.19
+	var rubber_material := StandardMaterial3D.new()
+	rubber_material.albedo_color = Color(0.025, 0.03, 0.035)
+	rubber_material.roughness = 0.98
+	var light_material := StandardMaterial3D.new()
+	light_material.albedo_color = Color(0.95, 0.86, 0.62)
+	light_material.emission_enabled = true
+	light_material.emission = Color(0.9, 0.72, 0.42)
+	light_material.emission_energy_multiplier = 0.6
+	var tail_material := StandardMaterial3D.new()
+	tail_material.albedo_color = Color(0.68, 0.035, 0.025)
+	tail_material.emission_enabled = true
+	tail_material.emission = Color(0.42, 0.015, 0.008)
+	tail_material.emission_energy_multiplier = 0.45
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(1.72, 0.64, 3.45)
+	body.mesh = body_mesh
+	body.position.y = 0.67
+	body.material_override = body_material
+	vehicle.add_child(body)
+	var cabin := MeshInstance3D.new()
+	cabin.name = "Cabin"
+	var cabin_mesh := BoxMesh.new()
+	cabin_mesh.size = Vector3(1.42, 0.60, 1.78)
+	cabin.mesh = cabin_mesh
+	cabin.position = Vector3(0.0, 1.24, 0.05)
+	cabin.material_override = glass_material
+	vehicle.add_child(cabin)
+	var roof := MeshInstance3D.new()
+	roof.name = "Roof"
+	var roof_mesh := BoxMesh.new()
+	roof_mesh.size = Vector3(1.34, 0.08, 1.25)
+	roof.mesh = roof_mesh
+	roof.position = Vector3(0.0, 1.57, 0.05)
+	roof.material_override = body_material
+	vehicle.add_child(roof)
+	var wheel_mesh := CylinderMesh.new()
+	wheel_mesh.top_radius = 0.32
+	wheel_mesh.bottom_radius = 0.32
+	wheel_mesh.height = 0.24
+	for x_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			var wheel := MeshInstance3D.new()
+			wheel.name = "Wheel"
+			wheel.mesh = wheel_mesh
+			wheel.rotation.z = PI * 0.5
+			wheel.position = Vector3(x_sign * 0.86, 0.36, z_sign * 1.02)
+			wheel.material_override = rubber_material
+			vehicle.add_child(wheel)
+	for x_sign in [-1.0, 1.0]:
+		var headlight := MeshInstance3D.new()
+		headlight.name = "Headlight"
+		var light_mesh := BoxMesh.new()
+		light_mesh.size = Vector3(0.32, 0.16, 0.08)
+		headlight.mesh = light_mesh
+		headlight.position = Vector3(x_sign * 0.57, 0.72, -1.75)
+		headlight.material_override = light_material
+		vehicle.add_child(headlight)
+		var tail_light := MeshInstance3D.new()
+		tail_light.name = "TailLight"
+		var tail_mesh := BoxMesh.new()
+		tail_mesh.size = Vector3(0.30, 0.15, 0.08)
+		tail_light.mesh = tail_mesh
+		tail_light.position = Vector3(x_sign * 0.57, 0.72, 1.75)
+		tail_light.material_override = tail_material
+		vehicle.add_child(tail_light)
+	return vehicle
+
+func _refresh_pedestrian_agents() -> void:
+	if not is_instance_valid(pedestrian_root):
+		return
+	for child in pedestrian_root.get_children():
+		pedestrian_root.remove_child(child)
+		child.free()
+	walking_pedestrians.clear()
+	if roads.is_empty() or zones.is_empty():
+		_update_hud()
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 482951 + selected_map_index * 101
+	var total := 0
+	var clothing: Array[Color] = [
+		Color(0.20, 0.40, 0.68), Color(0.72, 0.32, 0.18), Color(0.22, 0.48, 0.34),
+		Color(0.68, 0.63, 0.48), Color(0.40, 0.28, 0.55), Color(0.80, 0.78, 0.68)
+	]
+	for zone in zones:
+		var zone_data: Dictionary = zone.data
+		var kind := str(zone_data.get("kind", ""))
+		if kind != "residential" and kind != "commercial" and kind != "office":
+			continue
+		var buildings: Array = zone.get("buildings", [])
+		if buildings.is_empty():
+			continue
+		var zone_center: Vector3 = zone.get("center", zone.start.lerp(zone.end, 0.5))
+		var nearest_road := -1
+		var nearest_distance := 1000000.0
+		for road_index_value in range(roads.size()):
+			var road: Dictionary = roads[road_index_value]
+			var road_path: Array = road.get("path", [road.start, road.end])
+			for segment_index in range(road_path.size() - 1):
+				var a: Vector3 = road_path[segment_index]
+				var b: Vector3 = road_path[segment_index + 1]
+				var segment := Vector2(b.x - a.x, b.z - a.z)
+				var relative := Vector2(zone_center.x - a.x, zone_center.z - a.z)
+				var t := clampf(relative.dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+				var closest := Vector2(a.x, a.z) + segment * t
+				var distance := Vector2(zone_center.x, zone_center.z).distance_to(closest)
+				if distance < nearest_distance:
+					nearest_distance = distance
+					nearest_road = road_index_value
+		if nearest_road < 0 or nearest_distance > 95.0:
+			continue
+		var road: Dictionary = roads[nearest_road]
+		var road_path: Array[Vector3] = []
+		for point_value in road.get("path", [road.start, road.end]):
+			road_path.append(point_value)
+		var road_length := _road_path_length(road_path)
+		if road_length < 12.0:
+			continue
+		var pedestrian_count := clampi(2 + int(buildings.size() / 6), 2, 7)
+		var sidewalk_offset := float(road.width) * 0.5 + 1.95
+		for pedestrian_index in range(pedestrian_count):
+			if total >= 30:
+				break
+			var side_sign: float = -1.0 if pedestrian_index % 2 == 0 else 1.0
+			var walk_path := _offset_road_path(road_path, sidewalk_offset * side_sign)
+			var person := _make_pedestrian_model(clothing[rng.randi_range(0, clothing.size() - 1)])
+			person.name = "Pedestrian_%02d" % total
+			pedestrian_root.add_child(person)
+			walking_pedestrians.append({
+				"path":walk_path,
+				"length":road_length,
+				"distance":fposmod(road_length * rng.randf() + float(pedestrian_index) * 3.5, road_length),
+				"direction":1.0 if pedestrian_index % 2 == 0 else -1.0,
+				"speed":rng.randf_range(0.78, 1.34),
+				"node":person
+			})
+			total += 1
+		if total >= 30:
+			break
+	_update_hud()
+
+func _make_pedestrian_model(shirt_color: Color) -> Node3D:
+	var person := Node3D.new()
+	var shirt := StandardMaterial3D.new()
+	shirt.albedo_color = shirt_color
+	shirt.roughness = 0.86
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.72, 0.54, 0.40)
+	skin.roughness = 0.88
+	var trousers := StandardMaterial3D.new()
+	trousers.albedo_color = Color(0.10, 0.14, 0.19)
+	trousers.roughness = 0.92
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CylinderMesh.new()
+	torso_mesh.top_radius = 0.16
+	torso_mesh.bottom_radius = 0.23
+	torso_mesh.height = 0.78
+	torso.mesh = torso_mesh
+	torso.position.y = 0.83
+	torso.material_override = shirt
+	person.add_child(torso)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.17
+	head_mesh.height = 0.34
+	head.mesh = head_mesh
+	head.position.y = 1.38
+	head.material_override = skin
+	person.add_child(head)
+	var leg_mesh := BoxMesh.new()
+	leg_mesh.size = Vector3(0.14, 0.48, 0.16)
+	for leg_index in range(2):
+		var leg := MeshInstance3D.new()
+		leg.mesh = leg_mesh
+		leg.position = Vector3(-0.11 if leg_index == 0 else 0.11, 0.28, 0.0)
+		leg.material_override = trousers
+		person.add_child(leg)
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(0.12, 0.56, 0.13)
+	for arm_index in range(2):
+		var arm := MeshInstance3D.new()
+		arm.mesh = arm_mesh
+		arm.position = Vector3(-0.27 if arm_index == 0 else 0.27, 0.88, 0.0)
+		arm.material_override = shirt
+		person.add_child(arm)
+	return person
+
+func _sample_road_path(path: Array[Vector3], requested_distance: float) -> Dictionary:
+	if path.size() < 2:
+		return {"position":Vector3.ZERO,"tangent":Vector2.RIGHT}
+	var remaining := clampf(requested_distance, 0.0, _road_path_length(path))
+	for segment_index in range(path.size() - 1):
+		var a: Vector3 = path[segment_index]
+		var b: Vector3 = path[segment_index + 1]
+		var delta := Vector2(b.x - a.x, b.z - a.z)
+		var segment_length := delta.length()
+		if segment_length < 0.001:
+			continue
+		if remaining <= segment_length or segment_index == path.size() - 2:
+			var t := clampf(remaining / segment_length, 0.0, 1.0)
+			return {"position":a.lerp(b, t),"tangent":delta / segment_length}
+		remaining -= segment_length
+	return {"position":path[path.size() - 1],"tangent":Vector2.RIGHT}
+
+func _update_traffic(delta: float) -> void:
+	for index in range(traffic_vehicles.size()):
+		var vehicle: Dictionary = traffic_vehicles[index]
+		var path: Array[Vector3] = []
+		for point_value in vehicle.path:
+			path.append(point_value)
+		var path_length: float = maxf(0.1, float(vehicle.length))
+		var direction: float = float(vehicle.direction)
+		var distance := fposmod(float(vehicle.distance) + float(vehicle.speed) * delta * direction, path_length)
+		vehicle.distance = distance
+		traffic_vehicles[index] = vehicle
+		var sample := _sample_road_path(path, distance)
+		var point: Vector3 = sample.position
+		var tangent: Vector2 = sample.tangent * direction
+		var side := Vector2(-tangent.y, tangent.x) * float(vehicle.lane_offset)
+		var x := point.x + side.x
+		var z := point.z + side.y
+		var position := Vector3(x, _terrain_height(x, z) + 1.06, z)
+		var car := vehicle.node as Node3D
+		if is_instance_valid(car):
+			car.position = position
+			car.look_at(position + Vector3(tangent.x, 0.0, tangent.y), Vector3.UP)
+	for index in range(walking_pedestrians.size()):
+		var pedestrian: Dictionary = walking_pedestrians[index]
+		var path: Array[Vector3] = []
+		for point_value in pedestrian.path:
+			path.append(point_value)
+		var path_length: float = maxf(0.1, float(pedestrian.length))
+		var direction: float = float(pedestrian.direction)
+		var distance := fposmod(float(pedestrian.distance) + float(pedestrian.speed) * delta * direction, path_length)
+		pedestrian.distance = distance
+		walking_pedestrians[index] = pedestrian
+		var sample := _sample_road_path(path, distance)
+		var point: Vector3 = sample.position
+		var tangent: Vector2 = sample.tangent * direction
+		var position := Vector3(point.x, _terrain_height(point.x, point.z) + 1.0, point.z)
+		var person := pedestrian.node as Node3D
+		if is_instance_valid(person):
+			person.position = position
+			person.look_at(position + Vector3(tangent.x, 0.0, tangent.y), Vector3.UP)
+
 func _simulate_city() -> void:
 	var residents := 0
 	var income := 0
@@ -1994,6 +2455,7 @@ func _simulate_city() -> void:
 	var upkeep := roads.size() * 12 + int(population * 0.1) + 120
 	var balance := income + int(population * 0.35) - upkeep
 	cash += balance
+	_refresh_pedestrian_agents()
 	happiness = clampi(70 + mini(20, zones.size()) - int(roads.size() / 8), 25, 98)
 	_set_status("Экономика: %s%d€ за цикл." % ["+" if balance >= 0 else "", abs(balance)])
 	_update_hud()
@@ -2104,7 +2566,8 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 	body_material.roughness = 0.88
 	var roof_material := StandardMaterial3D.new()
 	roof_material.albedo_color = Color(0.20, 0.23, 0.25) if not gable_roof else [Color(0.27, 0.23, 0.22), Color(0.34, 0.25, 0.21), Color(0.25, 0.29, 0.31)][rng.randi_range(0, 2)]
-	roof_material.roughness = 0.92
+	roof_material.roughness = 0.94
+	roof_material.albedo_texture = roof_texture
 	roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var glass_material := StandardMaterial3D.new()
 	glass_material.albedo_color = Color(0.16, 0.27, 0.34)
@@ -2131,6 +2594,8 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 	body_mesh.size = Vector3(width, body_height, depth)
 	body.mesh = body_mesh
 	body.position.y = body_height * 0.5
+	body_material.albedo_texture = facade_texture
+	body_material.roughness = 0.94
 	body.material_override = body_material
 	architecture.add_child(body)
 
@@ -2275,10 +2740,14 @@ func _make_gable_roof_mesh(width: float, depth: float, roof_height: float) -> Ar
 	var normals := PackedVector3Array()
 	for i in range(vertices.size()):
 		normals.append(Vector3.UP)
+	var uvs := PackedVector2Array()
+	for vertex in vertices:
+		uvs.append(Vector2(vertex.x / maxf(width, 0.001) + 0.5, vertex.z / maxf(depth, 0.001) + 0.5))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -2378,8 +2847,14 @@ func _update_hud() -> void:
 		parcel_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.PARCELS
 	if area_mode_button != null:
 		area_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.AREA
+	if zone_tools_container != null:
+		zone_tools_container.visible = mode == Mode.ZONE
+	if road_picker != null:
+		road_picker.visible = mode == Mode.ROAD
+	if zone_picker != null:
+		zone_picker.visible = mode == Mode.ZONE
 	if stats_label != null:
-		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%" % [cash, population, happiness]
+		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%  |  Авто %d  |  Пешеходы %d" % [cash, population, happiness, traffic_vehicles.size(), walking_pedestrians.size()]
 func _set_status(message: String) -> void:
 	if status_label != null:
 		status_label.text = message

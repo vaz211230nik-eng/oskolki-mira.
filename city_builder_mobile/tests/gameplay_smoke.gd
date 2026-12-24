@@ -80,6 +80,12 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: expected three original map presets")
 		quit(1)
 		return
+	var terrain_surface := game.world_root.get_node("ProceduralTerrain") as MeshInstance3D
+	var terrain_shader := terrain_surface.material_override as ShaderMaterial
+	if terrain_shader == null or terrain_shader.shader.code.find("noise21") < 0:
+		push_error("GAMEPLAY TEST: terrain shader and procedural surface detail are missing")
+		quit(1)
+		return
 	game._choose_map(2)
 	await process_frame
 	if game.active_water_bodies.size() != 2 or not game.world_root.visible:
@@ -145,6 +151,12 @@ func _run_gameplay_checks() -> void:
 	var house_model := sample_house.get_node_or_null("Architecture") as Node3D
 	if house_model == null or house_model.get_node_or_null("Facade") == null or house_model.get_node_or_null("WindowGrid") == null or house_model.get_node_or_null("PitchedRoof") == null:
 		push_error("GAMEPLAY TEST: detached house architecture is missing its facade, windows or pitched roof")
+		quit(1)
+		return
+	var house_facade := house_model.get_node("Facade") as MeshInstance3D
+	var facade_material := house_facade.material_override as StandardMaterial3D
+	if facade_material == null or facade_material.albedo_texture == null:
+		push_error("GAMEPLAY TEST: procedural facade texture is missing")
 		quit(1)
 		return
 	sample_house.queue_free()
@@ -290,6 +302,25 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: rounded road end caps were not generated")
 		quit(1)
 		return
+	if first_road.node.get_node_or_null("SidewalkLeft") == null or first_road.node.get_node_or_null("SidewalkRight") == null:
+		push_error("GAMEPLAY TEST: urban road sidewalks were not generated")
+		quit(1)
+		return
+	if game.traffic_vehicles.is_empty() or game.traffic_root.get_child_count() < 1:
+		push_error("GAMEPLAY TEST: moving road traffic was not spawned")
+		quit(1)
+		return
+	var test_car: Node3D = game.traffic_vehicles[0].node
+	if test_car.get_node_or_null("Body") == null or test_car.get_node_or_null("Cabin") == null or test_car.get_child_count() < 8:
+		push_error("GAMEPLAY TEST: vehicle model is missing its body, cabin or wheels")
+		quit(1)
+		return
+	var car_position_before: Vector3 = test_car.position
+	game._update_traffic(0.65)
+	if test_car.position.distance_to(car_position_before) < 0.1:
+		push_error("GAMEPLAY TEST: vehicle traffic did not advance along the road")
+		quit(1)
+		return
 	var road_direction: Vector2 = Vector2(first_road.end.x - first_road.start.x, first_road.end.z - first_road.start.z).normalized()
 	var road_normal: Vector2 = Vector2(-road_direction.y, road_direction.x)
 	var road_midpoint: Vector3 = first_road.start.lerp(first_road.end, 0.5)
@@ -348,6 +379,10 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: zone mode button did not activate")
 		quit(1)
 		return
+	if not game.zone_tools_container.visible or not game.zone_picker.visible or game.road_picker.visible:
+		push_error("GAMEPLAY TEST: contextual HUD did not show only the zoning tools")
+		quit(1)
+		return
 	if not zoning_guides.visible:
 		push_error("GAMEPLAY TEST: zoning guides did not appear when zone mode was selected")
 		quit(1)
@@ -404,6 +439,18 @@ func _run_gameplay_checks() -> void:
 	var rendered_building: Node3D = visual_parcel.buildings[0]
 	if rendered_building.get_node_or_null("Architecture/Facade") == null or rendered_building.get_node_or_null("Architecture/WindowGrid") == null:
 		push_error("GAMEPLAY TEST: generated building is missing visible architectural meshes")
+		quit(1)
+		return
+	game._refresh_pedestrian_agents()
+	if game.walking_pedestrians.is_empty() or game.pedestrian_root.get_child_count() < 1:
+		push_error("GAMEPLAY TEST: residents and visitors did not appear near developed streets")
+		quit(1)
+		return
+	var test_pedestrian: Node3D = game.walking_pedestrians[0].node
+	var pedestrian_position_before: Vector3 = test_pedestrian.position
+	game._update_traffic(0.65)
+	if test_pedestrian.position.distance_to(pedestrian_position_before) < 0.1:
+		push_error("GAMEPLAY TEST: pedestrians did not move along sidewalks")
 		quit(1)
 		return
 
