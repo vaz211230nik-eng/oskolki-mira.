@@ -25,10 +25,6 @@ func _run_gameplay_checks() -> void:
 	var road_end := Vector3(45.0, game._terrain_height(45.0, 25.0), 25.0)
 	var road_start_screen: Vector2 = game.camera.unproject_position(road_start)
 	var road_end_screen: Vector2 = game.camera.unproject_position(road_end)
-	if game._is_hud_touch(road_start_screen) or game._is_hud_touch(road_end_screen):
-		push_error("GAMEPLAY TEST: construction test points overlap the HUD")
-		quit(1)
-		return
 
 	game.mode = 0
 	game._pointer_down(0, road_start_screen)

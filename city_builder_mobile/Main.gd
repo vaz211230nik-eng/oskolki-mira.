@@ -92,27 +92,19 @@ func _process(delta: float) -> void:
 	if camera_info_label != null:
 		camera_info_label.text = "Координаты: X %+.0f м  Z %+.0f м   |   Масштаб: %.0f м" % [camera_target.x, camera_target.z, camera_distance]
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
+	# Godot's GUI gets the first chance to process input. Only events not
+	# consumed by Buttons, selectors and other controls reach the game here.
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			# UI touches must pass through BOTH press and release so Buttons can emit pressed.
-			if _is_hud_touch(event.position):
-				return
 			_pointer_down(event.index, event.position)
-			get_viewport().set_input_as_handled()
-		else:
-			# Only consume the release when this script owns the active world pointer.
-			if pointers.has(event.index):
-				_pointer_up(event.index, event.position)
-				get_viewport().set_input_as_handled()
+		elif pointers.has(event.index):
+			_pointer_up(event.index, event.position)
 	elif event is InputEventScreenDrag:
 		if pointers.has(event.index):
 			_pointer_move(event.index, event.position)
-			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed and _is_hud_touch(event.position):
-				return
 			if event.pressed:
 				_pointer_down(-1, event.position)
 			else:
@@ -123,10 +115,6 @@ func _input(event: InputEvent) -> void:
 			_zoom_camera(1.12)
 	elif event is InputEventMouseMotion and pointers.has(-1):
 		_pointer_move(-1, event.position)
-
-func _is_hud_touch(screen: Vector2) -> bool:
-	var viewport_height := get_viewport().get_visible_rect().size.y
-	return screen.y < 108.0 or screen.y > viewport_height - 190.0
 
 func _zoom_camera(factor: float) -> void:
 	camera_distance_goal = clampf(camera_distance_goal * factor, 24.0, 420.0)
