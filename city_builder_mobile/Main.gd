@@ -236,7 +236,6 @@ func _set_mode(next_mode: int) -> void:
 	preview_mesh.visible = false
 	match mode:
 		Mode.ROAD:
-			mode_label = null
 			_set_status("Режим дорог: протяните линию от начала до конца.")
 		Mode.ZONE:
 			_set_status("Зонирование: выделите прямоугольный участок произвольного размера.")
@@ -441,7 +440,7 @@ func _make_rectangle(a: Vector3, b: Vector3, y: float, _color: Color) -> ArrayMe
 func _quad_mesh(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([a,b,c,a,c,d])
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([a,d,c,a,c,b])
 	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
