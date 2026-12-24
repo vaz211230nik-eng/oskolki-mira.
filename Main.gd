@@ -1436,11 +1436,21 @@ func _is_resource_spot_clear(point: Vector3, min_distance: float = 2.0) -> bool:
 	return true
 
 func _add_main_build_plot_markers() -> void:
+	var floors: Array[Transform3D] = []
+	var corners: Array[Transform3D] = []
+	var strips: Array[Transform3D] = []
+	var size := 3.5
+	var half := size * 0.5
 	for plot in MAIN_BUILD_PLOT_POINTS:
-		_add_build_plot_marker(world_root, Vector3(plot.x, 0.0, plot.y), 3.5)
-
-func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> void:
-	var floor := MeshInstance3D.new()
+		var center := Vector3(plot.x, 0.0, plot.y)
+		floors.append(Transform3D(Basis(), center + Vector3(0.0, 0.045, 0.0)))
+		for corner_x in [-half, half]:
+			for corner_z in [-half, half]:
+				corners.append(Transform3D(Basis(), center + Vector3(corner_x, 0.14, corner_z)))
+		strips.append(Transform3D(Basis().scaled(Vector3(size, 0.085, 0.12)), center + Vector3(0.0, 0.09, -half)))
+		strips.append(Transform3D(Basis().scaled(Vector3(size, 0.085, 0.12)), center + Vector3(0.0, 0.09, half)))
+		strips.append(Transform3D(Basis().scaled(Vector3(0.12, 0.085, size)), center + Vector3(-half, 0.09, 0.0)))
+		strips.append(Transform3D(Basis().scaled(Vector3(0.12, 0.085, size)), center + Vector3(half, 0.09, 0.0)))
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
 	var floor_material := _new_graphics_material()
@@ -1451,39 +1461,33 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 		floor_material.albedo_texture = paving_texture
 		floor_material.uv1_triplanar = true
 		floor_material.uv1_scale = Vector3(0.32, 0.32, 0.32)
-	floor.mesh = floor_mesh
-	floor.material_override = floor_material
-	floor.position = center + Vector3(0.0, 0.045, 0.0)
-	parent.add_child(floor)
+	_add_multimesh_batch(world_root, floor_mesh, floor_material, floors, "Площадки строительства")
+	var corner_mesh := BoxMesh.new()
+	corner_mesh.size = Vector3(0.18, 0.18, 0.18)
 	var border_material := _new_graphics_material()
 	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
 	border_material.metallic = 0.38
 	border_material.roughness = 0.60
-	var half := size * 0.5
-	for corner_x in [-half, half]:
-		for corner_z in [-half, half]:
-			var marker := MeshInstance3D.new()
-			var marker_mesh := BoxMesh.new()
-			marker_mesh.size = Vector3(0.18, 0.18, 0.18)
-			marker.mesh = marker_mesh
-			marker.material_override = border_material
-			marker.position = center + Vector3(corner_x, 0.14, corner_z)
-			parent.add_child(marker)
-	for edge in range(4):
-		var strip := MeshInstance3D.new()
-		var strip_mesh := BoxMesh.new()
-		strip_mesh.size = Vector3(size, 0.085, 0.12) if edge < 2 else Vector3(0.12, 0.085, size)
-		strip.mesh = strip_mesh
-		strip.material_override = border_material
-		if edge == 0:
-			strip.position = center + Vector3(0, 0.09, -half)
-		elif edge == 1:
-			strip.position = center + Vector3(0, 0.09, half)
-		elif edge == 2:
-			strip.position = center + Vector3(-half, 0.09, 0)
-		else:
-			strip.position = center + Vector3(half, 0.09, 0)
-		parent.add_child(strip)
+	_add_multimesh_batch(world_root, corner_mesh, border_material, corners, "Угловые маркеры площадок")
+	var strip_mesh := BoxMesh.new()
+	strip_mesh.size = Vector3.ONE
+	_add_multimesh_batch(world_root, strip_mesh, border_material, strips, "Рамки площадок")
+
+func _add_multimesh_batch(parent: Node3D, mesh: Mesh, material: Material, transforms: Array[Transform3D], node_name: String) -> void:
+	if transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		multimesh.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multimesh
+	instance.material_override = material
+	parent.add_child(instance)
+
 
 func _update_resource_regen() -> void:
 	for node in resource_nodes:
