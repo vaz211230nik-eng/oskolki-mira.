@@ -6,8 +6,8 @@ const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
 const WATER_LEVEL := -8.0
-const LAKE_CENTER := Vector2(105.0, 82.0)
-const LAKE_RADII := Vector2(82.0, 54.0)
+const LAKE_CENTER := Vector2(70.0, -130.0)
+const LAKE_RADII := Vector2(70.0, 47.0)
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
 	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
@@ -142,19 +142,19 @@ func _build_world() -> void:
 
 func _terrain_height(x: float, z: float) -> float:
 	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
-	var hill_a := 38.0 * exp(-0.5 * (pow((x - 225.0) / 125.0, 2.0) + pow((z + 170.0) / 112.0, 2.0)))
-	var hill_b := 31.0 * exp(-0.5 * (pow((x + 235.0) / 145.0, 2.0) + pow((z + 155.0) / 108.0, 2.0)))
-	var hill_c := 23.0 * exp(-0.5 * (pow((x - 25.0) / 135.0, 2.0) + pow((z - 285.0) / 125.0, 2.0)))
-	var lake_basin := 15.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 98.0, 2.0) + pow((z - LAKE_CENTER.y) / 66.0, 2.0)))
+	var hill_a := 58.0 * exp(-0.5 * (pow((x - 225.0) / 132.0, 2.0) + pow((z + 190.0) / 112.0, 2.0)))
+	var hill_b := 48.0 * exp(-0.5 * (pow((x + 175.0) / 126.0, 2.0) + pow((z + 165.0) / 98.0, 2.0)))
+	var hill_c := 38.0 * exp(-0.5 * (pow((x - 15.0) / 132.0, 2.0) + pow((z - 115.0) / 112.0, 2.0)))
+	var lake_basin := 14.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 86.0, 2.0) + pow((z - LAKE_CENTER.y) / 60.0, 2.0)))
 	return rolling + hill_a + hill_b + hill_c - lake_basin
 
 func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
 	var broad := sin(x * 0.0058 + sin(z * 0.0031)) * 0.5 + cos(z * 0.0064 - sin(x * 0.0028)) * 0.5
 	var patch := sin(x * 0.021 + z * 0.012) * cos(z * 0.018 - x * 0.009)
-	var blend := clampf(0.50 + broad * 0.26 + patch * 0.11, 0.0, 1.0)
-	var color := Color(0.19, 0.32, 0.22).lerp(Color(0.43, 0.52, 0.32), blend)
+	var blend := clampf(0.50 + broad * 0.34 + patch * 0.16, 0.0, 1.0)
+	var color := Color(0.14, 0.27, 0.17).lerp(Color(0.49, 0.60, 0.34), blend)
 	if elevation > 15.0:
-		var rocky := clampf((elevation - 15.0) / 34.0, 0.0, 0.72)
+		var rocky := clampf((elevation - 15.0) / 46.0, 0.0, 0.82)
 		color = color.lerp(Color(0.48, 0.48, 0.43), rocky)
 	return color
 
@@ -164,6 +164,7 @@ func _make_terrain_mesh() -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for z_index in range(subdivisions + 1):
 		for x_index in range(subdivisions + 1):
@@ -175,6 +176,7 @@ func _make_terrain_mesh() -> ArrayMesh:
 			var slope_z := (_terrain_height(x, z + 2.0) - _terrain_height(x, z - 2.0)) / 4.0
 			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
 			colors.append(_terrain_color_at(x, z, height))
+			uvs.append(Vector2(float(x_index) / float(subdivisions) * 32.0, float(z_index) / float(subdivisions) * 32.0))
 	for z_index in range(subdivisions):
 		for x_index in range(subdivisions):
 			var a := z_index * (subdivisions + 1) + x_index
@@ -187,14 +189,32 @@ func _make_terrain_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var terrain_mesh := ArrayMesh.new()
 	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return terrain_mesh
 
+func _make_grass_texture() -> Texture2D:
+	# Small seamless RGBA tile: the vertex colors supply broad land patches,
+	# while this tile adds fine grass grain without a custom mobile shader.
+	var size := 256
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			var u := TAU * float(x) / float(size)
+			var v := TAU * float(y) / float(size)
+			var broad := sin(u * 5.0 + cos(v * 3.0)) * cos(v * 4.0 + sin(u * 2.0))
+			var fine := sin(u * 41.0 + v * 37.0) * cos(v * 29.0 - u * 31.0)
+			var fleck := sin(u * 83.0 - v * 71.0) * cos(v * 61.0 + u * 43.0)
+			var value := 0.88 + broad * 0.07 + fine * 0.045 + fleck * 0.02
+			image.set_pixel(x, y, Color(value * 0.94, value, value * 0.82, 1.0))
+	return ImageTexture.create_from_image(image)
+
 func _make_terrain_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
+	material.albedo_texture = _make_grass_texture()
 	material.roughness = 1.0
 	# Procedural terrain indices use a generated grid; keep both sides visible
 	# on mobile renderers and rely on the explicit upward vertex normals.
@@ -295,12 +315,12 @@ func _add_tree_clusters() -> void:
 	crown_mesh.radius = 2.15
 	crown_mesh.height = 4.2
 	var tree_positions := [
-		Vector2(-175, 20), Vector2(-195, 55), Vector2(-215, 95), Vector2(-180, 125),
-		Vector2(-125, 165), Vector2(-80, 175), Vector2(-45, 205), Vector2(5, 210),
-		Vector2(45, 190), Vector2(195, 95), Vector2(220, 65), Vector2(205, 25),
-		Vector2(170, -15), Vector2(155, -55), Vector2(-180, -80), Vector2(-205, -120),
-		Vector2(185, -135), Vector2(215, -165), Vector2(-155, -190), Vector2(-110, -210),
-		Vector2(10, 245), Vector2(55, 260), Vector2(105, 250), Vector2(145, 230)
+		Vector2(-160, -215), Vector2(-190, -175), Vector2(-205, -125), Vector2(-170, -85),
+		Vector2(-145, -35), Vector2(-95, -18), Vector2(-45, -8), Vector2(5, -12),
+		Vector2(155, -20), Vector2(185, -55), Vector2(205, -95), Vector2(190, -155),
+		Vector2(155, -205), Vector2(115, -235), Vector2(65, -245), Vector2(10, -250),
+		Vector2(-60, -240), Vector2(-115, -225), Vector2(-220, -60), Vector2(225, -125),
+		Vector2(-210, -225), Vector2(-140, 5), Vector2(210, 5), Vector2(235, -185)
 	]
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
