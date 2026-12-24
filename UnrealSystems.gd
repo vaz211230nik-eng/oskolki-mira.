@@ -90,6 +90,10 @@ var surface_material_cache: Dictionary = {}
 var surface_texture_cache: Dictionary = {}
 var production_tick_accumulator := 0.0
 var visual_tick_accumulator := 0.0
+var last_orbit_camera: Camera3D
+var last_orbit_target := Vector3(999999.0, 999999.0, 999999.0)
+var last_orbit_yaw := -9999.0
+var last_orbit_pitch := -9999.0
 
 func _input(event: InputEvent) -> void:
 	if not is_catalog_open() or not is_instance_valid(catalog_scroll):
@@ -146,20 +150,23 @@ func _process(delta: float) -> void:
 		_attach_to_game()
 		return
 	_sync_world()
+	if not bool(game.get("game_started")) or bool(game.get("paused")):
+		return
 	_update_orbit_from_touches()
 	_update_orbit_camera()
 	if is_instance_valid(build_panel):
-		build_panel.visible = is_placing() and bool(game.get("game_started"))
+		build_panel.visible = is_placing()
 	if is_instance_valid(catalog_panel):
-		catalog_panel.visible = not is_placing() and catalog_panel.visible and bool(game.get("game_started"))
+		catalog_panel.visible = not is_placing() and catalog_panel.visible
 	if is_instance_valid(placement_preview):
 		_update_placement_preview()
 	production_tick_accumulator += delta
-	if production_tick_accumulator >= 0.10:
+	if production_tick_accumulator >= 0.25:
 		_tick_production(production_tick_accumulator)
 		production_tick_accumulator = 0.0
 	visual_tick_accumulator += delta
-	if visual_tick_accumulator >= 0.05:
+	var visual_interval := 0.14 if str(game.get("graphics_quality")) == "low" else (0.09 if str(game.get("graphics_quality")) == "balanced" else 0.05)
+	if visual_tick_accumulator >= visual_interval:
 		_tick_building_visuals(visual_tick_accumulator)
 		visual_tick_accumulator = 0.0
 func is_placing() -> bool:
@@ -262,8 +269,10 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var island_plot_offsets := [Vector3.ZERO, Vector3(-3.35, 0.0, 0.0), Vector3(3.35, 0.0, 0.0), Vector3(0.0, 0.0, -3.35), Vector3(0.0, 0.0, 3.35)]
+	var island_plot_centers: Array[Vector3] = []
 	for plot_offset in island_plot_offsets:
-		_add_island_build_plot_marker(island, Vector3(plot_offset.x, 0.32, plot_offset.z), 3.15)
+		island_plot_centers.append(Vector3(plot_offset.x, 0.32, plot_offset.z))
+	_add_island_build_plot_markers_batched(island, island_plot_centers, 3.15)
 	var added_tree_count := 0
 	var attempts := 0
 	while added_tree_count < tree_count and attempts < tree_count * 8:
@@ -299,12 +308,15 @@ func _make_island(center: Vector3, radius: float, seed: int, tree_count: int) ->
 		var pebble_visual := Node3D.new()
 		pebble_visual.name = "Visual"
 		pebble_body.add_child(pebble_visual)
-		var added_rock := bool(game.call("_add_nature_asset_to_parent", pebble_visual, "q-stylized-nature-rock-medium-1", Vector3.ZERO, rng.randf_range(0.38, 0.55), rng.randf_range(0.0, TAU)))
+		var low_quality := str(game.get("graphics_quality")) == "low"
+		var added_rock := false if low_quality else bool(game.call("_add_nature_asset_to_parent", pebble_visual, "q-stylized-nature-rock-medium-1", Vector3.ZERO, rng.randf_range(0.38, 0.55), rng.randf_range(0.0, TAU)))
 		if not added_rock:
 			var fallback_pebble := MeshInstance3D.new()
 			var pebble_mesh := SphereMesh.new()
 			pebble_mesh.radius = 0.3
 			pebble_mesh.height = 0.42
+			pebble_mesh.radial_segments = 8
+			pebble_mesh.rings = 4
 			var pebble_material := StandardMaterial3D.new()
 			pebble_material.albedo_color = Color(0.42, 0.43, 0.40)
 			pebble_mesh.material = pebble_material
@@ -335,8 +347,9 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	body.add_child(visual)
 	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
 	var path := "res://assets/nature/%s.glb" % asset_name
+	var low_quality := str(game.get("graphics_quality")) == "low"
 	var packed := nature_scene_cache.get(path) as PackedScene
-	if packed == null:
+	if packed == null and not low_quality:
 		packed = load(path) as PackedScene
 		if packed != null:
 			nature_scene_cache[path] = packed
@@ -358,13 +371,13 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 		trunk.mesh = trunk_mesh
 		trunk.position.y = 0.48 * scale_factor
 		visual.add_child(trunk)
-		for layer in range(3):
+		for layer in range(1 if low_quality else 3):
 			var crown := MeshInstance3D.new()
 			var crown_mesh := CylinderMesh.new()
 			crown_mesh.top_radius = 0.025 * scale_factor
 			crown_mesh.bottom_radius = (0.52 - layer * 0.065) * scale_factor
 			crown_mesh.height = (0.82 - layer * 0.06) * scale_factor
-			crown_mesh.radial_segments = 9
+			crown_mesh.radial_segments = 7 if low_quality else 9
 			var crown_material := StandardMaterial3D.new()
 			crown_material.albedo_color = Color(rng.randf_range(0.10, 0.16), rng.randf_range(0.30, 0.43), rng.randf_range(0.14, 0.20))
 			crown_material.roughness = 0.92
@@ -381,44 +394,35 @@ func _add_tree(parent: Node3D, position: Vector3, scale_factor: float, rng: Rand
 	parent.add_child(body)
 	game.call("_register_resource_node", body)
 
-func _add_island_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> void:
-	var floor := MeshInstance3D.new()
+func _add_island_build_plot_markers_batched(parent: Node3D, centers: Array[Vector3], size: float) -> void:
+	var floors: Array[Transform3D] = []
+	var corners: Array[Transform3D] = []
+	var strips: Array[Transform3D] = []
+	var half := size * 0.5
+	for center in centers:
+		floors.append(Transform3D(Basis(), center + Vector3(0.0, 0.02, 0.0)))
+		for corner_x in [-half, half]:
+			for corner_z in [-half, half]:
+				corners.append(Transform3D(Basis(), center + Vector3(corner_x, 0.12, corner_z)))
+		strips.append(Transform3D(Basis().scaled(Vector3(size, 0.09, 0.12)), center + Vector3(0.0, 0.09, -half)))
+		strips.append(Transform3D(Basis().scaled(Vector3(size, 0.09, 0.12)), center + Vector3(0.0, 0.09, half)))
+		strips.append(Transform3D(Basis().scaled(Vector3(0.12, 0.09, size)), center + Vector3(-half, 0.09, 0.0)))
+		strips.append(Transform3D(Basis().scaled(Vector3(0.12, 0.09, size)), center + Vector3(half, 0.09, 0.0)))
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
-	floor.mesh = floor_mesh
 	var floor_material := _get_surface_material("stone", Color(0.68, 0.62, 0.48))
-	floor.material_override = floor_material
-	floor.position = center + Vector3(0.0, 0.02, 0.0)
-	parent.add_child(floor)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
-	material.metallic = 0.38
-	material.roughness = 0.62
-	var half := size * 0.5
-	for corner_x in [-half, half]:
-		for corner_z in [-half, half]:
-			var marker := MeshInstance3D.new()
-			var marker_mesh := BoxMesh.new()
-			marker_mesh.size = Vector3(0.18, 0.18, 0.18)
-			marker.mesh = marker_mesh
-			marker.material_override = material
-			marker.position = center + Vector3(corner_x, 0.12, corner_z)
-			parent.add_child(marker)
-	for edge in range(4):
-		var strip := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(size, 0.09, 0.12) if edge < 2 else Vector3(0.12, 0.09, size)
-		strip.mesh = mesh
-		strip.material_override = material
-		if edge == 0:
-			strip.position = center + Vector3(0, 0.09, -half)
-		elif edge == 1:
-			strip.position = center + Vector3(0, 0.09, half)
-		elif edge == 2:
-			strip.position = center + Vector3(-half, 0.09, 0)
-		else:
-			strip.position = center + Vector3(half, 0.09, 0)
-		parent.add_child(strip)
+	game.call("_add_multimesh_batch", parent, floor_mesh, floor_material, floors, "Площадки спутниковых островов")
+	var corner_mesh := BoxMesh.new()
+	corner_mesh.size = Vector3(0.18, 0.18, 0.18)
+	var border_material := game.call("_new_graphics_material") as StandardMaterial3D
+	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
+	border_material.metallic = 0.38
+	border_material.roughness = 0.62
+	game.call("_add_multimesh_batch", parent, corner_mesh, border_material, corners, "Углы площадок спутников")
+	var strip_mesh := BoxMesh.new()
+	strip_mesh.size = Vector3.ONE
+	game.call("_add_multimesh_batch", parent, strip_mesh, border_material, strips, "Рамки площадок спутников")
+
 
 func _update_orbit_from_touches() -> void:
 	if not is_instance_valid(game) or is_placing():
@@ -444,14 +448,20 @@ func _update_orbit_camera() -> void:
 	var candidate = game.get("camera")
 	if not candidate is Camera3D:
 		return
-	camera = candidate
 	var target: Vector3 = game.get("camera_target")
+	if candidate == last_orbit_camera and target.distance_squared_to(last_orbit_target) < 0.0001 and absf(orbit_yaw - last_orbit_yaw) < 0.01 and absf(orbit_pitch - last_orbit_pitch) < 0.01:
+		return
+	camera = candidate
 	var yaw := deg_to_rad(orbit_yaw)
 	var pitch := deg_to_rad(orbit_pitch)
 	var distance := 34.0
 	var offset := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
 	camera.global_position = target + offset
 	camera.look_at(target, Vector3.UP)
+	last_orbit_camera = camera
+	last_orbit_target = target
+	last_orbit_yaw = orbit_yaw
+	last_orbit_pitch = orbit_pitch
 func _build_placement_ui() -> void:
 	if not is_instance_valid(game) or not is_instance_valid(game.get("ui_layer")):
 		return
@@ -1398,6 +1408,11 @@ func _add_sphere_part(parent: Node3D, position: Vector3, radius: float, color: C
 	part.position = position
 	parent.add_child(part)
 	return part
+
+func apply_texture_filter(filter_mode: int) -> void:
+	for material_variant in surface_material_cache.values():
+		if material_variant is BaseMaterial3D:
+			(material_variant as BaseMaterial3D).texture_filter = filter_mode
 
 func _get_surface_material(surface: String, color: Color) -> StandardMaterial3D:
 	var key := surface + "_" + color.to_html(true)

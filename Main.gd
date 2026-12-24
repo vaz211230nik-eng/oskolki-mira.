@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_VERSION := "1.2.0"
+const GAME_VERSION := "1.3.0"
 const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
@@ -33,6 +33,16 @@ const BUILD_NAMES := {
 	"quarry":"Каменоломня","market":"Торговая пристань","lighthouse":"Маяк"
 }
 
+const TUTORIAL_STEPS := [
+	{"title":"УПРАВЛЕНИЕ КАМЕРОЙ","body":"Перетаскивайте палец по экрану, чтобы перемещать обзор вокруг острова. Двумя пальцами можно менять угол и масштаб. На компьютере используйте колесо мыши для приближения и отдаления. Короткое касание объекта собирает ресурс, а движение пальца перемещает камеру."},
+	{"title":"СБОР РЕСУРСОВ","body":"Касайтесь деревьев, кустов с ягодами, каменных выходов, железных жил и кристаллов. За один сбор вы получаете древесину, еду, камень, железо или кристаллы. У каждого участка несколько запасов; истощённый участок восстановится через 120 секунд игрового времени."},
+	{"title":"СТРОИТЕЛЬСТВО","body":"Откройте «СТРОИТЬ», выберите категорию и здание. Перемещайте полупрозрачную модель на площадку с золотой рамкой. Кнопкой «ПОВОРОТ» меняйте ориентацию, затем нажмите «ПОСТРОИТЬ». Если площадка подсвечена красным, выберите другое место."},
+	{"title":"ЭКОНОМИКА И ПРОИЗВОДСТВО","body":"Запасы ресурсов и состояние жителей видны в верхней панели. Производственные здания постепенно накапливают продукцию и автоматически пополняют ваши запасы. В начале каждого игрового дня казна получает налоги, а жители потребляют провиант. Кнопка «ЭКОНОМ.» открывает справочник с цифрами и советами."},
+	{"title":"ТОРГОВЛЯ И ЭКСПЕДИЦИИ","body":"Постройте пристань, чтобы открыть торговлю и флот. Обменивайте излишки ресурсов на монеты и отправляйте корабли за материалами и редкими кристаллами. Экспедиции продолжаются, даже когда игра закрыта. Развивайте поселение постепенно и следите за запасом еды."},
+	{"title":"СОХРАНЕНИЕ И ПОМОЩЬ","body":"Игра автоматически сохраняет важные изменения. Через меню «ПАУЗА» можно сохранить прогресс вручную, открыть настройки или повторить обучение. В справочнике экономики собраны затраты, скорость производства, обмен и маршруты экспедиций."}
+]
+
+
 var wood := STARTING_WOOD
 var stone := 0
 var iron := 0
@@ -62,11 +72,23 @@ var music_volume := 0.42
 var sfx_volume := 0.72
 var music_enabled := true
 var sfx_enabled := true
+var tutorial_completed := false
+var tutorial_overlay: Control
+var tutorial_step_label: Label
+var tutorial_body_label: Label
+var tutorial_next_button: Button
+var tutorial_step := 0
+var resource_regen_accumulator := 0.0
+var grass_batch_transforms: Array[Transform3D] = []
+var flower_stem_transforms: Array[Transform3D] = []
+var flower_head_transforms: Array[Transform3D] = []
+var flower_head_colors: Array[Color] = []
 var graphics_quality := "balanced"
 var texture_quality := "medium"
 var lighting_update_timer := 0.0
 var water_surface: MeshInstance3D
 var water_shader_material: ShaderMaterial
+var water_simple_material: StandardMaterial3D
 var terrain_texture_cache: Dictionary = {}
 var graphics_materials: Array[BaseMaterial3D] = []
 
@@ -146,14 +168,19 @@ func _process(delta: float) -> void:
 		lighting_update_timer = 0.0
 		_update_ambient_lighting()
 	if is_instance_valid(action_bar_ui):
-		action_bar_ui.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
-	if is_instance_valid(camera_help_label):
+		var action_bar_visible := not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
+		if action_bar_ui.visible != action_bar_visible:
+			action_bar_ui.visible = action_bar_visible
+	if is_instance_valid(camera_help_label) and camera_help_label.visible:
 		camera_help_label.visible = false
 	if not game_started or paused:
 		return
 	play_time += delta
 	day_clock += delta
-	_update_resource_regen()
+	resource_regen_accumulator += delta
+	if resource_regen_accumulator >= 0.5:
+		_update_resource_regen()
+		resource_regen_accumulator = 0.0
 	if expedition_active:
 		expedition_remaining = maxf(0.0, expedition_remaining - delta)
 		expedition_save_clock += delta
@@ -316,7 +343,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 			if _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3((i - 1) * 0.55, 0.0, rng.randf_range(-0.18, 0.18)), rock_scale, rng.randf_range(0.0, TAU)):
 				loaded_models += 1
 		if kind == "iron":
-			for i in range(3):
+			for i in range(0 if graphics_quality == "low" else 3):
 				var ore := MeshInstance3D.new()
 				var ore_mesh := CylinderMesh.new()
 				ore_mesh.top_radius = 0.025
@@ -966,39 +993,20 @@ func _add_world_detail() -> void:
 	water_surface = water
 	var water_mesh := PlaneMesh.new()
 	water_mesh.size = Vector2(180,180)
-	water_mesh.subdivide_width = 24
-	water_mesh.subdivide_depth = 24
+	var water_subdivisions := 8 if graphics_quality == "low" else (14 if graphics_quality == "balanced" else 24)
+	water_mesh.subdivide_width = water_subdivisions
+	water_mesh.subdivide_depth = water_subdivisions
 	water.mesh = water_mesh
 	water.position = Vector3(0,-2.35,0)
-	var water_shader := Shader.new()
-	water_shader.code = """
-shader_type spatial;
-render_mode cull_back, depth_draw_opaque;
-uniform vec4 deep_tint : source_color = vec4(0.018, 0.105, 0.20, 1.0);
-uniform vec4 shallow_tint : source_color = vec4(0.055, 0.39, 0.43, 1.0);
-uniform vec4 sun_glint : source_color = vec4(0.72, 0.86, 0.78, 1.0);
-void vertex() {
-	float a = sin(VERTEX.x * 0.19 + TIME * 0.72) * 0.075;
-	float b = cos(VERTEX.z * 0.23 - TIME * 0.57) * 0.045;
-	float c = sin((VERTEX.x + VERTEX.z) * 0.11 + TIME * 0.38) * 0.035;
-	VERTEX.y += a + b + c;
-}
-void fragment() {
-	vec2 p = UV * 34.0;
-	float wave_a = sin(p.x * 1.1 + TIME * 0.42);
-	float wave_b = cos(p.y * 1.35 - TIME * 0.34);
-	float ripples = smoothstep(-0.2, 0.9, (wave_a + wave_b) * 0.5);
-	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, 0.30 + ripples * 0.32);
-	ALBEDO += sun_glint.rgb * fresnel * 0.12;
-	ROUGHNESS = 0.19;
-	METALLIC = 0.18;
-	SPECULAR = 0.88;
-}
-"""
-	water_shader_material = ShaderMaterial.new()
-	water_shader_material.shader = water_shader
-	water.material_override = water_shader_material
+	if graphics_quality == "high":
+		water_shader_material = _create_water_shader_material()
+		water.material_override = water_shader_material
+	else:
+		water_simple_material = _new_graphics_material()
+		water_simple_material.albedo_color = Color(0.035, 0.22, 0.31) if graphics_quality == "low" else Color(0.045, 0.30, 0.39)
+		water_simple_material.roughness = 0.46
+		water_simple_material.metallic = 0.04
+		water.material_override = water_simple_material
 	world_root.add_child(water)
 	var sand := Color(0.67,0.55,0.36)
 	_add_box("Песчаный берег",Vector3(0,-0.02,-15.7),Vector3(40,0.10,0.55),sand,false)
@@ -1015,7 +1023,11 @@ void fragment() {
 		var tree_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(tree_pos, 2.7) and _is_resource_spot_clear(tree_pos, 2.3):
 			_add_decorative_tree(tree_pos, rng.randf_range(0.82, 1.18))
-	for i in range(0 if graphics_quality == "low" else (12 if graphics_quality == "balanced" else 32)):
+	grass_batch_transforms.clear()
+	flower_stem_transforms.clear()
+	flower_head_transforms.clear()
+	flower_head_colors.clear()
+	for i in range(5 if graphics_quality == "low" else (12 if graphics_quality == "balanced" else 22)):
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.05,rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(p, 2.4):
 			_add_grass_clump(p)
@@ -1031,6 +1043,7 @@ void fragment() {
 		var rock_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(rock_pos, 2.7) and _is_resource_spot_clear(rock_pos, 2.0):
 			_add_decorative_rock(rock_pos)
+	_flush_decorative_multimeshes()
 
 func _add_special_resource(kind: String, pos: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -1057,7 +1070,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 				leaf.mesh = mesh
 				leaf.position = Vector3(rng.randf_range(-0.4,0.4),rng.randf_range(0.25,0.58),rng.randf_range(-0.4,0.4))
 				visual.add_child(leaf)
-		for i in range(9):
+		for i in range(4 if graphics_quality == "low" else 9):
 			var berry := MeshInstance3D.new()
 			var mesh := SphereMesh.new()
 			mesh.radius = 0.075
@@ -1068,7 +1081,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 			berry.position = Vector3(rng.randf_range(-0.42,0.42),rng.randf_range(0.35,0.68),rng.randf_range(-0.42,0.42))
 			visual.add_child(berry)
 	else:
-		for i in range(4):
+		for i in range(2 if graphics_quality == "low" else 4):
 			var crystal := MeshInstance3D.new()
 			var mesh := CylinderMesh.new()
 			mesh.top_radius = 0.0
@@ -1171,20 +1184,79 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	resource_nodes.append(body)
 
 func _add_grass_clump(pos: Vector3) -> void:
-	if _spawn_nature_asset("q-stylized-nature-grass-common-short", pos, rng.randf_range(0.62, 0.9), rng.randf_range(0.0, TAU), 2):
-		return
 	for i in range(3):
-		var blade := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.045,rng.randf_range(0.2,0.38),0.035)
-		var mat := _new_graphics_material()
-		mat.albedo_color = Color(0.19,rng.randf_range(0.35,0.52),0.15)
-		mesh.material = mat
-		blade.mesh = mesh
-		blade.position = pos+Vector3(rng.randf_range(-0.1,0.1),mesh.size.y*0.5,rng.randf_range(-0.1,0.1))
-		blade.rotation.z = rng.randf_range(-0.25,0.25)
-		blade.set_meta("graphics_detail_level", 2)
-		world_root.add_child(blade)
+		var height := rng.randf_range(0.22, 0.38)
+		var offset := Vector3(rng.randf_range(-0.10, 0.10), height * 0.5, rng.randf_range(-0.10, 0.10))
+		var basis := Basis().scaled(Vector3(1.0, height, 1.0)).rotated(Vector3.UP, rng.randf_range(0.0, TAU))
+		basis = basis.rotated(Vector3.FORWARD, rng.randf_range(-0.25, 0.25))
+		grass_batch_transforms.append(Transform3D(basis, pos + offset))
+
+func _add_small_flower(pos: Vector3) -> void:
+	var flower_scale := rng.randf_range(0.85, 1.15)
+	flower_stem_transforms.append(Transform3D(Basis(), pos + Vector3(0, 0.16, 0)))
+	flower_head_transforms.append(Transform3D(Basis().scaled(Vector3.ONE * flower_scale), pos + Vector3(0, 0.36, 0)))
+	flower_head_colors.append([Color(0.95,0.82,0.44), Color(0.91,0.54,0.66), Color(0.85,0.89,0.82)][rng.randi_range(0, 2)])
+
+func _flush_decorative_multimeshes() -> void:
+	if not grass_batch_transforms.is_empty():
+		var grass_mesh := BoxMesh.new()
+		grass_mesh.size = Vector3(0.045, 1.0, 0.035)
+		var grass_material := _new_graphics_material()
+		grass_material.albedo_color = Color(0.19, 0.42, 0.17)
+		grass_material.roughness = 0.96
+		grass_mesh.material = grass_material
+		var grass_multi := MultiMesh.new()
+		grass_multi.transform_format = MultiMesh.TRANSFORM_3D
+		grass_multi.mesh = grass_mesh
+		grass_multi.instance_count = grass_batch_transforms.size()
+		for i in range(grass_batch_transforms.size()):
+			grass_multi.set_instance_transform(i, grass_batch_transforms[i])
+		var grass_instance := MultiMeshInstance3D.new()
+		grass_instance.name = "Батч травы"
+		grass_instance.multimesh = grass_multi
+		world_root.add_child(grass_instance)
+	if not flower_stem_transforms.is_empty():
+		var stem_mesh := CylinderMesh.new()
+		stem_mesh.top_radius = 0.015
+		stem_mesh.bottom_radius = 0.025
+		stem_mesh.height = 0.32
+		stem_mesh.radial_segments = 5
+		var stem_material := _new_graphics_material()
+		stem_material.albedo_color = Color(0.18, 0.36, 0.16)
+		stem_material.roughness = 0.95
+		stem_mesh.material = stem_material
+		var stems := MultiMesh.new()
+		stems.transform_format = MultiMesh.TRANSFORM_3D
+		stems.mesh = stem_mesh
+		stems.instance_count = flower_stem_transforms.size()
+		for i in range(flower_stem_transforms.size()):
+			stems.set_instance_transform(i, flower_stem_transforms[i])
+		var stem_instance := MultiMeshInstance3D.new()
+		stem_instance.name = "Батч стеблей"
+		stem_instance.multimesh = stems
+		world_root.add_child(stem_instance)
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.11
+		head_mesh.height = 0.11
+		head_mesh.radial_segments = 6
+		head_mesh.rings = 3
+		var head_material := _new_graphics_material()
+		head_material.vertex_color_use_as_albedo = true
+		head_material.roughness = 0.9
+		head_mesh.material = head_material
+		var heads := MultiMesh.new()
+		heads.transform_format = MultiMesh.TRANSFORM_3D
+		heads.use_colors = true
+		heads.mesh = head_mesh
+		heads.instance_count = flower_head_transforms.size()
+		for i in range(flower_head_transforms.size()):
+			heads.set_instance_transform(i, flower_head_transforms[i])
+			heads.set_instance_color(i, flower_head_colors[i])
+		var head_instance := MultiMeshInstance3D.new()
+		head_instance.name = "Батч цветков"
+		head_instance.multimesh = heads
+		world_root.add_child(head_instance)
+
 
 func _add_small_bush(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -1199,7 +1271,7 @@ func _add_small_bush(pos: Vector3) -> void:
 	body.add_child(visual)
 	var bush_scale := rng.randf_range(0.48, 0.72)
 	if graphics_quality == "low" or not _add_nature_asset_to_parent(visual, "q-stylized-nature-bush-common", Vector3.ZERO, bush_scale, rng.randf_range(0.0, TAU)):
-		for i in range(3):
+		for i in range(1 if graphics_quality == "low" else 3):
 			var leaf := MeshInstance3D.new()
 			var mesh := SphereMesh.new()
 			mesh.radius = rng.randf_range(0.2, 0.32)
@@ -1210,7 +1282,7 @@ func _add_small_bush(pos: Vector3) -> void:
 			leaf.mesh = mesh
 			leaf.position = Vector3(rng.randf_range(-0.22, 0.22), mesh.radius * 0.7, rng.randf_range(-0.22, 0.22))
 			visual.add_child(leaf)
-	for i in range(3 if graphics_quality == "low" else 5):
+	for i in range(2 if graphics_quality == "low" else 5):
 		var berry := MeshInstance3D.new()
 		var berry_mesh := SphereMesh.new()
 		berry_mesh.radius = 0.065
@@ -1260,31 +1332,6 @@ func _add_decorative_rock(pos: Vector3) -> void:
 	body.add_child(collision)
 	world_root.add_child(body)
 	resource_nodes.append(body)
-
-func _add_small_flower(pos: Vector3) -> void:
-	var stem := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.015
-	sm.bottom_radius = 0.025
-	sm.height = 0.32
-	var smat := _new_graphics_material()
-	smat.albedo_color = Color(0.18,0.36,0.16)
-	sm.material = smat
-	stem.mesh = sm
-	stem.position = pos+Vector3(0,0.16,0)
-	stem.set_meta("graphics_detail_level", 2)
-	world_root.add_child(stem)
-	var head := MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.11
-	fm.height = 0.11
-	var fmat := _new_graphics_material()
-	fmat.albedo_color = [Color(0.95,0.82,0.44),Color(0.91,0.54,0.66),Color(0.85,0.89,0.82)][rng.randi_range(0,2)]
-	fm.material = fmat
-	head.mesh = fm
-	head.position = pos+Vector3(0,0.36,0)
-	head.set_meta("graphics_detail_level", 2)
-	world_root.add_child(head)
 
 func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
 	for i in range(7):
@@ -1336,11 +1383,21 @@ func _is_resource_spot_clear(point: Vector3, min_distance: float = 2.0) -> bool:
 	return true
 
 func _add_main_build_plot_markers() -> void:
+	var floors: Array[Transform3D] = []
+	var corners: Array[Transform3D] = []
+	var strips: Array[Transform3D] = []
+	var size := 3.5
+	var half := size * 0.5
 	for plot in MAIN_BUILD_PLOT_POINTS:
-		_add_build_plot_marker(world_root, Vector3(plot.x, 0.0, plot.y), 3.5)
-
-func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> void:
-	var floor := MeshInstance3D.new()
+		var center := Vector3(plot.x, 0.0, plot.y)
+		floors.append(Transform3D(Basis(), center + Vector3(0.0, 0.045, 0.0)))
+		for corner_x in [-half, half]:
+			for corner_z in [-half, half]:
+				corners.append(Transform3D(Basis(), center + Vector3(corner_x, 0.14, corner_z)))
+		strips.append(Transform3D(Basis().scaled(Vector3(size, 0.085, 0.12)), center + Vector3(0.0, 0.09, -half)))
+		strips.append(Transform3D(Basis().scaled(Vector3(size, 0.085, 0.12)), center + Vector3(0.0, 0.09, half)))
+		strips.append(Transform3D(Basis().scaled(Vector3(0.12, 0.085, size)), center + Vector3(-half, 0.09, 0.0)))
+		strips.append(Transform3D(Basis().scaled(Vector3(0.12, 0.085, size)), center + Vector3(half, 0.09, 0.0)))
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
 	var floor_material := _new_graphics_material()
@@ -1351,39 +1408,33 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 		floor_material.albedo_texture = paving_texture
 		floor_material.uv1_triplanar = true
 		floor_material.uv1_scale = Vector3(0.32, 0.32, 0.32)
-	floor.mesh = floor_mesh
-	floor.material_override = floor_material
-	floor.position = center + Vector3(0.0, 0.045, 0.0)
-	parent.add_child(floor)
+	_add_multimesh_batch(world_root, floor_mesh, floor_material, floors, "Площадки строительства")
+	var corner_mesh := BoxMesh.new()
+	corner_mesh.size = Vector3(0.18, 0.18, 0.18)
 	var border_material := _new_graphics_material()
 	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
 	border_material.metallic = 0.38
 	border_material.roughness = 0.60
-	var half := size * 0.5
-	for corner_x in [-half, half]:
-		for corner_z in [-half, half]:
-			var marker := MeshInstance3D.new()
-			var marker_mesh := BoxMesh.new()
-			marker_mesh.size = Vector3(0.18, 0.18, 0.18)
-			marker.mesh = marker_mesh
-			marker.material_override = border_material
-			marker.position = center + Vector3(corner_x, 0.14, corner_z)
-			parent.add_child(marker)
-	for edge in range(4):
-		var strip := MeshInstance3D.new()
-		var strip_mesh := BoxMesh.new()
-		strip_mesh.size = Vector3(size, 0.085, 0.12) if edge < 2 else Vector3(0.12, 0.085, size)
-		strip.mesh = strip_mesh
-		strip.material_override = border_material
-		if edge == 0:
-			strip.position = center + Vector3(0, 0.09, -half)
-		elif edge == 1:
-			strip.position = center + Vector3(0, 0.09, half)
-		elif edge == 2:
-			strip.position = center + Vector3(-half, 0.09, 0)
-		else:
-			strip.position = center + Vector3(half, 0.09, 0)
-		parent.add_child(strip)
+	_add_multimesh_batch(world_root, corner_mesh, border_material, corners, "Угловые маркеры площадок")
+	var strip_mesh := BoxMesh.new()
+	strip_mesh.size = Vector3.ONE
+	_add_multimesh_batch(world_root, strip_mesh, border_material, strips, "Рамки площадок")
+
+func _add_multimesh_batch(parent: Node3D, mesh: Mesh, material: Material, transforms: Array[Transform3D], node_name: String) -> void:
+	if transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		multimesh.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multimesh
+	instance.material_override = material
+	parent.add_child(instance)
+
 
 func _update_resource_regen() -> void:
 	for node in resource_nodes:
@@ -1674,6 +1725,7 @@ func _start_new_game() -> void:
 	_update_ui()
 	_show_message("Вы прибыли на остров. Соберите первые ресурсы и восстановите поселение.")
 	_save_game(false)
+	call_deferred("_open_tutorial_if_needed")
 
 func _continue_game() -> void:
 	if not _load_game():
@@ -1690,6 +1742,7 @@ func _continue_game() -> void:
 	_update_quest()
 	_update_ui()
 	_show_message("Сохранение загружено. Продолжайте развитие острова.")
+	call_deferred("_open_tutorial_if_needed")
 
 func _rebuild_world() -> void:
 	if is_instance_valid(world_root): world_root.queue_free()
@@ -1701,6 +1754,7 @@ func _rebuild_world() -> void:
 			child.queue_free()
 	water_surface = null
 	water_shader_material = null
+	water_simple_material = null
 	resource_nodes.clear()
 	graphics_materials.clear()
 	_build_world()
@@ -1715,6 +1769,7 @@ func _open_pause_menu() -> void:
 	var column: VBoxContainer = ui.column
 	_menu_button(column,"Продолжить",Callable(self,"_close_pause_menu"))
 	_menu_button(column,"Сохранить игру",Callable(self,"_manual_save"))
+	_menu_button(column,"Обучение",Callable(self,"_open_tutorial"))
 	_menu_button(column,"Настройки",Callable(self,"_open_settings_from_pause"))
 	_menu_button(column,"В главное меню",Callable(self,"_return_to_menu"))
 
@@ -2256,23 +2311,138 @@ func _open_economy_guide() -> void:
 	paused = true
 	var ui := _make_overlay("ЭКОНОМИКА И РЕСУРСЫ")
 	economy_overlay = ui.overlay
-	ui.panel.custom_minimum_size = Vector2(500, 410)
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	ui.panel.custom_minimum_size = Vector2(minf(viewport_size.x * 0.94, 760.0), minf(viewport_size.y * 0.90, 460.0))
 	var column: VBoxContainer = ui.column
+	var intro := Label.new()
+	intro.text = "Краткий справочник по сбору, производству и торговле"
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", 11)
+	intro.add_theme_color_override("font_color", Color(0.72, 0.83, 0.79))
+	column.add_child(intro)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
-	var guide := Label.new()
-	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	guide.add_theme_font_size_override("font_size", 13)
-	guide.text = "СБОР РЕСУРСОВ\nДеревья: +12 древесины за нажатие, 8 сборов с участка.\nКусты с ягодами: +10 еды, 6 сборов.\nКаменные выходы: +9 камня, 7 сборов.\nЖелезные жилы: +6 железа, 5 сборов.\nКристаллы: +2 кристалла, 3 сбора. После полного сбора участок восстанавливается через 120 секунд.\n\nПРОИЗВОДСТВО\nЛесопилка: +2 древесины каждые 8 секунд.\nКаменоломня: +1 камень каждые 12 секунд.\nФерма: +3 еды каждые 10 секунд.\nЖелезный рудник: +2 железа каждые 25 секунд.\nКузница: расходует 1 железо и даёт 8 монет каждые 32 секунды.\nРыбацкая хижина: +4 монеты каждые 16 секунд. Торговые ряды: +5 монет каждые 22 секунды. Таверна: +8 монет каждые 30 секунд. Пристань: +2 монеты каждые 35 секунд.\n\nМОНЕТЫ И ОБМЕН\nКазна получает +2 монеты в начале каждого игрового дня за налоги поселения. На торговой пристани можно продать 10 еды за 4 монеты, 10 дерева за 6, 10 камня за 8 или 5 железа за 15 монет.\n\nМОРСКИЕ ЭКСПЕДИЦИИ\nПосле строительства пристани открывается флот. Разведка берега: 8 провианта и 6 дерева, 1:15, награда 12 камня и 14 монет. Затонувший караван: 12 провианта и 10 дерева, 2:05, награда 10 железа и 20 монет. Кристальный риф: 18 провианта и 14 дерева, 3:00, награда 3 кристалла и 30 монет. Пока корабль в море, время идёт; рейс сохраняется при выходе из игры.\n\nСОВЕТ\nСначала добывайте железо вручную, затем стройте рудник. Когда запас железа стабилен, кузница превратит его в постоянный доход. Для маяка после первой экспедиции потребуется 42 дерева, 38 камня, 4 кристалла и 30 монет. Производственные здания размещайте на отмеченных квадратных площадках."
-	scroll.add_child(guide)
-	_menu_button(column,"Вернуться в игру",Callable(self,"_close_economy_guide"),Vector2(300,40))
+	var grid := GridContainer.new()
+	grid.columns = 2 if viewport_size.x >= 620.0 else 1
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	_add_economy_card(grid, "СБОР РЕСУРСОВ", "Деревья — +12 древесины за нажатие, 8 сборов.\nЯгодные кусты — +10 еды, 6 сборов.\nКаменные выходы — +9 камня, 7 сборов.\nЖелезные жилы — +6 железа, 5 сборов.\nКристаллы — +2 кристалла, 3 сбора.\nИстощённые участки восстанавливаются через 120 секунд.")
+	_add_economy_card(grid, "ПРОИЗВОДСТВО", "Лесопилка: +2 дерева / 8 сек.\nКаменоломня: +1 камень / 12 сек.\nФерма: +3 еды / 10 сек.\nРудник: +2 железа / 25 сек.\nМастерская: +3 дерева / 24 сек.\nЛекарственный сад: +2 еды / 22 сек.\nОбсерватория: +1 кристалл / 75 сек.")
+	_add_economy_card(grid, "МОНЕТЫ И ПОСЕЛЕНИЕ", "Казна получает +2 монеты в начале каждого игрового дня.\nРыбацкая хижина: +4 монеты / 16 сек.\nТорговые ряды: +5 / 22 сек.\nТаверна: +8 / 30 сек.\nПристань: +2 / 35 сек.\nВерфь: +4 / 35 сек.\nКузница тратит 1 железо и даёт 8 монет / 32 сек.\nДома увеличивают вместимость и привлекают жителей.")
+	_add_economy_card(grid, "ОБМЕН НА ПРИСТАНИ", "10 еды → 5 дерева или 4 монеты.\n10 дерева → 5 камня или 6 монет.\n5 камня → 1 кристалл.\n2 кристалла → 12 дерева.\n10 камня → 8 монет.\n5 железа → 15 монет.\nОставляйте материалы для строительства и экспедиций.")
+	_add_economy_card(grid, "МОРСКИЕ ЭКСПЕДИЦИИ", "Разведка берега: 8 провианта и 6 дерева, 1:15. Награда — 12 камня и 14 монет.\nЗатонувший караван: 12 провианта и 10 дерева, 2:05. Награда — 10 железа и 20 монет.\nКристальный риф: 18 провианта и 14 дерева, 3:00. Награда — 3 кристалла и 30 монет.\nЗа дальним горизонтом (после верфи): 26 провианта и 22 дерева, 4:00. Награда — 14 железа, 4 кристалла и 55 монет. Верфь сокращает время всех рейсов на 20%.")
+	_add_economy_card(grid, "ПЛАН РАЗВИТИЯ", "Сначала собирайте дерево, камень и железо вручную. Постройте ферму, чтобы покрывать ежедневное потребление еды. Затем развивайте рудник и кузницу для монет. Перед экспедицией проверьте запас провианта. Для маяка нужны 42 дерева, 38 камня, 4 кристалла и 30 монет. Производственные здания размещаются на площадках с золотой рамкой.")
+	_menu_button(column, "Вернуться в игру", Callable(self, "_close_economy_guide"), Vector2(300, 40))
+
+func _add_economy_card(parent: GridContainer, heading: String, description: String) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.055, 0.12, 0.14, 0.98)
+	style.border_color = Color(0.34, 0.56, 0.51, 0.88)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(11)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", style)
+	parent.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	card.add_child(content)
+	var title := Label.new()
+	title.text = heading
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color(0.96, 0.82, 0.54))
+	content.add_child(title)
+	var body := Label.new()
+	body.text = description
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_font_size_override("font_size", 11)
+	body.add_theme_color_override("font_color", Color(0.86, 0.90, 0.84))
+	content.add_child(body)
 
 func _close_economy_guide() -> void:
 	if is_instance_valid(economy_overlay):
 		economy_overlay.queue_free()
 		economy_overlay = null
 	paused = false
+
+func _open_tutorial() -> void:
+	if not game_started:
+		return
+	if is_instance_valid(pause_overlay):
+		pause_overlay.queue_free()
+		pause_overlay = null
+	if is_instance_valid(tutorial_overlay):
+		tutorial_overlay.queue_free()
+	paused = true
+	tutorial_step = 0
+	var ui := _make_overlay("ОБУЧЕНИЕ")
+	tutorial_overlay = ui.overlay
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	ui.panel.custom_minimum_size = Vector2(minf(viewport_size.x * 0.92, 620.0), minf(viewport_size.y * 0.88, 420.0))
+	var column: VBoxContainer = ui.column
+	tutorial_step_label = Label.new()
+	tutorial_step_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tutorial_step_label.add_theme_font_size_override("font_size", 10)
+	tutorial_step_label.add_theme_color_override("font_color", Color(0.68, 0.80, 0.75))
+	column.add_child(tutorial_step_label)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	tutorial_body_label = Label.new()
+	tutorial_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tutorial_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tutorial_body_label.add_theme_font_size_override("font_size", 14)
+	tutorial_body_label.add_theme_color_override("font_color", Color(0.91, 0.92, 0.84))
+	scroll.add_child(tutorial_body_label)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 8)
+	column.add_child(buttons)
+	_menu_button(buttons, "Пропустить", Callable(self, "_finish_tutorial"), Vector2(130, 42))
+	tutorial_next_button = _menu_button(buttons, "Далее", Callable(self, "_tutorial_next"), Vector2(160, 42))
+	_update_tutorial_step()
+
+func _update_tutorial_step() -> void:
+	if tutorial_step_label == null or tutorial_body_label == null or tutorial_next_button == null:
+		return
+	var data: Dictionary = TUTORIAL_STEPS[clampi(tutorial_step, 0, TUTORIAL_STEPS.size() - 1)]
+	tutorial_step_label.text = "ШАГ %d ИЗ %d  •  %s" % [tutorial_step + 1, TUTORIAL_STEPS.size(), str(data.title)]
+	tutorial_body_label.text = str(data.body)
+	tutorial_next_button.text = "Завершить" if tutorial_step >= TUTORIAL_STEPS.size() - 1 else "Далее"
+
+func _tutorial_next() -> void:
+	if tutorial_step < TUTORIAL_STEPS.size() - 1:
+		tutorial_step += 1
+		_update_tutorial_step()
+	else:
+		_finish_tutorial()
+
+func _finish_tutorial() -> void:
+	tutorial_completed = true
+	_save_settings()
+	if is_instance_valid(tutorial_overlay):
+		tutorial_overlay.queue_free()
+	tutorial_overlay = null
+	tutorial_step_label = null
+	tutorial_body_label = null
+	tutorial_next_button = null
+	paused = false
+	_show_message("Обучение завершено. Его можно повторить через меню паузы.")
+
+func _open_tutorial_if_needed() -> void:
+	if not tutorial_completed and game_started:
+		_open_tutorial()
 
 func _open_settings_from_game() -> void:
 	paused = true
@@ -2513,6 +2683,7 @@ func _load_settings() -> void:
 		sfx_enabled = bool(cfg.get_value("audio","sfx_enabled",true))
 		graphics_quality = str(cfg.get_value("video","graphics_quality","balanced"))
 		texture_quality = str(cfg.get_value("video","texture_quality","medium"))
+		tutorial_completed = bool(cfg.get_value("general","tutorial_completed",false))
 	if not ["low", "balanced", "high"].has(graphics_quality): graphics_quality = "balanced"
 	if not ["low", "medium", "high"].has(texture_quality): texture_quality = "medium"
 
@@ -2526,35 +2697,75 @@ func _on_texture_quality_selected(index: int) -> void:
 	_apply_graphics_settings()
 	_save_settings()
 
+func _create_water_shader_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """ 
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform vec4 deep_tint : source_color = vec4(0.018, 0.105, 0.20, 1.0);
+uniform vec4 shallow_tint : source_color = vec4(0.055, 0.39, 0.43, 1.0);
+uniform vec4 sun_glint : source_color = vec4(0.72, 0.86, 0.78, 1.0);
+void vertex() {
+	float a = sin(VERTEX.x * 0.19 + TIME * 0.72) * 0.075;
+	float b = cos(VERTEX.z * 0.23 - TIME * 0.57) * 0.045;
+	float c = sin((VERTEX.x + VERTEX.z) * 0.11 + TIME * 0.38) * 0.035;
+	VERTEX.y += a + b + c;
+}
+void fragment() {
+	vec2 p = UV * 34.0;
+	float wave_a = sin(p.x * 1.1 + TIME * 0.42);
+	float wave_b = cos(p.y * 1.35 - TIME * 0.34);
+	float ripples = smoothstep(-0.2, 0.9, (wave_a + wave_b) * 0.5);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, 0.30 + ripples * 0.32);
+	ALBEDO += sun_glint.rgb * fresnel * 0.12;
+	ROUGHNESS = 0.19;
+	METALLIC = 0.18;
+	SPECULAR = 0.88;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
 func _apply_graphics_settings() -> void:
+	Engine.max_fps = 30 if graphics_quality == "low" else (45 if graphics_quality == "balanced" else 60)
 	var viewport := get_viewport()
 	if is_instance_valid(viewport):
-		viewport.scaling_3d_scale = 0.70 if graphics_quality == "low" else (0.85 if graphics_quality == "balanced" else 1.0)
+		viewport.scaling_3d_scale = 0.65 if graphics_quality == "low" else (0.82 if graphics_quality == "balanced" else 1.0)
 	if is_instance_valid(sun_light):
 		sun_light.shadow_enabled = graphics_quality == "high"
-		sun_light.directional_shadow_max_distance = 34.0 if graphics_quality == "low" else (48.0 if graphics_quality == "balanced" else 72.0)
+		sun_light.directional_shadow_max_distance = 30.0 if graphics_quality == "low" else (44.0 if graphics_quality == "balanced" else 72.0)
 	if is_instance_valid(world_environment) and world_environment.environment != null:
-		world_environment.environment.glow_enabled = graphics_quality == "high"
-		world_environment.environment.fog_enabled = graphics_quality != "low"
+		var environment := world_environment.environment
+		environment.background_mode = Environment.BG_SKY if graphics_quality == "high" else Environment.BG_COLOR
+		environment.background_color = Color(0.16, 0.31, 0.40)
+		environment.glow_enabled = graphics_quality == "high"
+		environment.fog_enabled = graphics_quality == "high"
 	if is_instance_valid(water_surface):
 		var water_mesh := PlaneMesh.new()
 		water_mesh.size = Vector2(180, 180)
-		var subdivisions := 12 if graphics_quality == "low" else (24 if graphics_quality == "balanced" else 48)
+		var subdivisions := 8 if graphics_quality == "low" else (14 if graphics_quality == "balanced" else 24)
 		water_mesh.subdivide_width = subdivisions
 		water_mesh.subdivide_depth = subdivisions
 		water_surface.mesh = water_mesh
-		if graphics_quality == "low":
-			var simple_water := _new_graphics_material()
-			simple_water.albedo_color = Color(0.035, 0.22, 0.31)
-			simple_water.roughness = 0.42
-			simple_water.metallic = 0.08
-			water_surface.material_override = simple_water
-		elif is_instance_valid(water_shader_material):
+		if graphics_quality == "high":
+			if not is_instance_valid(water_shader_material):
+				water_shader_material = _create_water_shader_material()
 			water_surface.material_override = water_shader_material
+		else:
+			if not is_instance_valid(water_simple_material):
+				water_simple_material = _new_graphics_material()
+			water_simple_material.albedo_color = Color(0.035, 0.22, 0.31) if graphics_quality == "low" else Color(0.045, 0.30, 0.39)
+			water_simple_material.roughness = 0.46
+			water_simple_material.metallic = 0.04
+			water_surface.material_override = water_simple_material
 	var filter_mode := _get_texture_filter_mode()
 	for material in graphics_materials:
 		if is_instance_valid(material):
 			material.texture_filter = filter_mode
+	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("apply_texture_filter"):
+		UnrealSystems.call("apply_texture_filter", filter_mode)
  
 func _get_texture_filter_mode() -> int:
 	if texture_quality == "medium":
@@ -2577,4 +2788,5 @@ func _save_settings() -> void:
 	cfg.set_value("audio","sfx_enabled",sfx_enabled)
 	cfg.set_value("video","graphics_quality",graphics_quality)
 	cfg.set_value("video","texture_quality",texture_quality)
+	cfg.set_value("general","tutorial_completed",tutorial_completed)
 	cfg.save(SETTINGS_PATH)
