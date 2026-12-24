@@ -427,9 +427,9 @@ func _simulate_city() -> void:
 	var upkeep: int = roads * 3 + int(float(population) * 0.12) + 100
 	var balance: int = income - upkeep
 	cash += balance
-	happiness = clampi(70 + commercial_levels * 2 - industrial_levels * 2 - maxi(0, roads - 25) / 5, 25, 98)
+	happiness = clampi(70 + commercial_levels * 2 - industrial_levels * 2 - int(maxi(0, roads - 25) / 5), 25, 98)
 
-	_set_status("Экономика обновлена: %s€ за цикл." % ("+" if balance >= 0 else "") + str(balance))
+	_set_status("Экономика обновлена: %s%d€ за цикл." % ["+" if balance >= 0 else "", abs(balance)])
 	_update_hud()
 
 
