@@ -50,6 +50,12 @@ var happiness := 72
 var simulation_elapsed := 0.0
 
 var camera_sensitivity := 1.5
+var graphics_quality := 1
+var graphics_quality_picker: OptionButton
+var world_environment_node: WorldEnvironment
+var sun_light: DirectionalLight3D
+var terrain_material_instance: ShaderMaterial
+var water_materials: Array[ShaderMaterial] = []
 var music_enabled := true
 var effects_enabled := true
 var music_volume := 0.42
@@ -216,7 +222,9 @@ func _build_world() -> void:
 	var terrain := MeshInstance3D.new()
 	terrain.name = "ProceduralTerrain"
 	terrain.mesh = _make_terrain_mesh()
-	terrain.material_override = _make_terrain_material()
+	terrain_material_instance = _make_terrain_material()
+	terrain.material_override = terrain_material_instance
+	water_materials.clear()
 	world_root.add_child(terrain)
 	facade_texture = _make_facade_texture()
 	roof_texture = _make_roof_texture()
@@ -317,6 +325,7 @@ func _make_terrain_material() -> ShaderMaterial:
 	shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+uniform float detail_strength = 1.0;
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -334,12 +343,13 @@ void fragment() {
 	float broad = noise21(UV * 3.2);
 	float clumps = noise21(UV * 22.0);
 	float grain = noise21(UV * 168.0);
+	float detail_strength = 1.0;
 	float flecks = smoothstep(0.82, 0.98, noise21(UV * 64.0 + vec2(clumps * 2.4, broad * 1.7)));
 	vec3 deep_grass = vec3(0.14, 0.27, 0.12);
 	vec3 sunlit_grass = vec3(0.39, 0.51, 0.24);
 	vec3 grass = mix(deep_grass, sunlit_grass, broad * 0.78 + clumps * 0.22);
-	grass *= 0.91 + (clumps - 0.5) * 0.13 + (grain - 0.5) * 0.11;
-	grass = mix(grass, vec3(0.34, 0.30, 0.18), flecks * 0.10);
+	grass *= 0.91 + (clumps - 0.5) * 0.13 * detail_strength + (grain - 0.5) * 0.11 * detail_strength;
+	grass = mix(grass, vec3(0.34, 0.30, 0.18), flecks * 0.10 * detail_strength);
 	grass = mix(grass, COLOR.rgb, 0.17);
 	ALBEDO = grass;
 	ROUGHNESS = 0.99;
@@ -348,20 +358,24 @@ void fragment() {
 """
 	var material := ShaderMaterial.new()
 	material.shader = shader
+	material.set_shader_parameter("detail_strength", 1.0)
 	return material
 
 func _make_facade_texture() -> Texture2D:
-	var size := 256
+	var size := 512
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	for y in range(size):
 		for x in range(size):
 			var hash_value := sin(float(x) * 127.1 + float(y) * 311.7) * 43758.5453
 			var grain: float = hash_value - floor(hash_value)
-			var panel_seam := posmod(x, 64) < 2 or posmod(y, 32) < 2
-			var value := 0.87 + (grain - 0.5) * 0.065
-			if panel_seam:
-				value -= 0.12
-			image.set_pixel(x, y, Color(value, value, value * 0.99, 1.0))
+			var panel_seam := posmod(x, 96) < 2 or posmod(y, 48) < 2
+			var mortar_line := posmod(y + int(floor(float(x) / 96.0)) * 17, 48) < 2
+			var weathering := sin(float(x) * 0.031 + cos(float(y) * 0.019)) * 0.018
+			var value := 0.89 + (grain - 0.5) * 0.095 + weathering
+			if panel_seam or mortar_line:
+				value -= 0.105
+			var warm := 0.985 + sin(float(x) * 0.012) * 0.018
+			image.set_pixel(x, y, Color(value * warm, value, value * (0.965 + grain * 0.025), 1.0))
 	return ImageTexture.create_from_image(image)
 
 func _make_roof_texture() -> Texture2D:
@@ -411,6 +425,82 @@ void fragment() {
 	material.set_shader_parameter("road_color", base_color)
 	return material
 
+func _make_water_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+uniform float detail_strength = 1.0;
+void vertex() {
+	float swell = sin(UV.x * 31.0 + TIME * 0.72) * 0.045;
+	swell += cos(UV.y * 37.0 - TIME * 0.58) * 0.035;
+	swell += sin((UV.x + UV.y) * 76.0 + TIME * 1.15) * 0.012 * detail_strength;
+	VERTEX.y += swell;
+}
+void fragment() {
+	float radial = clamp(length(UV - vec2(0.5)) * 2.0, 0.0, 1.0);
+	float wave_a = sin(UV.x * 88.0 + TIME * 0.55) * 0.5 + 0.5;
+	float wave_b = cos(UV.y * 103.0 - TIME * 0.43) * 0.5 + 0.5;
+	float fine_wave = sin((UV.x + UV.y) * 180.0 + TIME * 1.4) * 0.5 + 0.5;
+	float shimmer = (wave_a * 0.48 + wave_b * 0.38 + fine_wave * 0.14) * detail_strength;
+	vec3 shallow = vec3(0.16, 0.48, 0.53);
+	vec3 deep = vec3(0.018, 0.105, 0.20);
+	vec3 water_color = mix(shallow, deep, smoothstep(0.08, 0.94, radial));
+	water_color += vec3(0.10, 0.16, 0.17) * shimmer * 0.17;
+	ALBEDO = water_color;
+	ROUGHNESS = mix(0.34, 0.13, detail_strength);
+	METALLIC = 0.06;
+	SPECULAR = 0.72;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("detail_strength", 1.0)
+	return material
+
+func _apply_graphics_quality() -> void:
+	var detail := 1.0
+	match graphics_quality:
+		0:
+			detail = 0.35
+			if sun_light != null:
+				sun_light.shadow_enabled = false
+				sun_light.light_energy = 1.05
+				sun_light.directional_shadow_max_distance = 180.0
+		1:
+			detail = 0.70
+			if sun_light != null:
+				sun_light.shadow_enabled = true
+				sun_light.light_energy = 1.2
+				sun_light.directional_shadow_max_distance = 340.0
+		2:
+			detail = 1.0
+			if sun_light != null:
+				sun_light.shadow_enabled = true
+				sun_light.light_energy = 1.35
+				sun_light.directional_shadow_max_distance = 520.0
+	if terrain_material_instance != null:
+		terrain_material_instance.set_shader_parameter("detail_strength", detail)
+	for material in water_materials:
+		if material != null:
+			material.set_shader_parameter("detail_strength", detail)
+	if world_root != null and is_instance_valid(world_root):
+		var tree_trunks := world_root.get_node_or_null("TreeTrunks") as MultiMeshInstance3D
+		var tree_crowns := world_root.get_node_or_null("TreeCrowns") as MultiMeshInstance3D
+		var rocks := world_root.get_node_or_null("ScatteredRocks") as MultiMeshInstance3D
+		var shrubs := world_root.get_node_or_null("LowVegetation") as MultiMeshInstance3D
+		var foliage_factor := 0.52 if graphics_quality == 0 else 1.0
+		for instance in [tree_trunks, tree_crowns, rocks, shrubs]:
+			if instance != null and instance.multimesh != null:
+				instance.multimesh.visible_instance_count = int(round(float(instance.multimesh.instance_count) * foliage_factor))
+
+func _on_graphics_quality_selected(index: int) -> void:
+	graphics_quality = clampi(index, 0, 2)
+	_apply_graphics_quality()
+	_save_settings()
+	var labels: Array[String] = ["Низкое", "Среднее", "Высокое"]
+	_set_status("Качество графики: %s." % labels[graphics_quality])
+
 func _make_sidewalk_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.43, 0.47, 0.46)
@@ -440,12 +530,9 @@ func _add_lake() -> void:
 		var center: Vector2 = body.center
 		var radii: Vector2 = body.radii
 		water.mesh = _make_ellipse_mesh(center.x, center.y, radii.x, radii.y, float(body.level), int(body.shape))
-		var water_material := StandardMaterial3D.new()
-		water_material.albedo_color = Color(0.075, 0.29, 0.40)
-		water_material.roughness = 0.20
-		water_material.metallic = 0.0
-		water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var water_material := _make_water_material()
 		water.material_override = water_material
+		water_materials.append(water_material)
 		world_root.add_child(water)
 
 func _make_lake_shore_mesh(body: Dictionary) -> ArrayMesh:
@@ -482,15 +569,17 @@ func _make_lake_shore_mesh(body: Dictionary) -> ArrayMesh:
 	return mesh
 
 func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radius_z: float, y: float, shape: int = 0) -> ArrayMesh:
-	var segments := 96
+	var segments := 128
 	var vertices := PackedVector3Array([Vector3(center_x, y, center_z)])
 	var normals := PackedVector3Array([Vector3.UP])
+	var uvs := PackedVector2Array([Vector2(0.5, 0.5)])
 	var indices := PackedInt32Array()
 	for i in range(segments):
 		var angle := TAU * float(i) / float(segments)
 		var factor := _lake_radius_factor(angle, shape)
 		vertices.append(Vector3(center_x + cos(angle) * radius_x * factor, y, center_z + sin(angle) * radius_z * factor))
 		normals.append(Vector3.UP)
+		uvs.append(Vector2(0.5 + cos(angle) * 0.5, 0.5 + sin(angle) * 0.5))
 	for i in range(segments):
 		var current := i + 1
 		var next := ((i + 1) % segments) + 1
@@ -499,6 +588,7 @@ func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radiu
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -565,16 +655,22 @@ func _add_tree_clusters() -> void:
 	crown_instances.transform_format = MultiMesh.TRANSFORM_3D
 	crown_instances.use_colors = true
 	crown_instances.mesh = crown_mesh
-	crown_instances.instance_count = tree_positions.size()
+	crown_instances.instance_count = tree_positions.size() * 3
 	var crown_colors: Array[Color] = [Color(0.10, 0.29, 0.16), Color(0.16, 0.38, 0.20), Color(0.24, 0.43, 0.22), Color(0.29, 0.42, 0.25)]
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
 		var y := _terrain_height(position_2d.x, position_2d.y)
-		var scale_value := rng.randf_range(0.82, 1.25)
-		var scale := Vector3(scale_value, rng.randf_range(0.82, 1.20), scale_value * rng.randf_range(0.85, 1.12))
-		var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale), Vector3(position_2d.x, y + 4.45, position_2d.y))
-		crown_instances.set_instance_transform(i, transform)
-		crown_instances.set_instance_color(i, crown_colors[rng.randi_range(0, crown_colors.size() - 1)])
+		var base_scale := rng.randf_range(0.82, 1.25)
+		for lobe in range(3):
+			var angle := TAU * float(lobe) / 3.0 + rng.randf_range(-0.28, 0.28)
+			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.65, 0.92)
+			var scale_value := base_scale * rng.randf_range(0.60, 0.82)
+			var scale := Vector3(scale_value, rng.randf_range(0.70, 0.94), scale_value * rng.randf_range(0.85, 1.12))
+			var center := Vector3(position_2d.x + offset.x, y + 4.25 + rng.randf_range(-0.18, 0.38), position_2d.y + offset.y)
+			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale), center)
+			var instance_index := i * 3 + lobe
+			crown_instances.set_instance_transform(instance_index, transform)
+			crown_instances.set_instance_color(instance_index, crown_colors[rng.randi_range(0, crown_colors.size() - 1)])
 	var crowns := MultiMeshInstance3D.new()
 	crowns.name = "TreeCrowns"
 	crowns.multimesh = crown_instances
@@ -671,7 +767,8 @@ func _build_camera() -> void:
 	camera.make_current()
 
 func _build_lighting() -> void:
-	var world_environment := WorldEnvironment.new()
+	world_environment_node = WorldEnvironment.new()
+	var world_environment := world_environment_node
 	var environment := Environment.new()
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.background_mode = Environment.BG_COLOR
@@ -682,13 +779,15 @@ func _build_lighting() -> void:
 	environment.fog_enabled = false
 	world_environment.environment = environment
 	add_child(world_environment)
-	var sun := DirectionalLight3D.new()
+	sun_light = DirectionalLight3D.new()
+	var sun := sun_light
 	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
 	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.directional_shadow_max_distance = 520.0
 	add_child(sun)
+	_apply_graphics_quality()
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -851,9 +950,9 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	panel.name = "SettingsPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -220
-	panel.offset_top = -178
+	panel.offset_top = -218
 	panel.offset_right = 220
-	panel.offset_bottom = 178
+	panel.offset_bottom = 218
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	settings_overlay.add_child(panel)
 
@@ -872,6 +971,26 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	settings_close_button.custom_minimum_size = Vector2(48, 40)
 	settings_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	heading.add_child(settings_close_button)
+
+	var graphics_section := Label.new()
+	graphics_section.text = "КАЧЕСТВО ГРАФИКИ"
+	graphics_section.add_theme_font_size_override("font_size", 14)
+	graphics_section.add_theme_color_override("font_color", Color(0.55, 0.78, 0.91))
+	content.add_child(graphics_section)
+	graphics_quality_picker = OptionButton.new()
+	graphics_quality_picker.name = "GraphicsQualityPicker"
+	graphics_quality_picker.add_item("Низкое — для слабых телефонов", 0)
+	graphics_quality_picker.add_item("Среднее — баланс качества и FPS", 1)
+	graphics_quality_picker.add_item("Высокое — максимум деталей", 2)
+	graphics_quality_picker.select(graphics_quality)
+	graphics_quality_picker.item_selected.connect(_on_graphics_quality_selected)
+	graphics_quality_picker.custom_minimum_size = Vector2(0, 40)
+	content.add_child(graphics_quality_picker)
+	var graphics_hint := Label.new()
+	graphics_hint.text = "Меняет тени, детализацию воды и плотность зелени."
+	graphics_hint.add_theme_font_size_override("font_size", 10)
+	graphics_hint.add_theme_color_override("font_color", Color(0.65, 0.73, 0.78))
+	content.add_child(graphics_hint)
 
 	var camera_section := Label.new()
 	camera_section.text = "КАМЕРА"
@@ -953,6 +1072,7 @@ func _load_settings() -> void:
 		effects_enabled = bool(config.get_value("audio", "effects_enabled", true))
 		music_volume = clampf(float(config.get_value("audio", "music_volume", 0.42)), 0.0, 1.0)
 		effects_volume = clampf(float(config.get_value("audio", "effects_volume", 0.72)), 0.0, 1.0)
+		graphics_quality = clampi(int(config.get_value("graphics", "quality", 1)), 0, 2)
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
@@ -961,6 +1081,7 @@ func _save_settings() -> void:
 	config.set_value("audio", "effects_enabled", effects_enabled)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "effects_volume", effects_volume)
+	config.set_value("graphics", "quality", graphics_quality)
 	var save_error := config.save("user://settings.cfg")
 	if save_error != OK:
 		push_warning("Could not save Skyline Mobile settings: %s" % error_string(save_error))

@@ -184,6 +184,26 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: settings menu did not open")
 		quit(1)
 		return
+	if game.graphics_quality_picker == null or game.graphics_quality_picker.item_count != 3:
+		push_error("GAMEPLAY TEST: graphics quality selector does not expose low, medium and high presets")
+		quit(1)
+		return
+	game._on_graphics_quality_selected(2)
+	if game.graphics_quality != 2 or not game.sun_light.shadow_enabled:
+		push_error("GAMEPLAY TEST: high graphics preset did not enable enhanced lighting")
+		quit(1)
+		return
+	var water_probe := game.world_root.get_node("WaterBody_0") as MeshInstance3D
+	if water_probe == null or not water_probe.material_override is ShaderMaterial:
+		push_error("GAMEPLAY TEST: procedural water shader is missing")
+		quit(1)
+		return
+	game._on_graphics_quality_selected(0)
+	if game.sun_light.shadow_enabled or game.graphics_quality != 0:
+		push_error("GAMEPLAY TEST: low graphics preset did not reduce shadow cost")
+		quit(1)
+		return
+	game._on_graphics_quality_selected(1)
 	game.sensitivity_slider.value = 4.5
 	await process_frame
 	if absf(game.camera_sensitivity - 4.5) > 0.001:
@@ -191,7 +211,7 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	var saved_settings := ConfigFile.new()
-	if saved_settings.load("user://settings.cfg") != OK or absf(float(saved_settings.get_value("camera", "sensitivity", 0.0)) - 4.5) > 0.001:
+	if saved_settings.load("user://settings.cfg") != OK or absf(float(saved_settings.get_value("camera", "sensitivity", 0.0)) - 4.5) > 0.001 or int(saved_settings.get_value("graphics", "quality", -1)) != 1:
 		push_error("GAMEPLAY TEST: expanded camera sensitivity value was not saved")
 		quit(1)
 		return
