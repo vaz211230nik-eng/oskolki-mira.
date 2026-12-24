@@ -1334,7 +1334,7 @@ func _set_mode(next_mode: int) -> void:
 			if zone_draw_style == ZoneDrawStyle.PARCELS:
 				_set_status("Участки: нажмите на квадрат рядом с дорогой или проведите вдоль улицы.")
 			else:
-				_set_status("Область: начните рядом с дорогой и выделите участок по направлению улицы.")
+				_set_status("Область: зажмите карту и протяните прямоугольное выделение. Рядом с улицей оно ориентируется по дороге.")
 		Mode.CAMERA:
 			_set_status("Камера: перетаскивайте карту; направление движения инвертировано.")
 		Mode.DEMOLISH:
@@ -1397,20 +1397,16 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 				draw_path_points.append(adjusted_hit)
 		elif mode == Mode.ZONE:
 			if not draw_armed:
-				var alignment := _nearest_road_alignment(adjusted_hit)
+				# Keep the world point under the finger as the true selection origin.
+				# A nearby road may orient the rectangle, but must never move its anchor.
 				zone_area_direction = Vector2.RIGHT
 				zone_area_normal = Vector2.DOWN
-				if not alignment.is_empty() and float(alignment.distance) <= 70.0:
+				var alignment := _nearest_road_alignment(adjusted_hit)
+				if not alignment.is_empty() and float(alignment.distance) <= 28.0:
 					zone_area_direction = alignment.direction
 					zone_area_normal = alignment.normal
-					var frontage_point: Vector2 = alignment.closest + zone_area_normal * (float(alignment.width) * 0.5 + 2.5)
-					adjusted_hit = Vector3(frontage_point.x, _terrain_height(frontage_point.x, frontage_point.y), frontage_point.y)
 			else:
-				var relative := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
-				var along := relative.dot(zone_area_direction)
-				var across := relative.dot(zone_area_normal)
-				var projected := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
-				adjusted_hit = Vector3(projected.x, _terrain_height(projected.x, projected.y), projected.y)
+				adjusted_hit = _area_selection_endpoint(hit)
 		if not draw_armed:
 			draw_start = adjusted_hit
 		draw_current = adjusted_hit
@@ -1443,11 +1439,7 @@ func _pointer_move(id: int, screen: Vector2) -> void:
 					zone_parcel_current = parcel
 					draw_current = parcel.origin
 			else:
-				var delta := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
-				var along := delta.dot(zone_area_direction)
-				var across := delta.dot(zone_area_normal)
-				var endpoint_2d := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
-				draw_current = Vector3(endpoint_2d.x, _terrain_height(endpoint_2d.x, endpoint_2d.y), endpoint_2d.y)
+				draw_current = _area_selection_endpoint(hit)
 			_update_preview()
 func _pointer_up(id: int, screen: Vector2) -> void:
 	if not pointers.has(id):
@@ -1469,20 +1461,16 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 				var last_point: Vector3 = draw_path_points[draw_path_points.size() - 1]
 				if last_point.distance_to(draw_current) > 0.75:
 					draw_path_points.append(draw_current)
-			elif zone_draw_style == ZoneDrawStyle.AREA:
-				var delta := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
-				var along := delta.dot(zone_area_direction)
-				var across := delta.dot(zone_area_normal)
-				var endpoint_2d := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
-				draw_current = Vector3(endpoint_2d.x, _terrain_height(endpoint_2d.x, endpoint_2d.y), endpoint_2d.y)
-		var dragged := pointer_down_screen.distance_to(screen) >= 14.0
+			elif mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.AREA:
+				draw_current = _area_selection_endpoint(hit)
+		var dragged := pointer_down_screen.distance_to(screen) >= 8.0
 		if dragged or draw_armed:
 			_commit_drawing()
 		else:
 			draw_armed = true
 			drawing = false
 			preview_mesh.visible = false
-			_set_status("Начальная точка выбрана. Коснитесь конечной точки или протяните линию.")
+			_set_status("Начальная точка выбрана. Коснитесь конца выделения или протяните область.")
 	pointers.erase(id)
 	if pointers.is_empty():
 		drawing = false
@@ -1535,6 +1523,13 @@ func _screen_to_ground(screen: Vector2) -> Variant:
 		current_distance += 8.0
 	return null
 
+func _area_selection_endpoint(hit: Vector3) -> Vector3:
+	var relative := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
+	var along := relative.dot(zone_area_direction)
+	var across := relative.dot(zone_area_normal)
+	var endpoint_2d := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
+	return Vector3(endpoint_2d.x, _terrain_height(endpoint_2d.x, endpoint_2d.y), endpoint_2d.y)
+
 func _update_preview() -> void:
 	if mode == Mode.ROAD:
 		var preview_points: Array[Vector3] = draw_path_points.duplicate()
@@ -1555,7 +1550,11 @@ func _update_preview() -> void:
 		var across := delta.dot(zone_area_normal)
 		preview_mesh.mesh = _make_oriented_rectangle_mesh(draw_start, zone_area_direction, zone_area_normal, along, across, 0.95)
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.85, 0.9, 0.95, 0.5)
+	var preview_color := Color(0.85, 0.9, 0.95)
+	if mode == Mode.ZONE:
+		var zone_type: Dictionary = ZONE_TYPES[zone_index]
+		preview_color = zone_type.color
+	material.albedo_color = Color(preview_color.r, preview_color.g, preview_color.b, 0.48)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
