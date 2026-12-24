@@ -831,7 +831,9 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 	if mode in [Mode.ROAD, Mode.ZONE]:
 		drawing = true
 		pointer_down_screen = screen
-		var adjusted_hit := _snap_to_road_network(hit) if mode == Mode.ROAD else hit
+		var adjusted_hit: Vector3 = Vector3(hit.x, hit.y, hit.z)
+		if mode == Mode.ROAD:
+			adjusted_hit = _snap_to_road_network(adjusted_hit)
 		if not draw_armed:
 			draw_start = adjusted_hit
 		draw_current = adjusted_hit
@@ -1110,26 +1112,27 @@ func _create_zoning_guides(road_start: Vector3, road_end: Vector3, road_width: f
 	divider_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	divider_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	divider_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for side_sign in [-1.0, 1.0]:
-		var side_offset := normal * (offset * side_sign)
+	for side_index in range(2):
+		var side_sign: float = -1.0 if side_index == 0 else 1.0
+		var side_offset: Vector2 = normal * (offset * side_sign)
 		for parcel_index in range(parcel_count):
-			var along_start := minf(float(parcel_index) * parcel_length, road_length)
-			var along_end := minf(float(parcel_index + 1) * parcel_length, road_length)
-			var near_start_2d := Vector2(road_start.x, road_start.z) + direction * along_start + side_offset
-			var near_end_2d := Vector2(road_start.x, road_start.z) + direction * along_end + side_offset
-			var far_start_2d := near_start_2d + normal * (depth * side_sign)
-			var far_end_2d := near_end_2d + normal * (depth * side_sign)
-			var near_start := Vector3(near_start_2d.x, _terrain_height(near_start_2d.x, near_start_2d.y) + 1.25, near_start_2d.y)
-			var near_end := Vector3(near_end_2d.x, _terrain_height(near_end_2d.x, near_end_2d.y) + 1.25, near_end_2d.y)
-			var far_start := Vector3(far_start_2d.x, _terrain_height(far_start_2d.x, far_start_2d.y) + 1.25, far_start_2d.y)
-			var far_end := Vector3(far_end_2d.x, _terrain_height(far_end_2d.x, far_end_2d.y) + 1.25, far_end_2d.y)
+			var along_start: float = minf(float(parcel_index) * parcel_length, road_length)
+			var along_end: float = minf(float(parcel_index + 1) * parcel_length, road_length)
+			var near_start_2d: Vector2 = Vector2(road_start.x, road_start.z) + direction * along_start + side_offset
+			var near_end_2d: Vector2 = Vector2(road_start.x, road_start.z) + direction * along_end + side_offset
+			var far_start_2d: Vector2 = near_start_2d + normal * (depth * side_sign)
+			var far_end_2d: Vector2 = near_end_2d + normal * (depth * side_sign)
+			var near_start: Vector3 = Vector3(near_start_2d.x, _terrain_height(near_start_2d.x, near_start_2d.y) + 1.25, near_start_2d.y)
+			var near_end: Vector3 = Vector3(near_end_2d.x, _terrain_height(near_end_2d.x, near_end_2d.y) + 1.25, near_end_2d.y)
+			var far_start: Vector3 = Vector3(far_start_2d.x, _terrain_height(far_start_2d.x, far_start_2d.y) + 1.25, far_start_2d.y)
+			var far_end: Vector3 = Vector3(far_end_2d.x, _terrain_height(far_end_2d.x, far_end_2d.y) + 1.25, far_end_2d.y)
 			var lot := MeshInstance3D.new()
-			lot.name = "Parcel_%d_%d" % [int(side_sign), parcel_index]
+			lot.name = "Parcel_%d_%d" % [side_index, parcel_index]
 			lot.mesh = _quad_mesh(near_start, near_end, far_end, far_start)
 			lot.material_override = guide_material
 			guides.add_child(lot)
 			var divider := MeshInstance3D.new()
-			divider.name = "ParcelDivider_%d_%d" % [int(side_sign), parcel_index]
+			divider.name = "ParcelDivider_%d_%d" % [side_index, parcel_index]
 			divider.mesh = _make_strip(near_start, far_start, 0.28, 1.45, Color.WHITE)
 			divider.material_override = divider_material
 			guides.add_child(divider)
