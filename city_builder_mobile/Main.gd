@@ -2727,7 +2727,7 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 				roof_height = rng.randf_range(1.7, 2.4)
 				palette = [Color(0.78, 0.69, 0.56), Color(0.72, 0.75, 0.69), Color(0.83, 0.78, 0.66), Color(0.68, 0.70, 0.76)]
 			elif density == 2:
-				floors = rng.randi_range(2, 4)
+				floors = rng.randi_range(3, 5)
 				width = rng.randf_range(6.5, 8.5)
 				depth = rng.randf_range(6.0, 8.0)
 				palette = [Color(0.77, 0.73, 0.65), Color(0.68, 0.74, 0.72), Color(0.78, 0.69, 0.61)]

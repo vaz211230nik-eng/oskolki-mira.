@@ -431,6 +431,50 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	# Free-form area selection must retain the exact touch anchor near a road.
+	var near_candidates: Array[Dictionary] = []
+	for candidate in candidates:
+		var candidate_hit: Vector3 = game._screen_to_ground(candidate.screen)
+		var alignment: Dictionary = game._nearest_road_alignment(candidate_hit)
+		if not alignment.is_empty() and float(alignment.distance) < 24.0 and not game._is_water_point(candidate_hit):
+			near_candidates.append(candidate)
+	if near_candidates.is_empty():
+		push_error("GAMEPLAY TEST: no screen point near a road was available for area-anchor testing")
+		quit(1)
+		return
+	var area_anchor_screen: Vector2 = near_candidates[0].screen
+	var area_anchor_world: Vector3 = game._screen_to_ground(area_anchor_screen)
+	game._pointer_down(73, area_anchor_screen)
+	if game.draw_start.distance_to(area_anchor_world) > 0.15:
+		push_error("GAMEPLAY TEST: area selection anchor was shifted away from the touched ground point")
+		quit(1)
+		return
+	game._pointer_up(73, area_anchor_screen)
+	if not game.draw_armed:
+		push_error("GAMEPLAY TEST: first tap did not arm two-tap area selection")
+		quit(1)
+		return
+	var area_end_screen := Vector2.ZERO
+	var area_end_found := false
+	for candidate in candidates:
+		var candidate_hit: Vector3 = game._screen_to_ground(candidate.screen)
+		var rel := Vector2(candidate_hit.x - area_anchor_world.x, candidate_hit.z - area_anchor_world.z)
+		var area_size := absf(rel.dot(game.zone_area_direction) * rel.dot(game.zone_area_normal))
+		if area_size > 5000.0 and not game._is_water_point(candidate_hit):
+			area_end_screen = candidate.screen
+			area_end_found = true
+			break
+	if not area_end_found:
+		push_error("GAMEPLAY TEST: no valid endpoint found for two-tap area selection")
+		quit(1)
+		return
+	game._pointer_down(73, area_end_screen)
+	game._pointer_up(73, area_end_screen)
+	if game.zones.size() != 2 or game.zones[1].get("shape", "") != "oriented":
+		push_error("GAMEPLAY TEST: two-tap area selection did not create an oriented zone")
+		quit(1)
+		return
+
 	# The original free-form zoning mode remains available and follows road orientation.
 	game._set_zone_draw_style(game.ZoneDrawStyle.AREA)
 	if game.zone_draw_style != game.ZoneDrawStyle.AREA:
@@ -444,8 +488,8 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	_drag_world(viewport, zone_pair[0], zone_pair[1])
-	if game.zones.size() != 2 or game.zones[1].get("shape", "") != "oriented":
-		push_error("GAMEPLAY TEST: road-aligned free-form zoning area was not created")
+	if game.zones.size() != 3 or game.zones[2].get("shape", "") != "oriented":
+		push_error("GAMEPLAY TEST: road-aligned free-form zoning area was not created by drag selection")
 		quit(1)
 		return
 
