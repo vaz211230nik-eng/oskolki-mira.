@@ -678,6 +678,38 @@ func _add_tree_clusters() -> void:
 	crowns.custom_aabb = AABB(Vector3(-360.0, -25.0, -360.0), Vector3(720.0, 150.0, 720.0))
 	world_root.add_child(crowns)
 
+	# Mixed conifer stands add a distinct silhouette alongside broadleaf crowns.
+	var conifer_mesh := ConeMesh.new()
+	conifer_mesh.top_radius = 0.06
+	conifer_mesh.bottom_radius = 2.0
+	conifer_mesh.height = 6.8
+	conifer_mesh.radial_segments = 9
+	var conifer_material := StandardMaterial3D.new()
+	conifer_material.albedo_color = Color(0.13, 0.30, 0.19)
+	conifer_material.roughness = 1.0
+	var conifer_instances := MultiMesh.new()
+	conifer_instances.transform_format = MultiMesh.TRANSFORM_3D
+	conifer_instances.mesh = conifer_mesh
+	var conifer_indices: Array[int] = []
+	for i in range(tree_positions.size()):
+		if i % 4 == 1 or i % 7 == 0:
+			conifer_indices.append(i)
+	conifer_instances.instance_count = conifer_indices.size() * 3
+	for n in range(conifer_indices.size()):
+		var position_2d: Vector2 = tree_positions[conifer_indices[n]]
+		var y := _terrain_height(position_2d.x, position_2d.y)
+		var size := rng.randf_range(0.82, 1.22)
+		for tier in range(3):
+			var tier_scale := size * (1.0 - float(tier) * 0.20)
+			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(tier_scale, 0.62 + tier_scale * 0.10, tier_scale)), Vector3(position_2d.x, y + 2.1 + float(tier) * 1.48, position_2d.y))
+			conifer_instances.set_instance_transform(n * 3 + tier, transform)
+	var conifers := MultiMeshInstance3D.new()
+	conifers.name = "TreeConifers"
+	conifers.multimesh = conifer_instances
+	conifers.material_override = conifer_material
+	conifers.custom_aabb = AABB(Vector3(-360.0, -25.0, -360.0), Vector3(720.0, 150.0, 720.0))
+	world_root.add_child(conifers)
+
 	var rock_mesh := SphereMesh.new()
 	rock_mesh.radius = 0.8
 	rock_mesh.height = 1.15
