@@ -178,6 +178,16 @@ func _run_gameplay_checks() -> void:
 
 	await RenderingServer.frame_post_draw
 	var preview := viewport.get_texture().get_image()
+	var visible_land_pixels := 0
+	for y in range(120, mini(500, int(preview.get_height())), 8):
+		for x in range(30, int(preview.get_width()) - 30, 8):
+			var pixel := preview.get_pixel(x, y)
+			if pixel.g > pixel.r * 1.10 and pixel.g > pixel.b * 1.08 and pixel.g > 0.06:
+				visible_land_pixels += 1
+	if visible_land_pixels < 120:
+		push_error("GAMEPLAY TEST: terrain is present in memory but the map surface is not visibly rendered")
+		quit(1)
+		return
 	preview.save_png("/tmp/skyline-preview.png")
-	print("GAMEPLAY TEST PASSED: actual GUI clicks, camera pan, road drag, two-tap road, zoning, pond and hills")
+	print("GAMEPLAY TEST PASSED: GUI clicks, camera pan, visible terrain, road drag, two-tap road, zoning, pond and hills")
 	quit(0)
