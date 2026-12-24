@@ -5,9 +5,9 @@ enum Mode { ROAD, ZONE, CAMERA, DEMOLISH }
 const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
-const WATER_LEVEL := 0.45
-const LAKE_CENTER := Vector2(-310.0, 140.0)
-const LAKE_RADII := Vector2(145.0, 100.0)
+const WATER_LEVEL := -8.0
+const LAKE_CENTER := Vector2(105.0, 82.0)
+const LAKE_RADII := Vector2(82.0, 54.0)
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
 	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
@@ -44,8 +44,8 @@ var camera_target := Vector3.ZERO
 var camera_target_goal := Vector3.ZERO
 var camera_yaw := deg_to_rad(45.0)
 var camera_pitch := deg_to_rad(55.0)
-var camera_distance := 130.0
-var camera_distance_goal := 130.0
+var camera_distance := 220.0
+var camera_distance_goal := 220.0
 var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
@@ -56,6 +56,13 @@ var camera_info_label: Label
 var mode_label: Label
 var road_picker: OptionButton
 var zone_picker: OptionButton
+var world_input_area: Control
+var road_mode_button: Button
+var zone_mode_button: Button
+var camera_mode_button: Button
+var demolish_mode_button: Button
+var zoom_in_button: Button
+var zoom_out_button: Button
 var drawing := false
 var draw_armed := false
 var pointer_down_screen := Vector2.ZERO
@@ -63,11 +70,6 @@ var draw_start := Vector3.ZERO
 var draw_current := Vector3.ZERO
 var preview_mesh: MeshInstance3D
 var pointers: Dictionary = {}
-var gesture_previous_center := Vector2.ZERO
-var gesture_previous_distance := 0.0
-var gesture_previous_angle := 0.0
-var last_tap_time := 0
-var last_tap_position := Vector2.ZERO
 
 func _ready() -> void:
 	_build_world()
@@ -83,7 +85,7 @@ func _process(delta: float) -> void:
 	if simulation_elapsed >= SIMULATION_INTERVAL:
 		simulation_elapsed = 0.0
 		_simulate_city()
-	var camera_blend := 1.0 - exp(-delta * 5.0)
+	var camera_blend := 1.0 - exp(-delta * 2.8)
 	camera_target = camera_target.lerp(camera_target_goal, camera_blend)
 	camera_distance = lerpf(camera_distance, camera_distance_goal, camera_blend)
 	_update_camera(delta)
@@ -92,22 +94,14 @@ func _process(delta: float) -> void:
 	if camera_info_label != null:
 		camera_info_label.text = "Координаты: X %+.0f м  Z %+.0f м   |   Масштаб: %.0f м" % [camera_target.x, camera_target.z, camera_distance]
 
-func _unhandled_input(event: InputEvent) -> void:
-	# Godot's GUI gets the first chance to process input. Only events not
-	# consumed by Buttons, selectors and other controls reach the game here.
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_pointer_down(event.index, event.position)
-		elif pointers.has(event.index):
-			_pointer_up(event.index, event.position)
-	elif event is InputEventScreenDrag:
-		if pointers.has(event.index):
-			_pointer_move(event.index, event.position)
-	elif event is InputEventMouseButton:
+func _on_world_gui_input(event: InputEvent) -> void:
+	# Full-screen transparent Control sits below the HUD. Only world-area
+	# mouse events (including Android touch-to-mouse emulation) arrive here.
+	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_pointer_down(-1, event.position)
-			else:
+			elif pointers.has(-1):
 				_pointer_up(-1, event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom_camera(0.88)
@@ -115,10 +109,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_zoom_camera(1.12)
 	elif event is InputEventMouseMotion and pointers.has(-1):
 		_pointer_move(-1, event.position)
+	if world_input_area != null:
+		world_input_area.accept_event()
 
 func _zoom_camera(factor: float) -> void:
-	camera_distance_goal = clampf(camera_distance_goal * factor, 24.0, 420.0)
+	camera_distance_goal = clampf(camera_distance_goal * factor, 45.0, 520.0)
 	_set_status("Масштаб камеры: %.0f м" % camera_distance_goal)
+
+func _reset_camera() -> void:
+	camera_target_goal = Vector3.ZERO
+	camera_distance_goal = 220.0
+	camera_yaw = deg_to_rad(45.0)
+	camera_pitch = deg_to_rad(55.0)
+	_set_status("Обзор возвращён к стартовой точке.")
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -130,24 +133,36 @@ func _build_world() -> void:
 	terrain.material_override = _make_terrain_material()
 	world_root.add_child(terrain)
 	_add_lake()
+	_add_tree_clusters()
 	preview_mesh = MeshInstance3D.new()
 	preview_mesh.name = "BuildPreview"
 	preview_mesh.visible = false
 	world_root.add_child(preview_mesh)
 
 func _terrain_height(x: float, z: float) -> float:
-	var rolling := sin(x * 0.0031 + 0.4) * cos(z * 0.0027 - 0.2) * 1.4
-	var hill_a := 68.0 * exp(-0.5 * (pow((x - 390.0) / 210.0, 2.0) + pow((z + 350.0) / 175.0, 2.0)))
-	var hill_b := 54.0 * exp(-0.5 * (pow((x + 620.0) / 235.0, 2.0) + pow((z + 430.0) / 180.0, 2.0)))
-	var hill_c := 43.0 * exp(-0.5 * (pow((x - 560.0) / 250.0, 2.0) + pow((z - 520.0) / 210.0, 2.0)))
-	var lake_basin := 19.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 190.0, 2.0) + pow((z - LAKE_CENTER.y) / 140.0, 2.0)))
+	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
+	var hill_a := 38.0 * exp(-0.5 * (pow((x - 225.0) / 125.0, 2.0) + pow((z + 170.0) / 112.0, 2.0)))
+	var hill_b := 31.0 * exp(-0.5 * (pow((x + 235.0) / 145.0, 2.0) + pow((z + 155.0) / 108.0, 2.0)))
+	var hill_c := 23.0 * exp(-0.5 * (pow((x - 25.0) / 135.0, 2.0) + pow((z - 285.0) / 125.0, 2.0)))
+	var lake_basin := 15.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 98.0, 2.0) + pow((z - LAKE_CENTER.y) / 66.0, 2.0)))
 	return rolling + hill_a + hill_b + hill_c - lake_basin
 
+func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
+	var broad := sin(x * 0.0058 + sin(z * 0.0031)) * 0.5 + cos(z * 0.0064 - sin(x * 0.0028)) * 0.5
+	var patch := sin(x * 0.021 + z * 0.012) * cos(z * 0.018 - x * 0.009)
+	var blend := clampf(0.50 + broad * 0.26 + patch * 0.11, 0.0, 1.0)
+	var color := Color(0.19, 0.32, 0.22).lerp(Color(0.43, 0.52, 0.32), blend)
+	if elevation > 15.0:
+		var rocky := clampf((elevation - 15.0) / 34.0, 0.0, 0.72)
+		color = color.lerp(Color(0.48, 0.48, 0.43), rocky)
+	return color
+
 func _make_terrain_mesh() -> ArrayMesh:
-	var subdivisions := 120
+	var subdivisions := 160
 	var step := WORLD_SIZE / float(subdivisions)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	for z_index in range(subdivisions + 1):
 		for x_index in range(subdivisions + 1):
@@ -158,6 +173,7 @@ func _make_terrain_mesh() -> ArrayMesh:
 			var slope_x := (_terrain_height(x + 2.0, z) - _terrain_height(x - 2.0, z)) / 4.0
 			var slope_z := (_terrain_height(x, z + 2.0) - _terrain_height(x, z - 2.0)) / 4.0
 			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
+			colors.append(_terrain_color_at(x, z, height))
 	for z_index in range(subdivisions):
 		for x_index in range(subdivisions):
 			var a := z_index * (subdivisions + 1) + x_index
@@ -169,33 +185,82 @@ func _make_terrain_mesh() -> ArrayMesh:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var terrain_mesh := ArrayMesh.new()
 	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return terrain_mesh
 
-func _add_lake() -> void:
-	var water := MeshInstance3D.new()
-	water.name = "BlueLake"
-	water.mesh = _make_ellipse_mesh(LAKE_CENTER.x, LAKE_CENTER.y, LAKE_RADII.x, LAKE_RADII.y, WATER_LEVEL)
+func _make_terrain_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.10, 0.39, 0.56, 0.90)
-	material.roughness = 0.24
-	material.metallic = 0.12
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	water.material_override = material
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	material.cull_mode = BaseMaterial3D.CULL_BACK
+	return material
+
+func _lake_radius_factor(angle: float) -> float:
+	return 1.0 + 0.055 * sin(angle * 3.0 + 0.4) + 0.028 * cos(angle * 5.0 - 0.7)
+
+func _add_lake() -> void:
+	var shore := MeshInstance3D.new()
+	shore.name = "NaturalLakeShore"
+	shore.mesh = _make_lake_shore_mesh()
+	var shore_material := StandardMaterial3D.new()
+	shore_material.albedo_color = Color(0.57, 0.49, 0.32)
+	shore_material.roughness = 1.0
+	shore_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shore.material_override = shore_material
+	world_root.add_child(shore)
+
+	var water := MeshInstance3D.new()
+	water.name = "PondWater"
+	water.mesh = _make_ellipse_mesh(LAKE_CENTER.x, LAKE_CENTER.y, LAKE_RADII.x, LAKE_RADII.y, WATER_LEVEL)
+	var water_material := StandardMaterial3D.new()
+	water_material.albedo_color = Color(0.075, 0.29, 0.40)
+	water_material.roughness = 0.20
+	water_material.metallic = 0.0
+	water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	water.material_override = water_material
 	world_root.add_child(water)
 
+func _make_lake_shore_mesh() -> ArrayMesh:
+	var segments := 96
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i in range(segments):
+		var angle := TAU * float(i) / float(segments)
+		var factor := _lake_radius_factor(angle)
+		var inner_x := LAKE_CENTER.x + cos(angle) * LAKE_RADII.x * factor
+		var inner_z := LAKE_CENTER.y + sin(angle) * LAKE_RADII.y * factor
+		var outer_x := LAKE_CENTER.x + cos(angle) * (LAKE_RADII.x + 13.0) * factor
+		var outer_z := LAKE_CENTER.y + sin(angle) * (LAKE_RADII.y + 10.0) * factor
+		vertices.append(Vector3(inner_x, WATER_LEVEL + 0.08, inner_z))
+		vertices.append(Vector3(outer_x, _terrain_height(outer_x, outer_z) + 0.25, outer_z))
+		normals.append(Vector3.UP)
+		normals.append(Vector3.UP)
+	for i in range(segments):
+		var current := i * 2
+		var next := ((i + 1) % segments) * 2
+		indices.append_array(PackedInt32Array([current, next, next + 1, current, next + 1, current + 1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
 func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radius_z: float, y: float) -> ArrayMesh:
-	var segments := 72
+	var segments := 96
 	var vertices := PackedVector3Array([Vector3(center_x, y, center_z)])
 	var normals := PackedVector3Array([Vector3.UP])
 	var indices := PackedInt32Array()
 	for i in range(segments):
 		var angle := TAU * float(i) / float(segments)
-		vertices.append(Vector3(center_x + cos(angle) * radius_x, y, center_z + sin(angle) * radius_z))
+		var factor := _lake_radius_factor(angle)
+		vertices.append(Vector3(center_x + cos(angle) * radius_x * factor, y, center_z + sin(angle) * radius_z * factor))
 		normals.append(Vector3.UP)
 	for i in range(segments):
 		var current := i + 1
@@ -210,24 +275,60 @@ func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radiu
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return result
 
+func _add_tree_clusters() -> void:
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.26, 0.17, 0.10)
+	var leaf_materials: Array[StandardMaterial3D] = []
+	for leaf_color in [Color(0.10, 0.29, 0.16), Color(0.16, 0.38, 0.20), Color(0.24, 0.43, 0.22)]:
+		var leaf_material := StandardMaterial3D.new()
+		leaf_material.albedo_color = leaf_color
+		leaf_material.roughness = 1.0
+		leaf_materials.append(leaf_material)
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.28
+	trunk_mesh.bottom_radius = 0.42
+	trunk_mesh.height = 3.8
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radius = 2.15
+	crown_mesh.height = 4.2
+	var tree_positions := [
+		Vector2(-175, 20), Vector2(-195, 55), Vector2(-215, 95), Vector2(-180, 125),
+		Vector2(-125, 165), Vector2(-80, 175), Vector2(-45, 205), Vector2(5, 210),
+		Vector2(45, 190), Vector2(195, 95), Vector2(220, 65), Vector2(205, 25),
+		Vector2(170, -15), Vector2(155, -55), Vector2(-180, -80), Vector2(-205, -120),
+		Vector2(185, -135), Vector2(215, -165), Vector2(-155, -190), Vector2(-110, -210),
+		Vector2(10, 245), Vector2(55, 260), Vector2(105, 250), Vector2(145, 230)
+	]
+	for i in range(tree_positions.size()):
+		var position_2d: Vector2 = tree_positions[i]
+		if _is_water_point(Vector3(position_2d.x, 0.0, position_2d.y)):
+			continue
+		var tree := Node3D.new()
+		tree.position = Vector3(position_2d.x, _terrain_height(position_2d.x, position_2d.y), position_2d.y)
+		var trunk := MeshInstance3D.new()
+		trunk.mesh = trunk_mesh
+		trunk.position.y = 1.9
+		trunk.material_override = trunk_material
+		tree.add_child(trunk)
+		var crown := MeshInstance3D.new()
+		crown.mesh = crown_mesh
+		crown.position.y = 4.7
+		crown.scale = Vector3(1.0 + float(i % 3) * 0.13, 1.0 + float(i % 2) * 0.18, 1.0 + float(i % 4) * 0.08)
+		crown.material_override = leaf_materials[i % leaf_materials.size()]
+		tree.add_child(crown)
+		world_root.add_child(tree)
+
 func _is_water_point(point: Vector3) -> bool:
 	var normalized_x := (point.x - LAKE_CENTER.x) / LAKE_RADII.x
 	var normalized_z := (point.z - LAKE_CENTER.y) / LAKE_RADII.y
 	return normalized_x * normalized_x + normalized_z * normalized_z <= 1.0
 
 func _segment_crosses_water(a: Vector3, b: Vector3) -> bool:
-	var sample_count := maxi(2, int(ceil(a.distance_to(b) / 12.0)))
+	var sample_count := maxi(2, int(ceil(a.distance_to(b) / 8.0)))
 	for i in range(sample_count + 1):
 		if _is_water_point(a.lerp(b, float(i) / float(sample_count))):
 			return true
 	return false
-
-func _make_terrain_material() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode cull_back, diffuse_burley, specular_schlick_ggx;\nvarying vec3 world_position;\nfloat hash2(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat noise2(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),\n        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);\n}\nvoid vertex() {\n    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n}\nvoid fragment() {\n    vec2 p = world_position.xz * 0.010;\n    float broad = noise2(p * 0.18);\n    float patch = noise2(p * 1.2);\n    float grain = noise2(p * 10.0);\n    float elevation = clamp(world_position.y / 78.0, 0.0, 1.0);\n    vec3 dark_grass = vec3(0.18, 0.30, 0.22);\n    vec3 meadow = vec3(0.30, 0.43, 0.28);\n    vec3 light_grass = vec3(0.43, 0.53, 0.34);\n    vec3 rock = vec3(0.39, 0.42, 0.39);\n    vec3 base = mix(dark_grass, light_grass, smoothstep(0.18, 0.82, broad));\n    base = mix(base, meadow, smoothstep(0.24, 0.78, patch) * 0.42);\n    base = mix(base, rock, smoothstep(0.42, 0.86, elevation) * 0.88);\n    base *= 0.94 + grain * 0.10;\n    ALBEDO = base;\n    ROUGHNESS = 1.0;\n}"
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	return material
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -258,12 +359,23 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
 	add_child(layer)
+
+	# Transparent full-screen input surface below all HUD controls.
+	world_input_area = Control.new()
+	world_input_area.name = "WorldInputArea"
+	world_input_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	world_input_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	world_input_area.focus_mode = Control.FOCUS_NONE
+	world_input_area.gui_input.connect(_on_world_gui_input)
+	layer.add_child(world_input_area)
+
 	var top := PanelContainer.new()
+	top.name = "TopHUD"
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 12
 	top.offset_top = 10
 	top.offset_right = -12
-	top.offset_bottom = 92
+	top.offset_bottom = 98
 	top.add_theme_stylebox_override("panel", _panel_style())
 	layer.add_child(top)
 	var top_box := VBoxContainer.new()
@@ -289,9 +401,10 @@ func _build_hud() -> void:
 	top_box.add_child(camera_info_label)
 
 	var bottom := PanelContainer.new()
+	bottom.name = "BottomHUD"
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	bottom.offset_top = -174
+	bottom.offset_top = -198
 	bottom.offset_right = -10
 	bottom.offset_bottom = -10
 	bottom.add_theme_stylebox_override("panel", _panel_style())
@@ -301,29 +414,48 @@ func _build_hud() -> void:
 	bottom.add_child(column)
 	var modes := HBoxContainer.new()
 	column.add_child(modes)
-	modes.add_child(_make_button("Дороги", _set_mode.bind(Mode.ROAD)))
-	modes.add_child(_make_button("Зоны", _set_mode.bind(Mode.ZONE)))
-	modes.add_child(_make_button("Камера", _set_mode.bind(Mode.CAMERA)))
-	modes.add_child(_make_button("Снос", _set_mode.bind(Mode.DEMOLISH)))
+	road_mode_button = _make_button("Дороги", _set_mode.bind(Mode.ROAD))
+	road_mode_button.name = "RoadModeButton"
+	modes.add_child(road_mode_button)
+	zone_mode_button = _make_button("Зоны", _set_mode.bind(Mode.ZONE))
+	zone_mode_button.name = "ZoneModeButton"
+	modes.add_child(zone_mode_button)
+	camera_mode_button = _make_button("Камера", _set_mode.bind(Mode.CAMERA))
+	camera_mode_button.name = "CameraModeButton"
+	modes.add_child(camera_mode_button)
+	demolish_mode_button = _make_button("Снос", _set_mode.bind(Mode.DEMOLISH))
+	demolish_mode_button.name = "DemolishModeButton"
+	modes.add_child(demolish_mode_button)
+
 	var selectors := HBoxContainer.new()
 	column.add_child(selectors)
 	road_picker = OptionButton.new()
+	road_picker.name = "RoadTypePicker"
 	road_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for road in ROAD_TYPES:
 		road_picker.add_item(road.name)
 	road_picker.item_selected.connect(func(index: int): road_index = index)
 	selectors.add_child(road_picker)
 	zone_picker = OptionButton.new()
+	zone_picker.name = "ZoneTypePicker"
 	zone_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for zone in ZONE_TYPES:
 		zone_picker.add_item(zone.name)
 	zone_picker.item_selected.connect(func(index: int): zone_index = index)
 	selectors.add_child(zone_picker)
+
 	var camera_controls := HBoxContainer.new()
 	camera_controls.add_theme_constant_override("separation", 8)
 	column.add_child(camera_controls)
-	camera_controls.add_child(_make_button("−  Отдалить", _zoom_camera.bind(1.22)))
-	camera_controls.add_child(_make_button("+  Приблизить", _zoom_camera.bind(0.82)))
+	zoom_out_button = _make_button("−  Отдалить", _zoom_camera.bind(1.22))
+	zoom_out_button.name = "ZoomOutButton"
+	camera_controls.add_child(zoom_out_button)
+	zoom_in_button = _make_button("+  Приблизить", _zoom_camera.bind(0.82))
+	zoom_in_button.name = "ZoomInButton"
+	camera_controls.add_child(zoom_in_button)
+	var reset_button := _make_button("Сброс обзора", _reset_camera)
+	reset_button.name = "ResetCameraButton"
+	camera_controls.add_child(reset_button)
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -370,7 +502,9 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 			gesture_previous_center = screen
 		else:
 			var hit: Variant = _screen_to_ground(screen)
-			if hit != null and mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
+			if hit == null and mode in [Mode.ROAD, Mode.ZONE]:
+				_set_status("Не удалось определить поверхность. Коснитесь открытого участка карты.")
+			elif hit != null and mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
 				_set_status("Это водоём. Строительство на воде пока недоступно.")
 			elif hit != null and mode in [Mode.ROAD, Mode.ZONE]:
 				drawing = true
@@ -460,9 +594,9 @@ func _update_two_finger_gesture() -> void:
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
-	var scale := camera_distance_goal * 0.00042
+	var scale := camera_distance_goal * 0.00025
 	var movement := (-right * screen_delta.x + forward * screen_delta.y) * scale
-	camera_target_goal += movement * 0.48
+	camera_target_goal += movement * 0.22
 	camera_velocity = Vector3.ZERO
 
 func _update_camera(_delta: float) -> void:
@@ -614,7 +748,7 @@ func _make_rectangle(a: Vector3, b: Vector3, y: float, _color: Color) -> ArrayMe
 	var max_x := maxf(a.x, b.x)
 	var min_z := minf(a.z, b.z)
 	var max_z := maxf(a.z, b.z)
-	var subdivisions := 12
+	var subdivisions := 18
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
