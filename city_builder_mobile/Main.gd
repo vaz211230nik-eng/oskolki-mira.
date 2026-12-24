@@ -258,6 +258,8 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 				draw_start = hit
 				draw_current = hit
 				_update_preview()
+			elif hit != null and mode == Mode.DEMOLISH:
+				_demolish_at(hit)
 	elif pointers.size() == 2:
 		drawing = false
 		preview_mesh.visible = false
@@ -367,6 +369,9 @@ func _update_preview() -> void:
 	preview_mesh.visible = true
 
 func _commit_drawing() -> void:
+	if mode == Mode.ROAD:
+		draw_start = _snap_to_road_network(draw_start)
+		draw_current = _snap_to_road_network(draw_current)
 	if draw_start.distance_to(draw_current) < 2.0:
 		_set_status("Протяните линию или выделите участок большего размера.")
 		return
@@ -441,6 +446,70 @@ func _quad_mesh(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+func _snap_to_road_network(point: Vector3) -> Vector3:
+	var best_point := point
+	var best_distance := 9.0
+	for road in roads:
+		var a: Vector3 = road.start
+		var b: Vector3 = road.end
+		var segment := Vector2(b.x-a.x,b.z-a.z)
+		var p := Vector2(point.x-a.x,point.z-a.z)
+		var t := clampf(p.dot(segment) / maxf(segment.length_squared(),0.001),0.0,1.0)
+		var closest_2d := Vector2(a.x,a.z) + segment*t
+		var distance := Vector2(point.x,point.z).distance_to(closest_2d)
+		if distance < best_distance:
+			best_distance = distance
+			best_point = Vector3(closest_2d.x,0.0,closest_2d.y)
+	return best_point
+
+func _demolish_at(point: Vector3) -> void:
+	var nearest_index := -1
+	var nearest_distance := 12.0
+	var nearest_is_road := false
+	for i in range(roads.size()):
+		var road: Dictionary = roads[i]
+		var a: Vector3 = road.start
+		var b: Vector3 = road.end
+		var segment := Vector2(b.x-a.x,b.z-a.z)
+		var p := Vector2(point.x-a.x,point.z-a.z)
+		var t := clampf(p.dot(segment) / maxf(segment.length_squared(),0.001),0.0,1.0)
+		var closest := Vector2(a.x,a.z) + segment*t
+		var distance := Vector2(point.x,point.z).distance_to(closest)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_index = i
+			nearest_is_road = true
+	for i in range(zones.size()):
+		var zone: Dictionary = zones[i]
+		var a: Vector3 = zone.start
+		var b: Vector3 = zone.end
+		if point.x >= minf(a.x,b.x) and point.x <= maxf(a.x,b.x) and point.z >= minf(a.z,b.z) and point.z <= maxf(a.z,b.z):
+			nearest_index = i
+			nearest_is_road = false
+			break
+	if nearest_index < 0:
+		_set_status("Рядом нет объекта для сноса.")
+		return
+	if nearest_is_road:
+		var road: Dictionary = roads[nearest_index]
+		var road_node: Node = road.node
+		if is_instance_valid(road_node):
+			road_node.queue_free()
+		cash += int(road.cost * 0.35)
+		roads.remove_at(nearest_index)
+	else:
+		var zone: Dictionary = zones[nearest_index]
+		if is_instance_valid(zone.node):
+			zone.node.queue_free()
+		for building in zone.buildings:
+			if is_instance_valid(building):
+				building.queue_free()
+		cash += int(zone.cost * 0.35)
+		zones.remove_at(nearest_index)
+	_set_status("Объект демонтирован. Возвращено 35% стоимости.")
+	_update_hud()
 
 func _simulate_city() -> void:
 	var residents := 0
