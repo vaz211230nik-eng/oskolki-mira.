@@ -156,7 +156,7 @@ func _on_world_gui_input(event: InputEvent) -> void:
 	# Handle native Android touch events directly; mouse input remains available
 	# for desktop and automated tests without relying on touch emulation.
 	if event is InputEventScreenTouch:
-		var touch_id := event.index
+		var touch_id: int = int(event.index)
 		if event.pressed:
 			_pointer_down(touch_id, event.position)
 		elif pointers.has(touch_id):
@@ -2918,7 +2918,7 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 			windows.append({"center":Vector3(x_pos, window_y, -depth * 0.5 - 0.075),"size":Vector3(window_width, 1.05, 0.14)})
 			windows.append({"center":Vector3(x_pos, window_y, depth * 0.5 + 0.075),"size":Vector3(window_width, 1.05, 0.14)})
 			for face_sign in [-1.0, 1.0]:
-				var face_z := face_sign * (depth * 0.5 + 0.13)
+				var face_z: float = face_sign * (depth * 0.5 + 0.13)
 				details.append({"center":Vector3(x_pos - window_width * 0.56, window_y, face_z),"size":Vector3(0.075, 1.18, 0.12)})
 				details.append({"center":Vector3(x_pos + window_width * 0.56, window_y, face_z),"size":Vector3(0.075, 1.18, 0.12)})
 				details.append({"center":Vector3(x_pos, window_y - 0.59, face_z),"size":Vector3(window_width + 0.15, 0.075, 0.12)})
