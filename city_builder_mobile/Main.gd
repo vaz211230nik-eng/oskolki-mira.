@@ -5,9 +5,6 @@ enum Mode { ROAD, ZONE, CAMERA, DEMOLISH }
 const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
-const WATER_LEVEL := 0.45
-const LAKE_CENTER := Vector2(-310.0, 140.0)
-const LAKE_RADII := Vector2(145.0, 100.0)
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
 	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
@@ -41,11 +38,9 @@ var simulation_elapsed := 0.0
 var world_root: Node3D
 var camera: Camera3D
 var camera_target := Vector3.ZERO
-var camera_target_goal := Vector3.ZERO
 var camera_yaw := deg_to_rad(45.0)
 var camera_pitch := deg_to_rad(55.0)
 var camera_distance := 130.0
-var camera_distance_goal := 130.0
 var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
@@ -83,9 +78,9 @@ func _process(delta: float) -> void:
 	if simulation_elapsed >= SIMULATION_INTERVAL:
 		simulation_elapsed = 0.0
 		_simulate_city()
-	var camera_blend := 1.0 - exp(-delta * 5.0)
-	camera_target = camera_target.lerp(camera_target_goal, camera_blend)
-	camera_distance = lerpf(camera_distance, camera_distance_goal, camera_blend)
+	if camera_velocity.length() > 0.02:
+		camera_target += camera_velocity * delta
+		camera_velocity = camera_velocity.lerp(Vector3.ZERO, minf(delta * 4.5, 1.0))
 	_update_camera(delta)
 	if drawing:
 		_update_preview()
@@ -95,23 +90,23 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			# UI touches must pass through BOTH press and release so Buttons can emit pressed.
 			if _is_hud_touch(event.position):
 				return
 			_pointer_down(event.index, event.position)
-			get_viewport().set_input_as_handled()
 		else:
-			# Only consume the release when this script owns the active world pointer.
 			if pointers.has(event.index):
-				_pointer_up(event.index, event.position)
-				get_viewport().set_input_as_handled()
+				var release_position: Vector2 = pointers[event.index].position if _is_hud_touch(event.position) else event.position
+				_pointer_up(event.index, release_position)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		if pointers.has(event.index):
 			_pointer_move(event.index, event.position)
-			get_viewport().set_input_as_handled()
+		elif not _is_hud_touch(event.position):
+			_pointer_move(event.index, event.position)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed and _is_hud_touch(event.position):
+			if _is_hud_touch(event.position):
 				return
 			if event.pressed:
 				_pointer_down(-1, event.position)
@@ -129,114 +124,31 @@ func _is_hud_touch(screen: Vector2) -> bool:
 	return screen.y < 108.0 or screen.y > viewport_height - 190.0
 
 func _zoom_camera(factor: float) -> void:
-	camera_distance_goal = clampf(camera_distance_goal * factor, 24.0, 420.0)
-	_set_status("Масштаб камеры: %.0f м" % camera_distance_goal)
+	camera_distance = clampf(camera_distance * factor, 24.0, 420.0)
+	_update_camera(0.0)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "World"
 	add_child(world_root)
 	var terrain := MeshInstance3D.new()
-	terrain.name = "ProceduralTerrain"
-	terrain.mesh = _make_terrain_mesh()
+	terrain.name = "OpenTerrain"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(WORLD_SIZE, WORLD_SIZE)
+	terrain.mesh = plane
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.39, 0.49, 0.34)
+	mat.roughness = 1.0
 	terrain.material_override = _make_terrain_material()
 	world_root.add_child(terrain)
-	_add_lake()
 	preview_mesh = MeshInstance3D.new()
 	preview_mesh.name = "BuildPreview"
 	preview_mesh.visible = false
 	world_root.add_child(preview_mesh)
 
-func _terrain_height(x: float, z: float) -> float:
-	var rolling := sin(x * 0.0031 + 0.4) * cos(z * 0.0027 - 0.2) * 1.4
-	var hill_a := 68.0 * exp(-0.5 * (pow((x - 390.0) / 210.0, 2.0) + pow((z + 350.0) / 175.0, 2.0)))
-	var hill_b := 54.0 * exp(-0.5 * (pow((x + 620.0) / 235.0, 2.0) + pow((z + 430.0) / 180.0, 2.0)))
-	var hill_c := 43.0 * exp(-0.5 * (pow((x - 560.0) / 250.0, 2.0) + pow((z - 520.0) / 210.0, 2.0)))
-	var lake_basin := 19.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 190.0, 2.0) + pow((z - LAKE_CENTER.y) / 140.0, 2.0)))
-	return rolling + hill_a + hill_b + hill_c - lake_basin
-
-func _make_terrain_mesh() -> ArrayMesh:
-	var subdivisions := 120
-	var step := WORLD_SIZE / float(subdivisions)
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	for z_index in range(subdivisions + 1):
-		for x_index in range(subdivisions + 1):
-			var x := -WORLD_SIZE * 0.5 + float(x_index) * step
-			var z := -WORLD_SIZE * 0.5 + float(z_index) * step
-			var height := _terrain_height(x, z)
-			vertices.append(Vector3(x, height, z))
-			var slope_x := (_terrain_height(x + 2.0, z) - _terrain_height(x - 2.0, z)) / 4.0
-			var slope_z := (_terrain_height(x, z + 2.0) - _terrain_height(x, z - 2.0)) / 4.0
-			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
-	for z_index in range(subdivisions):
-		for x_index in range(subdivisions):
-			var a := z_index * (subdivisions + 1) + x_index
-			var b := a + 1
-			var c := a + subdivisions + 1
-			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, d, a, d, b]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var terrain_mesh := ArrayMesh.new()
-	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return terrain_mesh
-
-func _add_lake() -> void:
-	var water := MeshInstance3D.new()
-	water.name = "BlueLake"
-	water.mesh = _make_ellipse_mesh(LAKE_CENTER.x, LAKE_CENTER.y, LAKE_RADII.x, LAKE_RADII.y, WATER_LEVEL)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.10, 0.39, 0.56, 0.90)
-	material.roughness = 0.24
-	material.metallic = 0.12
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	water.material_override = material
-	world_root.add_child(water)
-
-func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radius_z: float, y: float) -> ArrayMesh:
-	var segments := 72
-	var vertices := PackedVector3Array([Vector3(center_x, y, center_z)])
-	var normals := PackedVector3Array([Vector3.UP])
-	var indices := PackedInt32Array()
-	for i in range(segments):
-		var angle := TAU * float(i) / float(segments)
-		vertices.append(Vector3(center_x + cos(angle) * radius_x, y, center_z + sin(angle) * radius_z))
-		normals.append(Vector3.UP)
-	for i in range(segments):
-		var current := i + 1
-		var next := ((i + 1) % segments) + 1
-		indices.append_array(PackedInt32Array([0, next, current]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return result
-
-func _is_water_point(point: Vector3) -> bool:
-	var normalized_x := (point.x - LAKE_CENTER.x) / LAKE_RADII.x
-	var normalized_z := (point.z - LAKE_CENTER.y) / LAKE_RADII.y
-	return normalized_x * normalized_x + normalized_z * normalized_z <= 1.0
-
-func _segment_crosses_water(a: Vector3, b: Vector3) -> bool:
-	var sample_count := maxi(2, int(ceil(a.distance_to(b) / 12.0)))
-	for i in range(sample_count + 1):
-		if _is_water_point(a.lerp(b, float(i) / float(sample_count))):
-			return true
-	return false
-
 func _make_terrain_material() -> ShaderMaterial:
 	var shader := Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode cull_back, diffuse_burley, specular_schlick_ggx;\nvarying vec3 world_position;\nfloat hash2(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat noise2(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),\n        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);\n}\nvoid vertex() {\n    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n}\nvoid fragment() {\n    vec2 p = world_position.xz * 0.010;\n    float broad = noise2(p * 0.18);\n    float patch = noise2(p * 1.2);\n    float grain = noise2(p * 10.0);\n    float elevation = clamp(world_position.y / 78.0, 0.0, 1.0);\n    vec3 dark_grass = vec3(0.18, 0.30, 0.22);\n    vec3 meadow = vec3(0.30, 0.43, 0.28);\n    vec3 light_grass = vec3(0.43, 0.53, 0.34);\n    vec3 rock = vec3(0.39, 0.42, 0.39);\n    vec3 base = mix(dark_grass, light_grass, smoothstep(0.18, 0.82, broad));\n    base = mix(base, meadow, smoothstep(0.24, 0.78, patch) * 0.42);\n    base = mix(base, rock, smoothstep(0.42, 0.86, elevation) * 0.88);\n    base *= 0.94 + grain * 0.10;\n    ALBEDO = base;\n    ROUGHNESS = 1.0;\n}"
+	shader.code = "shader_type spatial;\nrender_mode cull_back, diffuse_burley, specular_schlick_ggx;\nvarying vec3 world_position;\nfloat hash2(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat noise2(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),\n        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);\n}\nvoid vertex() {\n    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n}\nvoid fragment() {\n    vec2 p = world_position.xz * 0.012;\n    float broad = noise2(p * 0.22);\n    float patch = noise2(p * 1.4);\n    float grain = noise2(p * 13.0);\n    vec3 meadow = vec3(0.31, 0.40, 0.27);\n    vec3 light_grass = vec3(0.39, 0.48, 0.32);\n    vec3 dark_grass = vec3(0.25, 0.34, 0.23);\n    vec3 base = mix(dark_grass, light_grass, smoothstep(0.24, 0.78, broad));\n    base = mix(base, meadow, smoothstep(0.28, 0.76, patch) * 0.38);\n    base *= 0.96 + grain * 0.07;\n    ALBEDO = base;\n    ROUGHNESS = 1.0;\n}"
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	return material
@@ -246,9 +158,8 @@ func _build_camera() -> void:
 	camera.name = "OrbitCamera"
 	camera.fov = 48.0
 	camera.near = 0.1
-	camera.far = 6000.0
+	camera.far = 2500.0
 	add_child(camera)
-	camera.make_current()
 
 func _build_lighting() -> void:
 	var world_environment := WorldEnvironment.new()
@@ -382,9 +293,7 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 			gesture_previous_center = screen
 		else:
 			var hit: Variant = _screen_to_ground(screen)
-			if hit != null and mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
-				_set_status("Это водоём. Строительство на воде пока недоступно.")
-			elif hit != null and mode in [Mode.ROAD, Mode.ZONE]:
+			if hit != null and mode in [Mode.ROAD, Mode.ZONE]:
 				drawing = true
 				pointer_down_screen = screen
 				if not draw_armed:
@@ -462,8 +371,8 @@ func _update_two_finger_gesture() -> void:
 	var distance := a.distance_to(b)
 	var angle := (b - a).angle()
 	if gesture_previous_distance > 1.0:
-		camera_distance_goal = clampf(camera_distance_goal * gesture_previous_distance / maxf(distance, 1.0), 24.0, 420.0)
-		camera_yaw += wrapf(angle - gesture_previous_angle, -PI, PI) * 0.45
+		camera_distance = clampf(camera_distance * gesture_previous_distance / maxf(distance, 1.0), 18.0, 360.0)
+		camera_yaw += wrapf(angle - gesture_previous_angle, -PI, PI) * 0.8
 		_pan_camera(center - gesture_previous_center)
 	gesture_previous_center = center
 	gesture_previous_distance = distance
@@ -472,9 +381,9 @@ func _update_two_finger_gesture() -> void:
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
-	var scale := camera_distance_goal * 0.00042
+	var scale := camera_distance * 0.00055
 	var movement := (-right * screen_delta.x + forward * screen_delta.y) * scale
-	camera_target_goal += movement * 0.48
+	camera_target += movement * 0.62
 	camera_velocity = Vector3.ZERO
 
 func _update_camera(_delta: float) -> void:
@@ -488,34 +397,14 @@ func _update_camera(_delta: float) -> void:
 	camera.look_at(camera_target, Vector3.UP)
 
 func _screen_to_ground(screen: Vector2) -> Variant:
-	if camera == null:
-		return null
 	var origin := camera.project_ray_origin(screen)
 	var direction := camera.project_ray_normal(screen)
-	if direction.y >= -0.00001:
+	if absf(direction.y) < 0.00001:
 		return null
-	var previous_distance := 0.0
-	var current_distance := 8.0
-	for sample_index in range(700):
-		var sample_point := origin + direction * current_distance
-		if absf(sample_point.x) > WORLD_SIZE * 0.5 or absf(sample_point.z) > WORLD_SIZE * 0.5:
-			return null
-		if sample_point.y <= _terrain_height(sample_point.x, sample_point.z):
-			var low := previous_distance
-			var high := current_distance
-			for refine_index in range(14):
-				var middle := (low + high) * 0.5
-				var candidate := origin + direction * middle
-				if candidate.y > _terrain_height(candidate.x, candidate.z):
-					low = middle
-				else:
-					high = middle
-			var hit := origin + direction * high
-			hit.y = _terrain_height(hit.x, hit.z)
-			return hit
-		previous_distance = current_distance
-		current_distance += 8.0
-	return null
+	var distance := -origin.y / direction.y
+	if distance < 0.0:
+		return null
+	return origin + direction * distance
 
 func _update_preview() -> void:
 	if mode == Mode.ROAD:
@@ -534,12 +423,6 @@ func _commit_drawing() -> void:
 	if mode == Mode.ROAD:
 		draw_start = _snap_to_road_network(draw_start)
 		draw_current = _snap_to_road_network(draw_current)
-		if _segment_crosses_water(draw_start, draw_current):
-			_set_status("Нельзя проложить дорогу через водоём. Мосты появятся в следующем этапе.")
-			return
-	elif mode == Mode.ZONE and (_is_water_point(draw_start) or _is_water_point(draw_current)):
-		_set_status("Нельзя разместить участок на воде.")
-		return
 	if draw_start.distance_to(draw_current) < 2.0:
 		_set_status("Протяните линию или выделите участок большего размера.")
 		return
@@ -591,64 +474,20 @@ func _make_strip(a: Vector3, b: Vector3, width: float, y: float, _color: Color) 
 	var direction := Vector2(b.x - a.x, b.z - a.z)
 	if direction.length() < 0.01:
 		direction = Vector2(0.01, 0.0)
-	var length := direction.length()
 	direction = direction.normalized()
 	var side := Vector2(-direction.y, direction.x) * width * 0.5
-	var sections := clampi(int(ceil(length / 10.0)), 1, 320)
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	for i in range(sections + 1):
-		var t := float(i) / float(sections)
-		var center := a.lerp(b, t)
-		var left_x := center.x + side.x
-		var left_z := center.z + side.y
-		var right_x := center.x - side.x
-		var right_z := center.z - side.y
-		vertices.append(Vector3(left_x, _terrain_height(left_x, left_z) + y, left_z))
-		vertices.append(Vector3(right_x, _terrain_height(right_x, right_z) + y, right_z))
-		normals.append(Vector3.UP)
-		normals.append(Vector3.UP)
-	for i in range(sections):
-		var start := i * 2
-		indices.append_array(PackedInt32Array([start, start + 2, start + 3, start, start + 3, start + 1]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var road_mesh := ArrayMesh.new()
-	road_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return road_mesh
+	var p1 := Vector3(a.x + side.x, y, a.z + side.y)
+	var p2 := Vector3(a.x - side.x, y, a.z - side.y)
+	var p3 := Vector3(b.x - side.x, y, b.z - side.y)
+	var p4 := Vector3(b.x + side.x, y, b.z + side.y)
+	return _quad_mesh(p1,p2,p3,p4)
 
 func _make_rectangle(a: Vector3, b: Vector3, y: float, _color: Color) -> ArrayMesh:
-	var min_x := minf(a.x, b.x)
-	var max_x := maxf(a.x, b.x)
-	var min_z := minf(a.z, b.z)
-	var max_z := maxf(a.z, b.z)
-	var subdivisions := 12
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	for z_index in range(subdivisions + 1):
-		for x_index in range(subdivisions + 1):
-			var x := lerpf(min_x, max_x, float(x_index) / float(subdivisions))
-			var z := lerpf(min_z, max_z, float(z_index) / float(subdivisions))
-			vertices.append(Vector3(x, _terrain_height(x, z) + y, z))
-			normals.append(Vector3.UP)
-	for z_index in range(subdivisions):
-		for x_index in range(subdivisions):
-			var index := z_index * (subdivisions + 1) + x_index
-			var next_row := index + subdivisions + 1
-			indices.append_array(PackedInt32Array([index, next_row, next_row + 1, index, next_row + 1, index + 1]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var zone_mesh := ArrayMesh.new()
-	zone_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return zone_mesh
+	var min_x := minf(a.x,b.x)
+	var max_x := maxf(a.x,b.x)
+	var min_z := minf(a.z,b.z)
+	var max_z := maxf(a.z,b.z)
+	return _quad_mesh(Vector3(min_x,y,min_z),Vector3(max_x,y,min_z),Vector3(max_x,y,max_z),Vector3(min_x,y,max_z))
 
 func _quad_mesh(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> ArrayMesh:
 	var arrays := []
@@ -673,7 +512,7 @@ func _snap_to_road_network(point: Vector3) -> Vector3:
 		var distance := Vector2(point.x,point.z).distance_to(closest_2d)
 		if distance < best_distance:
 			best_distance = distance
-			best_point = Vector3(closest_2d.x, _terrain_height(closest_2d.x, closest_2d.y), closest_2d.y)
+			best_point = Vector3(closest_2d.x,0.0,closest_2d.y)
 	return best_point
 
 func _demolish_at(point: Vector3) -> void:
@@ -771,7 +610,7 @@ func _spawn_zone_buildings(zone: Dictionary, growth: int) -> void:
 	while x < max_x - 2.0:
 		var z := min_z + 3.0
 		while z < max_z - 2.0:
-			var point := Vector3(x, _terrain_height(x, z), z)
+			var point := Vector3(x,0.0,z)
 			if _point_near_road(point, 30.0) and positions.size() < 80:
 				positions.append(point)
 			z += spacing
@@ -791,7 +630,7 @@ func _spawn_zone_buildings(zone: Dictionary, growth: int) -> void:
 
 func _create_building(point: Vector3, data: Dictionary, growth: int) -> Node3D:
 	var root := Node3D.new()
-	root.position = Vector3(point.x, _terrain_height(point.x, point.z), point.z)
+	root.position = point
 	var height := 1.0 + float(growth) * 1.2
 	var body := MeshInstance3D.new()
 	var box := BoxMesh.new()

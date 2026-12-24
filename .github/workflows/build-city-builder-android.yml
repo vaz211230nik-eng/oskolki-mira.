@@ -90,16 +90,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p city_builder_mobile/build
-          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.21.apk 2>&1 | tee /tmp/skyline-export.log
-          test -s city_builder_mobile/build/SkylineMobile-0.21.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.21.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.21.apk | tee /tmp/skyline-badging.txt
-          grep -F "package: name='com.skyline.mobilebuilder' versionCode='21' versionName='0.21'" /tmp/skyline-badging.txt
+          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.22.apk 2>&1 | tee /tmp/skyline-export.log
+          test -s city_builder_mobile/build/SkylineMobile-0.22.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.22.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.22.apk | tee /tmp/skyline-badging.txt
+          grep -F "package: name='com.skyline.mobilebuilder' versionCode='22' versionName='0.22'" /tmp/skyline-badging.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SkylineMobile-0.21-Android-ARM64
-          path: city_builder_mobile/build/SkylineMobile-0.21.apk
+          name: SkylineMobile-0.22-Android-ARM64
+          path: city_builder_mobile/build/SkylineMobile-0.22.apk
           if-no-files-found: error
           retention-days: 14
