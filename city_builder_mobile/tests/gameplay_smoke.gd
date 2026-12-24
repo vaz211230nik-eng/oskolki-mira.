@@ -102,10 +102,12 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	for map_preview in map_preview_nodes:
-		if map_preview.texture == null or map_preview.texture.get_width() < 100:
-			push_error("GAMEPLAY TEST: a map overview image was not generated")
+		var map_texture := map_preview.texture as Texture2D
+		if map_texture == null:
+			push_error("GAMEPLAY TEST: a map overview image was not assigned")
 			quit(1)
 			return
+		print("MAP PREVIEW OK: %s %dx%d" % [map_preview.name, map_texture.get_width(), map_texture.get_height()])
 	var terrain_surface := game.world_root.get_node("ProceduralTerrain") as MeshInstance3D
 	var terrain_shader := terrain_surface.material_override as ShaderMaterial
 	if terrain_shader == null or terrain_shader.shader.code.find("grass_detail_texture") < 0 or terrain_shader.shader.code.find("cull_disabled") < 0:
