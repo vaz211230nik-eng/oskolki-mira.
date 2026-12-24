@@ -599,11 +599,12 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: a district grew without electricity, water and sewage")
 		quit(1)
 		return
-	var utility_anchor_2d := road_midpoint + road_normal * 20.0
+	game.cash = maxi(game.cash, 60000)
 	for service_build_index in range(game.SERVICE_TYPES.size()):
 		game.service_index = service_build_index
 		var offset_along := float(service_build_index - 3) * 14.0
-		var service_point_2d := utility_anchor_2d + road_direction * offset_along
+		var side_sign := 1.0 if service_build_index % 2 == 0 else -1.0
+		var service_point_2d := road_midpoint + road_normal * (20.0 * side_sign) + road_direction * offset_along
 		var service_point := Vector3(service_point_2d.x, game._terrain_height(service_point_2d.x, service_point_2d.y), service_point_2d.y)
 		if not game._build_service_building(service_point):
 			push_error("GAMEPLAY TEST: city service %s could not be placed beside a road" % game.SERVICE_TYPES[service_build_index].name)

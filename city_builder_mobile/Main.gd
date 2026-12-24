@@ -2406,10 +2406,6 @@ func _demolish_at(point: Vector3) -> void:
 			service_node.queue_free()
 		cash += int(int(service.cost) * 0.35)
 		service_buildings.remove_at(nearest_service_index)
-		for index in range(zones.size()):
-			var refreshed_zone: Dictionary = zones[index]
-			refreshed_zone.growth = mini(int(refreshed_zone.growth), 1)
-			zones[index] = refreshed_zone
 		_set_status("%s демонтирован. Возвращено 35%% стоимости." % service.name)
 		_update_hud()
 		return
