@@ -163,7 +163,7 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
-	var hill_point := Vector3(10.0, game._terrain_height(10.0, -145.0), -145.0)
+	var hill_point := Vector3(55.0, game._terrain_height(55.0, -105.0), -105.0)
 	if hill_point.y < 25.0:
 		push_error("GAMEPLAY TEST: nearby hill was not generated")
 		quit(1)
