@@ -6,8 +6,8 @@ const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
 const WATER_LEVEL := -8.0
-const LAKE_CENTER := Vector2(70.0, -130.0)
-const LAKE_RADII := Vector2(70.0, 47.0)
+const LAKE_CENTER := Vector2(-30.0, -40.0)
+const LAKE_RADII := Vector2(68.0, 46.0)
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
 	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
@@ -142,10 +142,10 @@ func _build_world() -> void:
 
 func _terrain_height(x: float, z: float) -> float:
 	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
-	var hill_a := 58.0 * exp(-0.5 * (pow((x - 225.0) / 132.0, 2.0) + pow((z + 190.0) / 112.0, 2.0)))
-	var hill_b := 48.0 * exp(-0.5 * (pow((x + 175.0) / 126.0, 2.0) + pow((z + 165.0) / 98.0, 2.0)))
-	var hill_c := 38.0 * exp(-0.5 * (pow((x - 15.0) / 132.0, 2.0) + pow((z - 115.0) / 112.0, 2.0)))
-	var lake_basin := 14.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 86.0, 2.0) + pow((z - LAKE_CENTER.y) / 60.0, 2.0)))
+	var hill_a := 58.0 * exp(-0.5 * (pow((x - 95.0) / 112.0, 2.0) + pow((z + 75.0) / 92.0, 2.0)))
+	var hill_b := 48.0 * exp(-0.5 * (pow((x + 115.0) / 122.0, 2.0) + pow((z - 60.0) / 96.0, 2.0)))
+	var hill_c := 38.0 * exp(-0.5 * (pow(x / 116.0, 2.0) + pow((z + 95.0) / 98.0, 2.0)))
+	var lake_basin := 14.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 84.0, 2.0) + pow((z - LAKE_CENTER.y) / 58.0, 2.0)))
 	return rolling + hill_a + hill_b + hill_c - lake_basin
 
 func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
@@ -176,7 +176,7 @@ func _make_terrain_mesh() -> ArrayMesh:
 			var slope_z := (_terrain_height(x, z + 2.0) - _terrain_height(x, z - 2.0)) / 4.0
 			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
 			colors.append(_terrain_color_at(x, z, height))
-			uvs.append(Vector2(float(x_index) / float(subdivisions) * 32.0, float(z_index) / float(subdivisions) * 32.0))
+			uvs.append(Vector2(float(x_index) / float(subdivisions) * 16.0, float(z_index) / float(subdivisions) * 16.0))
 	for z_index in range(subdivisions):
 		for x_index in range(subdivisions):
 			var a := z_index * (subdivisions + 1) + x_index
@@ -202,12 +202,15 @@ func _make_grass_texture() -> Texture2D:
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	for y in range(size):
 		for x in range(size):
-			var u := TAU * float(x) / float(size)
-			var v := TAU * float(y) / float(size)
-			var broad := sin(u * 5.0 + cos(v * 3.0)) * cos(v * 4.0 + sin(u * 2.0))
-			var fine := sin(u * 41.0 + v * 37.0) * cos(v * 29.0 - u * 31.0)
-			var fleck := sin(u * 83.0 - v * 71.0) * cos(v * 61.0 + u * 43.0)
-			var value := 0.88 + broad * 0.07 + fine * 0.045 + fleck * 0.02
+			var u := TAU * float(x) / float(size - 1)
+			var v := TAU * float(y) / float(size - 1)
+			# Periodic hash keeps the tile seamless while avoiding a visible grid.
+			var wrapped_x := float(posmod(x, size - 1))
+			var wrapped_y := float(posmod(y, size - 1))
+			var hash_value := sin(wrapped_x * 127.1 + wrapped_y * 311.7) * 43758.5453
+			var grain := hash_value - floor(hash_value)
+			var broad := sin(u * 3.0 + cos(v * 2.0)) * cos(v * 4.0 + sin(u * 2.0))
+			var value := 0.93 + broad * 0.025 + (grain - 0.5) * 0.07
 			image.set_pixel(x, y, Color(value * 0.94, value, value * 0.82, 1.0))
 	return ImageTexture.create_from_image(image)
 
@@ -315,12 +318,12 @@ func _add_tree_clusters() -> void:
 	crown_mesh.radius = 2.15
 	crown_mesh.height = 4.2
 	var tree_positions := [
-		Vector2(-160, -215), Vector2(-190, -175), Vector2(-205, -125), Vector2(-170, -85),
-		Vector2(-145, -35), Vector2(-95, -18), Vector2(-45, -8), Vector2(5, -12),
-		Vector2(155, -20), Vector2(185, -55), Vector2(205, -95), Vector2(190, -155),
-		Vector2(155, -205), Vector2(115, -235), Vector2(65, -245), Vector2(10, -250),
-		Vector2(-60, -240), Vector2(-115, -225), Vector2(-220, -60), Vector2(225, -125),
-		Vector2(-210, -225), Vector2(-140, 5), Vector2(210, 5), Vector2(235, -185)
+		Vector2(-150, -105), Vector2(-175, -60), Vector2(-180, -5), Vector2(-140, 45),
+		Vector2(-105, 85), Vector2(-55, 95), Vector2(5, 95), Vector2(75, 80),
+		Vector2(125, 45), Vector2(165, 5), Vector2(175, -45), Vector2(160, -100),
+		Vector2(130, -155), Vector2(85, -185), Vector2(25, -190), Vector2(-35, -180),
+		Vector2(-90, -165), Vector2(-140, -145), Vector2(210, -105), Vector2(220, -55),
+		Vector2(-210, 35), Vector2(-185, 105), Vector2(195, 95), Vector2(235, 25)
 	]
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
