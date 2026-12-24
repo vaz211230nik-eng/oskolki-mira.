@@ -152,7 +152,7 @@ func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
 	var broad := sin(x * 0.0058 + sin(z * 0.0031)) * 0.5 + cos(z * 0.0064 - sin(x * 0.0028)) * 0.5
 	var patch := sin(x * 0.021 + z * 0.012) * cos(z * 0.018 - x * 0.009)
 	var blend := clampf(0.50 + broad * 0.34 + patch * 0.16, 0.0, 1.0)
-	var color := Color(0.14, 0.27, 0.17).lerp(Color(0.49, 0.60, 0.34), blend)
+	var color := Color(0.22, 0.34, 0.19).lerp(Color(0.52, 0.63, 0.36), blend)
 	if elevation > 15.0:
 		var rocky := clampf((elevation - 15.0) / 46.0, 0.0, 0.82)
 		color = color.lerp(Color(0.48, 0.48, 0.43), rocky)
@@ -372,12 +372,12 @@ func _build_lighting() -> void:
 	environment.background_color = Color(0.055, 0.075, 0.09)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.78, 0.82, 0.88)
-	environment.ambient_light_energy = 0.8
+	environment.ambient_light_energy = 1.0
 	world_environment.environment = environment
 	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	add_child(sun)
 
