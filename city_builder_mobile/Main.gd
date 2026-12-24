@@ -72,9 +72,9 @@ var camera: Camera3D
 var camera_target := Vector3.ZERO
 var camera_target_goal := Vector3.ZERO
 var camera_yaw := deg_to_rad(45.0)
-var camera_pitch := deg_to_rad(45.0)
-var camera_distance := 220.0
-var camera_distance_goal := 220.0
+var camera_pitch := deg_to_rad(38.0)
+var camera_distance := 175.0
+var camera_distance_goal := 175.0
 var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
@@ -176,9 +176,9 @@ func _zoom_camera(factor: float) -> void:
 
 func _reset_camera() -> void:
 	camera_target_goal = Vector3.ZERO
-	camera_distance_goal = 220.0
+	camera_distance_goal = 175.0
 	camera_yaw = deg_to_rad(45.0)
-	camera_pitch = deg_to_rad(45.0)
+	camera_pitch = deg_to_rad(38.0)
 	_set_status("Обзор возвращён к стартовой точке.")
 
 func _configure_map(map_index: int) -> void:
@@ -209,8 +209,8 @@ func _choose_map(map_index: int) -> void:
 	main_menu_overlay.visible = false
 	camera_target = Vector3.ZERO
 	camera_target_goal = Vector3.ZERO
-	camera_distance = 220.0
-	camera_distance_goal = 220.0
+	camera_distance = 175.0
+	camera_distance_goal = 175.0
 	_update_camera(0.0)
 	_set_status("Карта «%s» загружена. Выберите инструмент строительства." % MAP_PRESETS[selected_map_index].name)
 	_update_hud()
@@ -514,6 +514,12 @@ func _apply_graphics_quality() -> void:
 		for instance in [tree_trunks, tree_crowns, conifers, rocks, shrubs]:
 			if instance != null and instance.multimesh != null:
 				instance.multimesh.visible_instance_count = int(round(float(instance.multimesh.instance_count) * foliage_factor))
+		for road in roads:
+			var road_node := road.get("node") as Node3D
+			if road_node != null:
+				var street_lights := road_node.get_node_or_null("StreetLights") as Node3D
+				if street_lights != null:
+					street_lights.visible = graphics_quality > 0
 
 func _on_graphics_quality_selected(index: int) -> void:
 	graphics_quality = clampi(index, 0, 2)
@@ -627,7 +633,7 @@ func _add_tree_clusters() -> void:
 		Vector2(-210, 35), Vector2(-185, 105), Vector2(195, 95), Vector2(235, 25)
 	]
 	var attempts := 0
-	while tree_positions.size() < 190 and attempts < 1100:
+	while tree_positions.size() < 240 and attempts < 1400:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 68.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -641,9 +647,9 @@ func _add_tree_clusters() -> void:
 			tree_positions.append(candidate)
 
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.23
-	trunk_mesh.bottom_radius = 0.38
-	trunk_mesh.height = 3.6
+	trunk_mesh.top_radius = 0.25
+	trunk_mesh.bottom_radius = 0.48
+	trunk_mesh.height = 4.5
 	var trunk_material := StandardMaterial3D.new()
 	trunk_material.albedo_color = Color(0.26, 0.17, 0.10)
 	trunk_material.roughness = 1.0
@@ -656,7 +662,7 @@ func _add_tree_clusters() -> void:
 		var y := _terrain_height(position_2d.x, position_2d.y)
 		var scale_x := rng.randf_range(0.78, 1.18)
 		var scale_z := rng.randf_range(0.78, 1.18)
-		var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, rng.randf_range(0.9, 1.2), scale_z)), Vector3(position_2d.x, y + 1.8, position_2d.y))
+		var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, rng.randf_range(0.9, 1.2), scale_z)), Vector3(position_2d.x, y + 2.25, position_2d.y))
 		trunk_instances.set_instance_transform(i, transform)
 	var trunks := MultiMeshInstance3D.new()
 	trunks.name = "TreeTrunks"
@@ -666,8 +672,8 @@ func _add_tree_clusters() -> void:
 	world_root.add_child(trunks)
 
 	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 2.0
-	crown_mesh.height = 4.0
+	crown_mesh.radius = 2.35
+	crown_mesh.height = 4.7
 	var crown_material := StandardMaterial3D.new()
 	crown_material.albedo_color = Color.WHITE
 	crown_material.vertex_color_use_as_albedo = true
@@ -681,13 +687,13 @@ func _add_tree_clusters() -> void:
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
 		var y := _terrain_height(position_2d.x, position_2d.y)
-		var base_scale := rng.randf_range(0.94, 1.42)
+		var base_scale := rng.randf_range(1.30, 1.75)
 		for lobe in range(4):
 			var angle := TAU * float(lobe) / 4.0 + rng.randf_range(-0.28, 0.28)
 			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.56, 0.82)
 			var scale_value := base_scale * rng.randf_range(0.64, 0.88)
 			var scale := Vector3(scale_value, rng.randf_range(0.70, 0.94), scale_value * rng.randf_range(0.85, 1.12))
-			var center := Vector3(position_2d.x + offset.x, y + 4.25 + rng.randf_range(-0.18, 0.38), position_2d.y + offset.y)
+			var center := Vector3(position_2d.x + offset.x, y + 5.25 + rng.randf_range(-0.25, 0.55), position_2d.y + offset.y)
 			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale), center)
 			var instance_index := i * 4 + lobe
 			crown_instances.set_instance_transform(instance_index, transform)
@@ -739,7 +745,7 @@ func _add_tree_clusters() -> void:
 	rock_material.roughness = 1.0
 	var rock_positions: Array[Vector2] = []
 	attempts = 0
-	while rock_positions.size() < 82 and attempts < 420:
+	while rock_positions.size() < 100 and attempts < 520:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-300.0, 300.0), rng.randf_range(-300.0, 300.0))
 		if candidate.length() < 62.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -770,7 +776,7 @@ func _add_tree_clusters() -> void:
 	shrub_material.roughness = 1.0
 	var shrub_positions: Array[Vector2] = []
 	attempts = 0
-	while shrub_positions.size() < 132 and attempts < 520:
+	while shrub_positions.size() < 180 and attempts < 720:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 65.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -1658,6 +1664,7 @@ func _commit_drawing() -> void:
 		marking_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		marking.material_override = marking_material
 		road_root.add_child(marking)
+		_add_street_lighting(road_root, smooth_path, float(road.width))
 		for endpoint_index in [0, smooth_path.size() - 1]:
 			var cap := MeshInstance3D.new()
 			cap.name = "RoundedEndCap_%d" % endpoint_index
@@ -2554,6 +2561,84 @@ func _make_pedestrian_model(shirt_color: Color) -> Node3D:
 		arm.material_override = shirt
 		person.add_child(arm)
 	return person
+
+func _add_street_lighting(road_root: Node3D, path: Array[Vector3], road_width: float) -> void:
+	if road_width > 12.0:
+		return
+	var total_length := _road_path_length(path)
+	var light_pairs := int(floor(total_length / 32.0))
+	if light_pairs < 1:
+		return
+	var lights_root := Node3D.new()
+	lights_root.name = "StreetLights"
+	lights_root.visible = graphics_quality > 0
+	road_root.add_child(lights_root)
+
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.075
+	pole_mesh.bottom_radius = 0.13
+	pole_mesh.height = 5.2
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(0.95, 0.12, 0.14)
+	var head_mesh := BoxMesh.new()
+	head_mesh.size = Vector3(0.72, 0.16, 0.36)
+	var pole_material := StandardMaterial3D.new()
+	pole_material.albedo_color = Color(0.12, 0.16, 0.17)
+	pole_material.metallic = 0.48
+	pole_material.roughness = 0.52
+	var head_material := StandardMaterial3D.new()
+	head_material.albedo_color = Color(0.82, 0.76, 0.59)
+	head_material.metallic = 0.18
+	head_material.roughness = 0.34
+	head_material.emission_enabled = true
+	head_material.emission = Color(1.0, 0.72, 0.40)
+	head_material.emission_energy_multiplier = 0.16
+
+	var poles := MultiMesh.new()
+	poles.transform_format = MultiMesh.TRANSFORM_3D
+	poles.mesh = pole_mesh
+	poles.instance_count = light_pairs * 2
+	var arms := MultiMesh.new()
+	arms.transform_format = MultiMesh.TRANSFORM_3D
+	arms.mesh = arm_mesh
+	arms.instance_count = light_pairs * 2
+	var heads := MultiMesh.new()
+	heads.transform_format = MultiMesh.TRANSFORM_3D
+	heads.mesh = head_mesh
+	heads.instance_count = light_pairs * 2
+	var instance_index := 0
+	for light_index in range(1, light_pairs + 1):
+		var sample := _sample_road_path(path, minf(float(light_index) * 32.0, total_length - 5.0))
+		var center: Vector3 = sample.position
+		var tangent: Vector2 = sample.tangent
+		var side_normal := Vector2(-tangent.y, tangent.x)
+		for side in [-1.0, 1.0]:
+			var road_offset := side_normal * side * (road_width * 0.5 + 2.7)
+			var lamp_x := center.x + road_offset.x
+			var lamp_z := center.z + road_offset.y
+			var ground_y := _terrain_height(lamp_x, lamp_z)
+			var inward := -side_normal * side
+			var yaw := atan2(-inward.y, inward.x)
+			var basis := Basis(Vector3.UP, yaw)
+			poles.set_instance_transform(instance_index, Transform3D(Basis.IDENTITY, Vector3(lamp_x, ground_y + 2.6, lamp_z)))
+			arms.set_instance_transform(instance_index, Transform3D(basis, Vector3(lamp_x + inward.x * 0.32, ground_y + 5.0, lamp_z + inward.y * 0.32)))
+			heads.set_instance_transform(instance_index, Transform3D(basis, Vector3(lamp_x + inward.x * 0.78, ground_y + 5.0, lamp_z + inward.y * 0.78)))
+			instance_index += 1
+	var pole_instance := MultiMeshInstance3D.new()
+	pole_instance.name = "LampPoles"
+	pole_instance.multimesh = poles
+	pole_instance.material_override = pole_material
+	lights_root.add_child(pole_instance)
+	var arm_instance := MultiMeshInstance3D.new()
+	arm_instance.name = "LampArms"
+	arm_instance.multimesh = arms
+	arm_instance.material_override = pole_material
+	lights_root.add_child(arm_instance)
+	var head_instance := MultiMeshInstance3D.new()
+	head_instance.name = "LampHeads"
+	head_instance.multimesh = heads
+	head_instance.material_override = head_material
+	lights_root.add_child(head_instance)
 
 func _sample_road_path(path: Array[Vector3], requested_distance: float) -> Dictionary:
 	if path.size() < 2:
