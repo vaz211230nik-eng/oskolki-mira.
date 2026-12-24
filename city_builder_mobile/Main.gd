@@ -371,7 +371,10 @@ void fragment() {
 	vec3 grass = mix(deep_grass, fresh_grass, macro_noise * 0.64 + patch_noise * 0.36);
 	grass = mix(grass, sunlit_grass, smoothstep(0.48, 0.82, patch_noise) * 0.42);
 	grass = mix(grass, vec3(0.27, 0.22, 0.105), dry_patch * 0.34);
-	grass = mix(grass, vec3(0.12, 0.19, 0.105), moss_noise * 0.18);
+	grass = mix(grass, vec3(0.12, 0.19, 0.105), moss_noise * 0.24);
+	float clover_noise = noise21(UV * 92.0 + vec2(5.3, 1.7));
+	float leaf_speckle = smoothstep(0.62, 0.91, clover_noise) * detail_strength;
+	grass = mix(grass, vec3(0.22, 0.36, 0.12), leaf_speckle * 0.22);
 	grass = mix(grass, vec3(0.20, 0.17, 0.12), soil_fleck * 0.30 * detail_strength);
 	grass = mix(grass, vec3(0.28, 0.30, 0.26), smoothstep(0.78, 0.96, pebble_noise) * 0.20 * detail_strength);
 	vec3 exposed_rock = vec3(0.31, 0.32, 0.29) * (0.76 + fine_noise * 0.30);
@@ -528,10 +531,13 @@ func _apply_graphics_quality() -> void:
 		var rocks := world_root.get_node_or_null("ScatteredRocks") as MultiMeshInstance3D
 		var shrubs := world_root.get_node_or_null("LowVegetation") as MultiMeshInstance3D
 		var conifers := world_root.get_node_or_null("TreeConifers") as MultiMeshInstance3D
+		var branches := world_root.get_node_or_null("TreeBranches") as MultiMeshInstance3D
+		var flowers := world_root.get_node_or_null("Wildflowers") as MultiMeshInstance3D
 		var foliage_factor := 0.52 if graphics_quality == 0 else 1.0
-		for instance in [tree_trunks, tree_crowns, conifers, rocks, shrubs]:
+		for instance in [tree_trunks, tree_crowns, conifers, branches, rocks, shrubs, flowers]:
 			if instance != null and instance.multimesh != null:
-				instance.multimesh.visible_instance_count = int(round(float(instance.multimesh.instance_count) * foliage_factor))
+				var factor := 0.38 if graphics_quality == 0 and instance == flowers else foliage_factor
+				instance.multimesh.visible_instance_count = int(round(float(instance.multimesh.instance_count) * factor))
 		for road in roads:
 			var road_node := road.get("node") as Node3D
 			if road_node != null:
@@ -651,7 +657,7 @@ func _add_tree_clusters() -> void:
 		Vector2(-210, 35), Vector2(-185, 105), Vector2(195, 95), Vector2(235, 25)
 	]
 	var attempts := 0
-	while tree_positions.size() < 340 and attempts < 3000:
+	while tree_positions.size() < 460 and attempts < 4200:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 68.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -700,22 +706,52 @@ func _add_tree_clusters() -> void:
 	crown_instances.transform_format = MultiMesh.TRANSFORM_3D
 	crown_instances.use_colors = true
 	crown_instances.mesh = crown_mesh
-	crown_instances.instance_count = tree_positions.size() * 6
+	crown_instances.instance_count = tree_positions.size() * 8
 	var crown_colors: Array[Color] = [Color(0.075, 0.24, 0.13), Color(0.10, 0.31, 0.16), Color(0.16, 0.39, 0.20), Color(0.23, 0.45, 0.23), Color(0.31, 0.47, 0.26)]
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
 		var y := _terrain_height(position_2d.x, position_2d.y)
 		var base_scale := rng.randf_range(1.30, 1.75)
-		for lobe in range(6):
-			var angle := TAU * float(lobe) / 6.0 + rng.randf_range(-0.34, 0.34)
+		for lobe in range(8):
+			var angle := TAU * float(lobe) / 8.0 + rng.randf_range(-0.42, 0.42)
 			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.48, 0.86)
-			var scale_value := base_scale * rng.randf_range(0.62, 0.96)
+			var scale_value := base_scale * rng.randf_range(0.58, 0.91)
 			var scale := Vector3(scale_value, rng.randf_range(0.72, 1.05), scale_value * rng.randf_range(0.82, 1.16))
-			var center := Vector3(position_2d.x + offset.x, y + 6.0 + rng.randf_range(-0.35, 0.75), position_2d.y + offset.y)
+			var center := Vector3(position_2d.x + offset.x, y + 6.1 + rng.randf_range(-0.55, 0.85), position_2d.y + offset.y)
 			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale), center)
-			var instance_index := i * 6 + lobe
+			var instance_index := i * 8 + lobe
 			crown_instances.set_instance_transform(instance_index, transform)
 			crown_instances.set_instance_color(instance_index, crown_colors[rng.randi_range(0, crown_colors.size() - 1)])
+	# Visible structural branches break up the simple spherical tree silhouette.
+	var branch_mesh := CylinderMesh.new()
+	branch_mesh.top_radius = 0.10
+	branch_mesh.bottom_radius = 0.19
+	branch_mesh.height = 1.0
+	branch_mesh.radial_segments = 7
+	var branch_material := StandardMaterial3D.new()
+	branch_material.albedo_color = Color(0.24, 0.15, 0.085)
+	branch_material.roughness = 1.0
+	var branch_instances := MultiMesh.new()
+	branch_instances.transform_format = MultiMesh.TRANSFORM_3D
+	branch_instances.mesh = branch_mesh
+	branch_instances.instance_count = tree_positions.size() * 4
+	for i in range(tree_positions.size()):
+		var position_2d: Vector2 = tree_positions[i]
+		var y := _terrain_height(position_2d.x, position_2d.y)
+		for branch_index in range(4):
+			var angle := TAU * float(branch_index) / 4.0 + rng.randf_range(-0.22, 0.22)
+			var direction := Vector3(cos(angle) * 0.78, 0.72 + rng.randf_range(-0.12, 0.25), sin(angle) * 0.78).normalized()
+			var branch_length := rng.randf_range(2.1, 3.2)
+			var branch_basis := Basis(Quaternion(Vector3.UP, direction)).scaled(Vector3(0.72, branch_length, 0.72))
+			var branch_center := Vector3(position_2d.x, y + 3.1, position_2d.y) + direction * branch_length * 0.5
+			branch_instances.set_instance_transform(i * 4 + branch_index, Transform3D(branch_basis, branch_center))
+	var branches := MultiMeshInstance3D.new()
+	branches.name = "TreeBranches"
+	branches.multimesh = branch_instances
+	branches.material_override = branch_material
+	branches.custom_aabb = AABB(Vector3(-360.0, -25.0, -360.0), Vector3(720.0, 150.0, 720.0))
+	world_root.add_child(branches)
+
 	var crowns := MultiMeshInstance3D.new()
 	crowns.name = "TreeCrowns"
 	crowns.multimesh = crown_instances
@@ -815,6 +851,44 @@ func _add_tree_clusters() -> void:
 	shrubs.material_override = shrub_material
 	shrubs.custom_aabb = AABB(Vector3(-360.0, -25.0, -360.0), Vector3(720.0, 150.0, 720.0))
 	world_root.add_child(shrubs)
+
+	# Fine meadow layer: colored flower heads scattered through clearings.
+	var flower_mesh := SphereMesh.new()
+	flower_mesh.radius = 0.16
+	flower_mesh.height = 0.24
+	flower_mesh.radial_segments = 6
+	flower_mesh.rings = 4
+	var flower_material := StandardMaterial3D.new()
+	flower_material.albedo_color = Color.WHITE
+	flower_material.vertex_color_use_as_albedo = true
+	flower_material.roughness = 0.82
+	var flower_instances := MultiMesh.new()
+	flower_instances.transform_format = MultiMesh.TRANSFORM_3D
+	flower_instances.use_colors = true
+	flower_instances.mesh = flower_mesh
+	var flower_count := 620
+	flower_instances.instance_count = flower_count
+	var flower_palette: Array[Color] = [Color(0.92, 0.79, 0.43), Color(0.84, 0.86, 0.72), Color(0.73, 0.49, 0.56), Color(0.67, 0.76, 0.82)]
+	var placed_flowers := 0
+	var flower_attempts := 0
+	while placed_flowers < flower_count and flower_attempts < flower_count * 5:
+		flower_attempts += 1
+		var candidate := Vector2(rng.randf_range(-315.0, 315.0), rng.randf_range(-315.0, 315.0))
+		if candidate.length() < 72.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
+			continue
+		var flower_y := _terrain_height(candidate.x, candidate.y)
+		var flower_scale := rng.randf_range(0.65, 1.35)
+		var flower_transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(flower_scale, flower_scale, flower_scale)), Vector3(candidate.x, flower_y + 0.12, candidate.y))
+		flower_instances.set_instance_transform(placed_flowers, flower_transform)
+		flower_instances.set_instance_color(placed_flowers, flower_palette[rng.randi_range(0, flower_palette.size() - 1)])
+		placed_flowers += 1
+	flower_instances.instance_count = placed_flowers
+	var flowers := MultiMeshInstance3D.new()
+	flowers.name = "Wildflowers"
+	flowers.multimesh = flower_instances
+	flowers.material_override = flower_material
+	flowers.custom_aabb = AABB(Vector3(-360.0, -25.0, -360.0), Vector3(720.0, 150.0, 720.0))
+	world_root.add_child(flowers)
 func _is_water_point(point: Vector3) -> bool:
 	for body in active_water_bodies:
 		var center: Vector2 = body.center

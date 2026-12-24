@@ -380,6 +380,18 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	# Forest composition includes visible branch structure and meadow groundcover.
+	var branch_layer := game.world_root.get_node_or_null("TreeBranches") as MultiMeshInstance3D
+	var flower_layer := game.world_root.get_node_or_null("Wildflowers") as MultiMeshInstance3D
+	if branch_layer == null or branch_layer.multimesh == null or branch_layer.multimesh.instance_count < 900:
+		push_error("GAMEPLAY TEST: tree branch structure was not generated at forest scale")
+		quit(1)
+		return
+	if flower_layer == null or flower_layer.multimesh == null or flower_layer.multimesh.instance_count < 300:
+		push_error("GAMEPLAY TEST: meadow flower groundcover was not generated")
+		quit(1)
+		return
+
 	# A connected road receives a rounded asphalt junction patch.
 	var fixture_node := Node3D.new()
 	game.world_root.add_child(fixture_node)
