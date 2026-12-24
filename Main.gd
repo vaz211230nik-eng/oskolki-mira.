@@ -68,6 +68,7 @@ var lighting_update_timer := 0.0
 var water_surface: MeshInstance3D
 var water_shader_material: ShaderMaterial
 var terrain_texture_cache: Dictionary = {}
+var graphics_materials: Array[BaseMaterial3D] = []
 
 var camera: Camera3D
 var hud_label: Label
@@ -211,6 +212,7 @@ func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "Island"
 	resource_nodes.clear()
+	graphics_materials.clear()
 	add_child(world_root)
 
 	_add_box("Остров", Vector3(0, -0.65, 0), Vector3(40, 1.2, 32), Color(0.24, 0.38, 0.27), false)
@@ -254,7 +256,7 @@ func _add_box(label: String, pos: Vector3, size: Vector3, color: Color, collisio
 	body.position = pos
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	var material := StandardMaterial3D.new()
+	var material := _new_graphics_material()
 	material.albedo_color = color
 	var terrain_texture_path := ""
 	match label:
@@ -321,7 +323,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 				ore_mesh.bottom_radius = 0.13
 				ore_mesh.height = rng.randf_range(0.38, 0.62)
 				ore_mesh.radial_segments = 5
-				var ore_material := StandardMaterial3D.new()
+				var ore_material := _new_graphics_material()
 				ore_material.albedo_color = Color(0.48, 0.28, 0.18)
 				ore_material.metallic = 0.62
 				ore_material.roughness = 0.34
@@ -338,7 +340,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 			trunk_mesh.bottom_radius = 0.16
 			trunk_mesh.height = 1.15
 			trunk_mesh.radial_segments = 6
-			var trunk_material := StandardMaterial3D.new()
+			var trunk_material := _new_graphics_material()
 			trunk_material.albedo_color = Color(0.28, 0.16, 0.09)
 			trunk_mesh.material = trunk_material
 			trunk.mesh = trunk_mesh
@@ -350,7 +352,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 			crown_mesh.height = 0.92
 			crown_mesh.radial_segments = 8
 			crown_mesh.rings = 4
-			var crown_material := StandardMaterial3D.new()
+			var crown_material := _new_graphics_material()
 			crown_material.albedo_color = Color(0.09, 0.30, 0.15)
 			crown_mesh.material = crown_material
 			crown.mesh = crown_mesh
@@ -363,7 +365,7 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 			fallback_mesh.height = 0.9
 			fallback_mesh.radial_segments = 8
 			fallback_mesh.rings = 4
-			var fallback_material := StandardMaterial3D.new()
+			var fallback_material := _new_graphics_material()
 			fallback_material.albedo_color = color
 			fallback_mesh.material = fallback_material
 			fallback.mesh = fallback_mesh
@@ -1049,7 +1051,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 				var mesh := SphereMesh.new()
 				mesh.radius = 0.32
 				mesh.height = 0.48
-				var mat := StandardMaterial3D.new()
+				var mat := _new_graphics_material()
 				mat.albedo_color = Color(0.12+rng.randf_range(0,0.06),0.34+rng.randf_range(0,0.12),0.16)
 				mesh.material = mat
 				leaf.mesh = mesh
@@ -1060,7 +1062,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 			var berry := MeshInstance3D.new()
 			var mesh := SphereMesh.new()
 			mesh.radius = 0.075
-			var mat := StandardMaterial3D.new()
+			var mat := _new_graphics_material()
 			mat.albedo_color = Color(0.83,0.12,0.18)
 			mesh.material = mat
 			berry.mesh = mesh
@@ -1074,7 +1076,7 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 			mesh.bottom_radius = rng.randf_range(0.18,0.28)
 			mesh.height = rng.randf_range(0.8,1.35)
 			mesh.radial_segments = 5
-			var mat := StandardMaterial3D.new()
+			var mat := _new_graphics_material()
 			mat.albedo_color = Color(0.29,0.78,0.94)
 			mat.metallic = 0.18
 			mat.roughness = 0.2
@@ -1144,7 +1146,7 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 		trunk_mesh.top_radius = 0.10 * scale_factor
 		trunk_mesh.bottom_radius = 0.16 * scale_factor
 		trunk_mesh.height = 1.15 * scale_factor
-		var trunk_mat := StandardMaterial3D.new()
+		var trunk_mat := _new_graphics_material()
 		trunk_mat.albedo_color = Color(0.28, 0.16, 0.09)
 		trunk_mesh.material = trunk_mat
 		trunk.mesh = trunk_mesh
@@ -1154,7 +1156,7 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 		var crown_mesh := SphereMesh.new()
 		crown_mesh.radius = 0.48 * scale_factor
 		crown_mesh.height = 0.92 * scale_factor
-		var crown_mat := StandardMaterial3D.new()
+		var crown_mat := _new_graphics_material()
 		crown_mat.albedo_color = Color(0.09, 0.30, 0.15)
 		crown_mesh.material = crown_mat
 		crown.mesh = crown_mesh
@@ -1176,7 +1178,7 @@ func _add_grass_clump(pos: Vector3) -> void:
 		var blade := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3(0.045,rng.randf_range(0.2,0.38),0.035)
-		var mat := StandardMaterial3D.new()
+		var mat := _new_graphics_material()
 		mat.albedo_color = Color(0.19,rng.randf_range(0.35,0.52),0.15)
 		mesh.material = mat
 		blade.mesh = mesh
@@ -1204,7 +1206,7 @@ func _add_small_bush(pos: Vector3) -> void:
 			var mesh := SphereMesh.new()
 			mesh.radius = rng.randf_range(0.2, 0.32)
 			mesh.height = mesh.radius * 1.35
-			var mat := StandardMaterial3D.new()
+			var mat := _new_graphics_material()
 			mat.albedo_color = Color(0.12, rng.randf_range(0.28, 0.42), 0.15)
 			mesh.material = mat
 			leaf.mesh = mesh
@@ -1214,7 +1216,7 @@ func _add_small_bush(pos: Vector3) -> void:
 		var berry := MeshInstance3D.new()
 		var berry_mesh := SphereMesh.new()
 		berry_mesh.radius = 0.065
-		var berry_material := StandardMaterial3D.new()
+		var berry_material := _new_graphics_material()
 		berry_material.albedo_color = Color(0.83, 0.12, 0.18)
 		berry_mesh.material = berry_material
 		berry.mesh = berry_mesh
@@ -1246,7 +1248,7 @@ func _add_decorative_rock(pos: Vector3) -> void:
 		var mesh := SphereMesh.new()
 		mesh.radius = 0.55
 		mesh.height = 0.75
-		var material := StandardMaterial3D.new()
+		var material := _new_graphics_material()
 		material.albedo_color = Color(0.42, 0.45, 0.48)
 		mesh.material = material
 		fallback.mesh = mesh
@@ -1267,7 +1269,7 @@ func _add_small_flower(pos: Vector3) -> void:
 	sm.top_radius = 0.015
 	sm.bottom_radius = 0.025
 	sm.height = 0.32
-	var smat := StandardMaterial3D.new()
+	var smat := _new_graphics_material()
 	smat.albedo_color = Color(0.18,0.36,0.16)
 	sm.material = smat
 	stem.mesh = sm
@@ -1279,7 +1281,7 @@ func _add_small_flower(pos: Vector3) -> void:
 	var fm := SphereMesh.new()
 	fm.radius = 0.11
 	fm.height = 0.11
-	var fmat := StandardMaterial3D.new()
+	var fmat := _new_graphics_material()
 	fmat.albedo_color = [Color(0.95,0.82,0.44),Color(0.91,0.54,0.66),Color(0.85,0.89,0.82)][rng.randi_range(0,2)]
 	fm.material = fmat
 	head.mesh = fm
@@ -1294,7 +1296,7 @@ func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
 		var mesh := SphereMesh.new()
 		mesh.radius = 0.055
 		mesh.height = 0.11
-		var mat := StandardMaterial3D.new()
+		var mat := _new_graphics_material()
 		mat.albedo_color = tint
 		mat.emission_enabled = true
 		mat.emission = tint
@@ -1345,7 +1347,7 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 	var floor := MeshInstance3D.new()
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(size - 0.20, 0.035, size - 0.20)
-	var floor_material := StandardMaterial3D.new()
+	var floor_material := _new_graphics_material()
 	floor_material.albedo_color = Color(0.66, 0.61, 0.49, 0.94)
 	floor_material.roughness = 0.94
 	var paving_texture := load("res://assets/textures/stone_blocks.svg") as Texture2D
@@ -1358,7 +1360,7 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 	floor.position = center + Vector3(0.0, 0.045, 0.0)
 	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(floor)
-	var border_material := StandardMaterial3D.new()
+	var border_material := _new_graphics_material()
 	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
 	border_material.metallic = 0.38
 	border_material.roughness = 0.60
@@ -1707,6 +1709,7 @@ func _rebuild_world() -> void:
 	water_surface = null
 	water_shader_material = null
 	resource_nodes.clear()
+	graphics_materials.clear()
 	_build_world()
 	_add_world_detail()
 	_apply_graphics_settings()
@@ -1798,7 +1801,7 @@ func _model_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> M
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	var mat := StandardMaterial3D.new()
+	var mat := _new_graphics_material()
 	mat.albedo_color = color
 	mat.roughness = 0.85
 	mesh.material = mat
@@ -1828,7 +1831,7 @@ func _spawn_building(kind: String) -> void:
 				mesh.top_radius = 0.10
 				mesh.bottom_radius = 0.11
 				mesh.height = 0.95
-				var mat := StandardMaterial3D.new()
+				var mat := _new_graphics_material()
 				mat.albedo_color = Color(0.47,0.29,0.15)
 				mesh.material = mat
 				log.mesh = mesh
@@ -1855,7 +1858,7 @@ func _spawn_building(kind: String) -> void:
 				var mesh := SphereMesh.new()
 				mesh.radius = rng.randf_range(0.25,0.47)
 				mesh.height = mesh.radius*1.3
-				var mat := StandardMaterial3D.new()
+				var mat := _new_graphics_material()
 				mat.albedo_color = Color(0.39+rng.randf_range(0,0.08),0.42,0.44)
 				mesh.material = mat
 				pile.mesh = mesh
@@ -1874,7 +1877,7 @@ func _spawn_building(kind: String) -> void:
 			mesh.bottom_radius = 0.9
 			mesh.height = 4.5
 			mesh.radial_segments = 10
-			var mat := StandardMaterial3D.new()
+			var mat := _new_graphics_material()
 			mat.albedo_color = Color(0.82,0.76,0.63)
 			mesh.material = mat
 			tower.mesh = mesh
@@ -2151,7 +2154,7 @@ func _add_ship_part(parent: Node3D, position: Vector3, size: Vector3, color: Col
 	mesh.size = size
 	part.mesh = mesh
 	part.position = position
-	var material := StandardMaterial3D.new()
+	var material := _new_graphics_material()
 	material.albedo_color = color
 	var texture_path := "res://assets/textures/wood_planks.svg" if surface == "wood" else "res://assets/textures/market_canvas.svg"
 	var texture := load(texture_path) as Texture2D
@@ -2548,34 +2551,41 @@ func _apply_graphics_settings() -> void:
 		water_mesh.subdivide_depth = subdivisions
 		water_surface.mesh = water_mesh
 		if graphics_quality == "low":
-			var simple_water := StandardMaterial3D.new()
+			var simple_water := _new_graphics_material()
 			simple_water.albedo_color = Color(0.035, 0.22, 0.31)
 			simple_water.roughness = 0.42
 			simple_water.metallic = 0.08
 			water_surface.material_override = simple_water
 		elif is_instance_valid(water_shader_material):
 			water_surface.material_override = water_shader_material
-	var filter_mode := BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	if texture_quality == "medium":
-		filter_mode = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	elif texture_quality == "high":
-		filter_mode = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var filter_mode := _get_texture_filter_mode()
+	for material in graphics_materials:
+		if is_instance_valid(material):
+			material.texture_filter = filter_mode
 	if is_instance_valid(world_root):
-		_apply_graphics_to_node(world_root, filter_mode)
+		_apply_graphics_to_node(world_root)
 
-func _apply_graphics_to_node(node: Node, filter_mode: int) -> void:
+func _get_texture_filter_mode() -> int:
+	if texture_quality == "medium":
+		return BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if texture_quality == "high":
+		return BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return BaseMaterial3D.TEXTURE_FILTER_LINEAR
+
+func _new_graphics_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.texture_filter = _get_texture_filter_mode()
+	graphics_materials.append(material)
+	return material
+
+func _apply_graphics_to_node(node: Node) -> void:
 	if node.has_meta("graphics_detail_level"):
 		var detail_level := int(node.get_meta("graphics_detail_level", 0))
 		var allowed_level := 0 if graphics_quality == "low" else (1 if graphics_quality == "balanced" else 2)
 		if node is Node3D:
 			(node as Node3D).visible = detail_level <= allowed_level
-	if node is GeometryInstance3D:
-		var geometry := node as GeometryInstance3D
-		if geometry.material_override is BaseMaterial3D:
-			(geometry.material_override as BaseMaterial3D).texture_filter = filter_mode
-
 	for child in node.get_children():
-		_apply_graphics_to_node(child, filter_mode)
+		_apply_graphics_to_node(child)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
