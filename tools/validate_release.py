@@ -46,6 +46,8 @@ checks = {
     "upgrade persistence": '"upgrade_level": clampi' in systems and 'entry.get("upgrade_level", 1)' in systems,
     "upgrade catalog tab": '"УЛУЧШЕНИЯ", "key": "Улучшения"' in systems,
     "legacy saves default to level one": 'entry.get("upgrade_level", 1)' in systems,
+    "non-producing lighthouse excluded": 'kind == "lighthouse"' in systems and "or kind == \"lighthouse\"" in systems,
+
 
 }
 failed = [name for name, ok in checks.items() if not ok]
