@@ -96,7 +96,7 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: expected three original map presets")
 		quit(1)
 		return
-	var map_preview_nodes := game.main_menu_overlay.find_children("*", "TextureRect", true, false)
+	var map_preview_nodes: Array[Node] = game.main_menu_overlay.find_children("*", "TextureRect", true, false)
 	if map_preview_nodes.size() < 3:
 		push_error("GAMEPLAY TEST: map selection cards do not show overview images")
 		quit(1)
