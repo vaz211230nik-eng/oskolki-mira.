@@ -31,17 +31,17 @@ systems = (ROOT / "UnrealSystems.gd").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/build-android.yml").read_text(encoding="utf-8")
 
 checks = {
-    "project version": 'config/version="1.1.0"' in project,
+    "project version": 'config/version="1.2.0"' in project,
     "project icon": 'config/icon="res://icon.svg"' in project,
-    "Android version name": 'version/name="1.1.0"' in preset,
-    "Android version code": 'version/code=6' in preset,
-    "Main version": 'GAME_VERSION := "1.1.0"' in main,
+    "Android version name": 'version/name="1.2.0"' in preset,
+    "Android version code": 'version/code=7' in preset,
+    "Main version": 'GAME_VERSION := "1.2.0"' in main,
     "purchasable territories": all(x in systems for x in ('"east":', '"quiet":', '"north":', "func _buy_territory")),
     "new buildings": all(x in systems for x in ('"herbal_garden":', '"observatory":', '"shipyard":')),
     "touch scrolling": "catalog_scroll.scroll_vertical" in systems and "func is_catalog_open()" in systems,
     "extended expedition": '"far_isles"' in main,
     "territory save migration": all(x in main for x in ("territory_east_owned", "territory_quiet_owned", "territory_north_owned")),
-    "APK artifact name": "OskolkiMira-1.1.0-Android" in workflow,
+    "APK artifact name": "OskolkiMira-1.2.0-Android" in workflow,
     "three-tier building upgrades": all(x in systems for x in ("func _populate_upgrades_catalog", "func _upgrade_building", "func _apply_building_production_stats")),
     "upgrade persistence": '"upgrade_level": clampi' in systems and 'entry.get("upgrade_level", 1)' in systems,
     "upgrade catalog tab": '"УЛУЧШЕНИЯ", "key": "Улучшения"' in systems,
@@ -50,6 +50,13 @@ checks = {
 
 
 }
+checks.update({
+    "graphics profiles and texture controls": all(x in main for x in ("func _apply_graphics_settings", "graphics_quality", "texture_quality", "scaling_3d_scale")),
+    "video settings persistence": all(x in main for x in ('cfg.set_value("video","graphics_quality",graphics_quality)', 'cfg.set_value("video","texture_quality",texture_quality)')),
+    "water mesh quality scaling": "water_mesh.subdivide_width = subdivisions" in main,
+    "terrain tile draw-call reduction": 'for x in range(-19, 20, 4)' not in main,
+    "throttled visual and production ticks": "production_tick_accumulator >= 0.10" in systems and "visual_tick_accumulator >= 0.05" in systems,
+})
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + "  " + name)
