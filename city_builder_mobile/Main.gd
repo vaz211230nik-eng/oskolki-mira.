@@ -1782,7 +1782,9 @@ func _refresh_road_junctions() -> void:
 					if junction_index < 0:
 						junction_data.append({"center":center,"arms":[],"radius":maxf(float(road.width), float(other.width)) * 0.5 + 2.0,"color":road.get("color", Color(0.18, 0.20, 0.22))})
 						junction_index = junction_data.size() - 1
-					var arms: Array[Dictionary] = junction_data[junction_index].arms
+					var arms: Array[Dictionary] = []
+					for arm_value in junction_data[junction_index].arms:
+						arms.append(arm_value)
 					var opposite_endpoint: Vector3 = road_path[road_path.size() - 1] if endpoint_index == 0 else road_path[0]
 					_add_unique_junction_arm(arms, Vector2(opposite_endpoint.x - center.x, opposite_endpoint.z - center.z), float(road.width))
 					if t > 0.04:
