@@ -208,7 +208,7 @@ func _make_grass_texture() -> Texture2D:
 			var wrapped_x := float(posmod(x, size - 1))
 			var wrapped_y := float(posmod(y, size - 1))
 			var hash_value := sin(wrapped_x * 127.1 + wrapped_y * 311.7) * 43758.5453
-			var grain := hash_value - floor(hash_value)
+			var grain: float = hash_value - floor(hash_value)
 			var broad := sin(u * 3.0 + cos(v * 2.0)) * cos(v * 4.0 + sin(u * 2.0))
 			var value := 0.93 + broad * 0.025 + (grain - 0.5) * 0.07
 			image.set_pixel(x, y, Color(value * 0.94, value, value * 0.82, 1.0))
