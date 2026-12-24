@@ -1100,7 +1100,6 @@ func _spawn_nature_asset(asset_name: String, pos: Vector3, scale_factor: float, 
 
 func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	var body := StaticBody3D.new()
-	body.set_meta("graphics_detail_level", 2)
 	body.name = "Собираемое дерево"
 	body.position = pos
 	body.set_meta("resource_kind", "forest")
@@ -1155,12 +1154,12 @@ func _add_grass_clump(pos: Vector3) -> void:
 		blade.mesh = mesh
 		blade.position = pos+Vector3(rng.randf_range(-0.1,0.1),mesh.size.y*0.5,rng.randf_range(-0.1,0.1))
 		blade.rotation.z = rng.randf_range(-0.25,0.25)
+		blade.set_meta("graphics_detail_level", 2)
 		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world_root.add_child(blade)
 
 func _add_small_bush(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
-	body.set_meta("graphics_detail_level", 1)
 	body.name = "Собираемый ягодный куст"
 	body.position = pos
 	body.set_meta("resource_kind", "berries")
@@ -1204,7 +1203,6 @@ func _add_small_bush(pos: Vector3) -> void:
 
 func _add_decorative_rock(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
-	body.set_meta("graphics_detail_level", 1)
 	body.name = "Собираемый каменный участок"
 	body.position = pos
 	body.set_meta("resource_kind", "stone")
@@ -1246,6 +1244,7 @@ func _add_small_flower(pos: Vector3) -> void:
 	sm.material = smat
 	stem.mesh = sm
 	stem.position = pos+Vector3(0,0.16,0)
+	stem.set_meta("graphics_detail_level", 2)
 	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world_root.add_child(stem)
 	var head := MeshInstance3D.new()
@@ -1257,6 +1256,7 @@ func _add_small_flower(pos: Vector3) -> void:
 	fm.material = fmat
 	head.mesh = fm
 	head.position = pos+Vector3(0,0.36,0)
+	head.set_meta("graphics_detail_level", 2)
 	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world_root.add_child(head)
 
