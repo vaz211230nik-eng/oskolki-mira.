@@ -56,6 +56,7 @@ checks.update({
     "water mesh quality scaling": "water_mesh.subdivide_width = subdivisions" in main,
     "terrain tile draw-call reduction": 'for x in range(-19, 20, 4)' not in main,
     "throttled visual and production ticks": "production_tick_accumulator >= 0.10" in systems and "visual_tick_accumulator >= 0.05" in systems,
+    "low-poly resource models preserve gameplay nodes": all(x in main for x in ('graphics_quality != "low"', 'if graphics_quality == "low" or not _add_nature_asset_to_parent')),
 })
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
