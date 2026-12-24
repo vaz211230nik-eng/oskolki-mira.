@@ -167,7 +167,7 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: nearby hill was not generated")
 		quit(1)
 		return
-	if not game._is_water_point(Vector3(105.0, -8.0, 82.0)):
+	if not game._is_water_point(Vector3(70.0, -8.0, -130.0)):
 		push_error("GAMEPLAY TEST: nearby pond footprint is missing")
 		quit(1)
 		return
