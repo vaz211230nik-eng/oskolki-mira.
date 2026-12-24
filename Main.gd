@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_VERSION := "1.1.0"
+const GAME_VERSION := "1.2.0"
 const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
@@ -62,6 +62,12 @@ var music_volume := 0.42
 var sfx_volume := 0.72
 var music_enabled := true
 var sfx_enabled := true
+var graphics_quality := "balanced"
+var texture_quality := "medium"
+var lighting_update_timer := 0.0
+var water_surface: MeshInstance3D
+var water_shader_material: ShaderMaterial
+var terrain_texture_cache: Dictionary = {}
 
 var camera: Camera3D
 var hud_label: Label
@@ -126,6 +132,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_ui()
 	_build_audio()
+	_apply_graphics_settings()
 	_update_camera_transform()
 	_update_quest()
 	_update_ui()
@@ -133,7 +140,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	visual_clock += delta
-	_update_ambient_lighting()
+	lighting_update_timer += delta
+	if lighting_update_timer >= 0.25:
+		lighting_update_timer = 0.0
+		_update_ambient_lighting()
 	if is_instance_valid(action_bar_ui):
 		action_bar_ui.visible = not (is_instance_valid(UnrealSystems) and UnrealSystems.is_placing())
 	if is_instance_valid(camera_help_label):
@@ -206,12 +216,6 @@ func _build_world() -> void:
 	_add_box("Остров", Vector3(0, -0.65, 0), Vector3(40, 1.2, 32), Color(0.24, 0.38, 0.27), false)
 	_add_box("Скала острова", Vector3(0, -1.65, 0), Vector3(38, 1.2, 30), Color(0.28, 0.25, 0.23), false)
 
-	for x in range(-19, 20, 4):
-		for z in range(-15, 16, 4):
-			if abs(x) < 2 and abs(z) < 2:
-				continue
-			var tile_color := Color(0.29, 0.43, 0.29) if ((x + z) % 4 == 0) else Color(0.32, 0.46, 0.31)
-			_add_box("Трава", Vector3(x, 0.02, z), Vector3(3.85, 0.08, 3.85), tile_color, false)
 	_add_box("Песчаный берег", Vector3(0.0, 0.055, -15.05), Vector3(39.2, 0.07, 1.18), Color(0.78, 0.69, 0.48), false)
 	_add_box("Песчаный берег", Vector3(0.0, 0.055, 15.05), Vector3(39.2, 0.07, 1.18), Color(0.78, 0.69, 0.48), false)
 	_add_box("Песчаный берег", Vector3(-19.05, 0.055, 0.0), Vector3(1.18, 0.07, 30.0), Color(0.78, 0.69, 0.48), false)
@@ -261,7 +265,11 @@ func _add_box(label: String, pos: Vector3, size: Vector3, color: Color, collisio
 		"Песчаный берег":
 			terrain_texture_path = "res://assets/textures/sand_silt.svg"
 	if not terrain_texture_path.is_empty():
-		var terrain_texture := load(terrain_texture_path) as Texture2D
+		var terrain_texture := terrain_texture_cache.get(terrain_texture_path) as Texture2D
+		if terrain_texture == null:
+			terrain_texture = load(terrain_texture_path) as Texture2D
+			if terrain_texture != null:
+				terrain_texture_cache[terrain_texture_path] = terrain_texture
 		if terrain_texture != null:
 			material.albedo_texture = terrain_texture
 			material.uv1_triplanar = true
@@ -925,10 +933,11 @@ func _update_ui() -> void:
 
 func _add_world_detail() -> void:
 	var water := MeshInstance3D.new()
+	water_surface = water
 	var water_mesh := PlaneMesh.new()
 	water_mesh.size = Vector2(180,180)
-	water_mesh.subdivide_width = 96
-	water_mesh.subdivide_depth = 96
+	water_mesh.subdivide_width = 24
+	water_mesh.subdivide_depth = 24
 	water.mesh = water_mesh
 	water.position = Vector3(0,-2.35,0)
 	var water_shader := Shader.new()
@@ -957,9 +966,9 @@ void fragment() {
 	SPECULAR = 0.88;
 }
 """
-	var water_material := ShaderMaterial.new()
-	water_material.shader = water_shader
-	water.material_override = water_material
+	water_shader_material = ShaderMaterial.new()
+	water_shader_material.shader = water_shader
+	water.material_override = water_shader_material
 	world_root.add_child(water)
 	var sand := Color(0.67,0.55,0.36)
 	_add_box("Песчаный берег",Vector3(0,-0.02,-15.7),Vector3(40,0.10,0.55),sand,false)
@@ -976,7 +985,7 @@ void fragment() {
 		var tree_pos := Vector3(rng.randf_range(-18.0,18.0), 0.0, rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(tree_pos, 2.7) and _is_resource_spot_clear(tree_pos, 2.3):
 			_add_decorative_tree(tree_pos, rng.randf_range(0.82, 1.18))
-	for i in range(32):
+	for i in range(0 if graphics_quality == "low" else (12 if graphics_quality == "balanced" else 32)):
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.05,rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(p, 2.4):
 			_add_grass_clump(p)
@@ -984,7 +993,7 @@ void fragment() {
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.0,rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(p, 2.7) and _is_resource_spot_clear(p, 2.1):
 			_add_small_bush(p)
-	for i in range(14):
+	for i in range(0 if graphics_quality == "low" else (5 if graphics_quality == "balanced" else 14)):
 		var p := Vector3(rng.randf_range(-18.0,18.0),0.0,rng.randf_range(-14.0,14.0))
 		if not _is_near_main_build_plot(p, 2.4):
 			_add_small_flower(p)
@@ -1667,9 +1676,12 @@ func _rebuild_world() -> void:
 	for child in get_children():
 		if child is DirectionalLight3D or child is WorldEnvironment:
 			child.queue_free()
+	water_surface = null
+	water_shader_material = null
 	resource_nodes.clear()
 	_build_world()
 	_add_world_detail()
+	_apply_graphics_settings()
 
 func _open_pause_menu() -> void:
 	if paused or not game_started: return
@@ -2291,6 +2303,26 @@ func _open_settings() -> void:
 	sfx_slider.custom_minimum_size = Vector2(300,24)
 	sfx_slider.value_changed.connect(_on_sfx_volume)
 	column.add_child(sfx_slider)
+	var graphics_label := Label.new()
+	graphics_label.text = "Качество графики"
+	column.add_child(graphics_label)
+	var graphics_option := OptionButton.new()
+	graphics_option.add_item("Низкое — для слабых телефонов")
+	graphics_option.add_item("Сбалансированное")
+	graphics_option.add_item("Высокое")
+	graphics_option.selected = 0 if graphics_quality == "low" else (2 if graphics_quality == "high" else 1)
+	graphics_option.item_selected.connect(_on_graphics_quality_selected)
+	column.add_child(graphics_option)
+	var texture_label := Label.new()
+	texture_label.text = "Качество фильтрации текстур"
+	column.add_child(texture_label)
+	var texture_option := OptionButton.new()
+	texture_option.add_item("Экономное")
+	texture_option.add_item("Стандартное")
+	texture_option.add_item("Высокое")
+	texture_option.selected = 0 if texture_quality == "low" else (2 if texture_quality == "high" else 1)
+	texture_option.item_selected.connect(_on_texture_quality_selected)
+	column.add_child(texture_option)
 	_menu_button(column,"Назад",Callable(self,"_close_settings"),Vector2(300,42))
 
 func _close_settings() -> void:
@@ -2455,6 +2487,68 @@ func _load_settings() -> void:
 		sfx_volume = float(cfg.get_value("audio","sfx_volume",0.72))
 		music_enabled = bool(cfg.get_value("audio","music_enabled",true))
 		sfx_enabled = bool(cfg.get_value("audio","sfx_enabled",true))
+		graphics_quality = str(cfg.get_value("video","graphics_quality","balanced"))
+		texture_quality = str(cfg.get_value("video","texture_quality","medium"))
+	if not ["low", "balanced", "high"].has(graphics_quality): graphics_quality = "balanced"
+	if not ["low", "medium", "high"].has(texture_quality): texture_quality = "medium"
+
+func _on_graphics_quality_selected(index: int) -> void:
+	graphics_quality = ["low", "balanced", "high"][clampi(index, 0, 2)]
+	_apply_graphics_settings()
+	_save_settings()
+
+func _on_texture_quality_selected(index: int) -> void:
+	texture_quality = ["low", "medium", "high"][clampi(index, 0, 2)]
+	_apply_graphics_settings()
+	_save_settings()
+
+func _apply_graphics_settings() -> void:
+	var viewport := get_viewport()
+	if is_instance_valid(viewport):
+		viewport.scaling_3d_scale = 0.70 if graphics_quality == "low" else (0.85 if graphics_quality == "balanced" else 1.0)
+	if is_instance_valid(sun_light):
+		sun_light.shadow_enabled = graphics_quality == "high"
+		sun_light.directional_shadow_max_distance = 34.0 if graphics_quality == "low" else (48.0 if graphics_quality == "balanced" else 72.0)
+	if is_instance_valid(world_environment) and world_environment.environment != null:
+		world_environment.environment.glow_enabled = graphics_quality == "high"
+		world_environment.environment.fog_enabled = graphics_quality != "low"
+	if is_instance_valid(water_surface):
+		var water_mesh := PlaneMesh.new()
+		water_mesh.size = Vector2(180, 180)
+		var subdivisions := 12 if graphics_quality == "low" else (24 if graphics_quality == "balanced" else 48)
+		water_mesh.subdivide_width = subdivisions
+		water_mesh.subdivide_depth = subdivisions
+		water_surface.mesh = water_mesh
+		if graphics_quality == "low":
+			var simple_water := StandardMaterial3D.new()
+			simple_water.albedo_color = Color(0.035, 0.22, 0.31)
+			simple_water.roughness = 0.42
+			simple_water.metallic = 0.08
+			water_surface.material_override = simple_water
+		elif is_instance_valid(water_shader_material):
+			water_surface.material_override = water_shader_material
+	var filter_mode := BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	if texture_quality == "medium":
+		filter_mode = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	elif texture_quality == "high":
+		filter_mode = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if is_instance_valid(world_root):
+		_apply_graphics_to_node(world_root, filter_mode)
+
+func _apply_graphics_to_node(node: Node, filter_mode: int) -> void:
+	if node.has_meta("graphics_detail_level"):
+		var detail_level := int(node.get_meta("graphics_detail_level", 0))
+		var allowed_level := 0 if graphics_quality == "low" else (1 if graphics_quality == "balanced" else 2)
+		if node is Node3D:
+			(node as Node3D).visible = detail_level <= allowed_level
+	if node is GeometryInstance3D:
+		var geometry := node as GeometryInstance3D
+		if not geometry.has_meta("original_cast_shadow"):
+			geometry.set_meta("original_cast_shadow", geometry.cast_shadow)
+		geometry.cast_shadow = geometry.get_meta("original_cast_shadow") if graphics_quality == "high" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		geometry.texture_filter = filter_mode
+	for child in node.get_children():
+		_apply_graphics_to_node(child, filter_mode)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -2462,4 +2556,6 @@ func _save_settings() -> void:
 	cfg.set_value("audio","sfx_volume",sfx_volume)
 	cfg.set_value("audio","music_enabled",music_enabled)
 	cfg.set_value("audio","sfx_enabled",sfx_enabled)
+	cfg.set_value("video","graphics_quality",graphics_quality)
+	cfg.set_value("video","texture_quality",texture_quality)
 	cfg.save(SETTINGS_PATH)
