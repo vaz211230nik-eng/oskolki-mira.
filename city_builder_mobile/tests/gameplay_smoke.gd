@@ -96,9 +96,19 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: expected three original map presets")
 		quit(1)
 		return
+	var map_preview_nodes := game.main_menu_overlay.find_children("*", "TextureRect", true, false)
+	if map_preview_nodes.size() < 3:
+		push_error("GAMEPLAY TEST: map selection cards do not show overview images")
+		quit(1)
+		return
+	for map_preview in map_preview_nodes:
+		if map_preview.texture == null or map_preview.texture.get_width() < 100:
+			push_error("GAMEPLAY TEST: a map overview image was not generated")
+			quit(1)
+			return
 	var terrain_surface := game.world_root.get_node("ProceduralTerrain") as MeshInstance3D
 	var terrain_shader := terrain_surface.material_override as ShaderMaterial
-	if terrain_shader == null or terrain_shader.shader.code.find("noise21") < 0 or terrain_shader.shader.code.find("cull_disabled") < 0:
+	if terrain_shader == null or terrain_shader.shader.code.find("grass_detail_texture") < 0 or terrain_shader.shader.code.find("cull_disabled") < 0:
 		push_error("GAMEPLAY TEST: terrain shader and procedural surface detail are missing")
 		quit(1)
 		return
@@ -227,6 +237,22 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: expanded camera sensitivity slider did not update")
 		quit(1)
 		return
+	if game.sensitivity_down_button == null or game.sensitivity_up_button == null:
+		push_error("GAMEPLAY TEST: direct camera sensitivity controls are missing")
+		quit(1)
+		return
+	_click_control(viewport, game.sensitivity_down_button)
+	await process_frame
+	if absf(game.camera_sensitivity - 4.25) > 0.001:
+		push_error("GAMEPLAY TEST: camera sensitivity decrease button did not work")
+		quit(1)
+		return
+	_click_control(viewport, game.sensitivity_up_button)
+	await process_frame
+	if absf(game.camera_sensitivity - 4.5) > 0.001:
+		push_error("GAMEPLAY TEST: camera sensitivity increase button did not work")
+		quit(1)
+		return
 	var saved_settings := ConfigFile.new()
 	if saved_settings.load("user://settings.cfg") != OK or absf(float(saved_settings.get_value("camera", "sensitivity", 0.0)) - 4.5) > 0.001 or int(saved_settings.get_value("graphics", "quality", -1)) != 1:
 		push_error("GAMEPLAY TEST: expanded camera sensitivity value was not saved")
@@ -311,6 +337,19 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	var sensitivity_slow_delta: Vector3
+	game.camera_target_goal = Vector3.ZERO
+	game.camera_sensitivity = 0.5
+	game._pan_camera(Vector2(50.0, 0.0))
+	sensitivity_slow_delta = game.camera_target_goal
+	game.camera_target_goal = Vector3.ZERO
+	game.camera_sensitivity = 5.0
+	game._pan_camera(Vector2(50.0, 0.0))
+	if game.camera_target_goal.length() < sensitivity_slow_delta.length() * 8.5:
+		push_error("GAMEPLAY TEST: camera sensitivity does not meaningfully scale camera movement")
+		quit(1)
+		return
+	game.camera_sensitivity = 4.5
 	var candidates := _find_ground_candidates(game, viewport_size)
 	if candidates.size() < 4:
 		push_error("GAMEPLAY TEST: could not find clear ground points inside the visible game area")
@@ -614,6 +653,16 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: the full service-building catalogue was not created")
 		quit(1)
 		return
+	for service in game.service_buildings:
+		if not bool(service.get("connected", false)):
+			push_error("GAMEPLAY TEST: a city service was placed without a confirmed road connection")
+			quit(1)
+			return
+		var access_link := service.get("road_link_node") as MeshInstance3D
+		if access_link == null or not access_link.visible or access_link.mesh == null:
+			push_error("GAMEPLAY TEST: a city service does not have a visible road access lane")
+			quit(1)
+			return
 	if not game._zone_has_essential_utilities(game.zones[0]):
 		push_error("GAMEPLAY TEST: power, water and sewage coverage did not reach a road-side district")
 		quit(1)
@@ -627,8 +676,32 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: zone growth did not resume after utility coverage was added")
 		quit(1)
 		return
-	if game.get_node_or_null("World/Service_power_1/ServiceCoverage") == null:
-		push_error("GAMEPLAY TEST: service coverage visualization was not created")
+	var service_coverage_node := game.get_node_or_null("World/Service_power_1/ServiceCoverage") as MeshInstance3D
+	if service_coverage_node == null or service_coverage_node.visible:
+		push_error("GAMEPLAY TEST: service coverage ranges should be hidden by default")
+		quit(1)
+		return
+	game._toggle_service_coverage()
+	if not service_coverage_node.visible or not game.service_coverage_mode:
+		push_error("GAMEPLAY TEST: the separate service coverage mode did not reveal its range")
+		quit(1)
+		return
+	game._toggle_service_coverage()
+	if service_coverage_node.visible or game.service_coverage_mode:
+		push_error("GAMEPLAY TEST: the separate service coverage mode did not hide its range")
+		quit(1)
+		return
+	var connected_roads: Array[Dictionary] = game.roads.duplicate()
+	game.roads.clear()
+	game._refresh_service_road_connections()
+	if bool(game.service_buildings[0].get("connected", true)) or game._zone_has_essential_utilities(game.zones[0]):
+		push_error("GAMEPLAY TEST: services remained operational after losing all road access")
+		quit(1)
+		return
+	game.roads = connected_roads
+	game._refresh_service_road_connections()
+	if not game._zone_has_essential_utilities(game.zones[0]):
+		push_error("GAMEPLAY TEST: service network did not recover after road access was restored")
 		quit(1)
 		return
 	game._set_mode(game.Mode.ROAD)

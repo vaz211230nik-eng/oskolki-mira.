@@ -3,14 +3,15 @@ extends Node3D
 enum Mode { ROAD, ZONE, CAMERA, DEMOLISH, SERVICE }
 enum ZoneDrawStyle { PARCELS, AREA }
 const MAP_PRESETS := [
-	{"name":"Зелёная долина","description":"Мягкие холмы и небольшое озеро","height_scale":1.0,"water_bodies":[{"center":Vector2(-50.0, -20.0),"radii":Vector2(68.0, 46.0),"level":-8.0,"shape":0}]},
-	{"name":"Речная равнина","description":"Широкая низина и длинная извилистая протока","height_scale":0.62,"water_bodies":[{"center":Vector2(-35.0, 8.0),"radii":Vector2(30.0, 148.0),"level":-5.0,"shape":1}]},
-	{"name":"Озёрное плато","description":"Более высокий рельеф и два отдельных озера","height_scale":1.42,"water_bodies":[{"center":Vector2(-78.0, 18.0),"radii":Vector2(48.0, 34.0),"level":-7.0,"shape":0},{"center":Vector2(112.0, -112.0),"radii":Vector2(36.0, 25.0),"level":-10.0,"shape":0}]}
+	{"name":"Зелёная долина","description":"Мягкие холмы и небольшое озеро","height_scale":0.65,"water_bodies":[{"center":Vector2(-50.0, -20.0),"radii":Vector2(68.0, 46.0),"level":-8.0,"shape":0}]},
+	{"name":"Речная равнина","description":"Широкая низина и длинная извилистая протока","height_scale":0.42,"water_bodies":[{"center":Vector2(-35.0, 8.0),"radii":Vector2(30.0, 148.0),"level":-5.0,"shape":1}]},
+	{"name":"Озёрное плато","description":"Более высокий рельеф и два отдельных озера","height_scale":0.85,"water_bodies":[{"center":Vector2(-78.0, 18.0),"radii":Vector2(48.0, 34.0),"level":-7.0,"shape":0},{"center":Vector2(112.0, -112.0),"radii":Vector2(36.0, 25.0),"level":-10.0,"shape":0}]}
 ]
 
 const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
+const SERVICE_ROAD_ACCESS_DISTANCE := 28.0
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
 	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
@@ -107,6 +108,13 @@ var zone_picker: OptionButton
 var service_picker: OptionButton
 var service_mode_button: Button
 var service_coverage_label: Label
+var service_coverage_button: Button
+var service_coverage_mode := false
+var service_placement_preview: MeshInstance3D
+var service_placement_material: StandardMaterial3D
+var service_access_material: ShaderMaterial
+var sensitivity_down_button: Button
+var sensitivity_up_button: Button
 var world_input_area: Control
 var road_mode_button: Button
 var zone_mode_button: Button
@@ -146,6 +154,7 @@ func _ready() -> void:
 	_build_world()
 	_build_camera()
 	_build_lighting()
+	_apply_graphics_quality()
 	_build_audio()
 	_build_hud()
 	_update_camera(0.0)
@@ -268,19 +277,32 @@ func _build_world() -> void:
 	preview_mesh.name = "BuildPreview"
 	preview_mesh.visible = false
 	world_root.add_child(preview_mesh)
+	service_placement_preview = MeshInstance3D.new()
+	service_placement_preview.name = "ServicePlacementCoveragePreview"
+	service_placement_preview.visible = false
+	service_placement_material = StandardMaterial3D.new()
+	service_placement_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	service_placement_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	service_placement_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	service_placement_material.albedo_color = Color(0.20, 0.82, 0.46, 0.30)
+	service_placement_preview.material_override = service_placement_material
+	world_root.add_child(service_placement_preview)
+	service_access_material = _make_road_material(Color(0.24, 0.25, 0.26))
 
 func _terrain_height(x: float, z: float) -> float:
-	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
-	var hill_a := 44.0 * exp(-0.5 * (pow((x - 55.0) / 75.0, 2.0) + pow((z + 105.0) / 75.0, 2.0))) * active_map_height_scale
-	var hill_b := 36.0 * exp(-0.5 * (pow((x + 105.0) / 75.0, 2.0) + pow((z - 55.0) / 75.0, 2.0))) * active_map_height_scale
-	var hill_c := 14.0 * exp(-0.5 * (pow((x + 35.0) / 70.0, 2.0) + pow((z + 150.0) / 70.0, 2.0))) * active_map_height_scale
-	var gentle_ripples := sin(x * 0.021 + cos(z * 0.017)) * 0.52 + sin(z * 0.043 + x * 0.031) * 0.16
+	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 0.42
+	var hill_a := 19.0 * exp(-0.5 * (pow((x - 55.0) / 92.0, 2.0) + pow((z + 105.0) / 92.0, 2.0))) * active_map_height_scale
+	var hill_b := 15.0 * exp(-0.5 * (pow((x + 105.0) / 98.0, 2.0) + pow((z - 55.0) / 98.0, 2.0))) * active_map_height_scale
+	var hill_c := 6.0 * exp(-0.5 * (pow((x + 35.0) / 90.0, 2.0) + pow((z + 150.0) / 90.0, 2.0))) * active_map_height_scale
+	var gentle_ripples := sin(x * 0.021 + cos(z * 0.017)) * 0.14 + sin(z * 0.043 + x * 0.031) * 0.045
 	var water_basin := 0.0
 	for body in active_water_bodies:
 		var center: Vector2 = body.center
 		var radii: Vector2 = body.radii
-		water_basin += 40.0 * exp(-0.5 * (pow((x - center.x) / (radii.x * 1.24), 2.0) + pow((z - center.y) / (radii.y * 1.24), 2.0)))
-	return rolling + hill_a + hill_b + hill_c + gentle_ripples - water_basin
+		water_basin += 34.0 * exp(-0.5 * (pow((x - center.x) / (radii.x * 1.24), 2.0) + pow((z - center.y) / (radii.y * 1.24), 2.0)))
+	var relief := rolling + hill_a + hill_b + hill_c + gentle_ripples
+	var central_flattening := 1.0 - smoothstep(105.0, 590.0, Vector2(x, z).length())
+	return relief * (1.0 - central_flattening * 0.84) - water_basin
 
 func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
 	var broad := sin(x * 0.0058 + sin(z * 0.0031)) * 0.5 + cos(z * 0.0064 - sin(x * 0.0028)) * 0.5
@@ -293,7 +315,7 @@ func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
 	return color
 
 func _make_terrain_mesh() -> ArrayMesh:
-	var subdivisions := 240
+	var subdivisions := 176
 	var step := WORLD_SIZE / float(subdivisions)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -317,7 +339,12 @@ func _make_terrain_mesh() -> ArrayMesh:
 			var b := a + 1
 			var c := a + subdivisions + 1
 			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, d, a, d, b]))
+			indices.append(a)
+			indices.append(c)
+			indices.append(d)
+			indices.append(a)
+			indices.append(d)
+			indices.append(b)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -332,7 +359,7 @@ func _make_terrain_mesh() -> ArrayMesh:
 func _make_grass_texture() -> Texture2D:
 	# Small seamless RGBA tile: the vertex colors supply broad land patches,
 	# while this tile adds fine grass grain without a custom mobile shader.
-	var size := 256
+	var size := 128
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	for y in range(size):
 		for x in range(size):
@@ -354,59 +381,35 @@ func _make_terrain_material() -> ShaderMaterial:
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 uniform float detail_strength = 1.0;
+uniform sampler2D grass_detail_texture : source_color, repeat_enable;
 varying float terrain_slope;
-float hash21(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float noise21(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
 void vertex() {
 	terrain_slope = 1.0 - clamp(NORMAL.y, 0.0, 1.0);
 }
 void fragment() {
-	float macro_noise = noise21(UV * 5.2);
-	float patch_noise = noise21(UV * 19.0 + vec2(macro_noise * 2.1));
-	float fine_noise = noise21(UV * 145.0);
-	float grain = noise21(UV * 310.0);
-	float dry_patch = smoothstep(0.58, 0.84, noise21(UV * 11.0 + vec2(4.7, 8.2)));
-	float soil_fleck = smoothstep(0.78, 0.96, noise21(UV * 86.0 + vec2(2.4, 6.1)));
-	float blade_noise = noise21(UV * 520.0 + vec2(fine_noise * 3.0));
-	float pebble_noise = noise21(UV * 760.0 + vec2(8.1, 2.7));
-	float moss_noise = noise21(UV * 34.0 + vec2(3.2, 7.4));
-	vec3 deep_grass = vec3(0.045, 0.135, 0.065);
-	vec3 fresh_grass = vec3(0.16, 0.31, 0.105);
-	vec3 sunlit_grass = vec3(0.34, 0.43, 0.16);
-	vec3 grass = mix(deep_grass, fresh_grass, macro_noise * 0.64 + patch_noise * 0.36);
-	grass = mix(grass, sunlit_grass, smoothstep(0.48, 0.82, patch_noise) * 0.42);
-	grass = mix(grass, vec3(0.27, 0.22, 0.105), dry_patch * 0.34);
-	grass = mix(grass, vec3(0.12, 0.19, 0.105), moss_noise * 0.24);
-	float clover_noise = noise21(UV * 92.0 + vec2(5.3, 1.7));
-	float leaf_speckle = smoothstep(0.62, 0.91, clover_noise) * detail_strength;
-	grass = mix(grass, vec3(0.22, 0.36, 0.12), leaf_speckle * 0.22);
-	grass = mix(grass, vec3(0.20, 0.17, 0.12), soil_fleck * 0.30 * detail_strength);
-	grass = mix(grass, vec3(0.28, 0.30, 0.26), smoothstep(0.78, 0.96, pebble_noise) * 0.20 * detail_strength);
-	vec3 exposed_rock = vec3(0.31, 0.32, 0.29) * (0.76 + fine_noise * 0.30);
-	grass = mix(grass, exposed_rock, smoothstep(0.16, 0.52, terrain_slope) * 0.86);
-	float micro_grain = mix(grain, blade_noise, 0.52);
-	grass *= 0.91 + (micro_grain - 0.5) * 0.22 * detail_strength;
-	grass = mix(grass, COLOR.rgb, 0.16);
-	ALBEDO = grass;
-	ROUGHNESS = 0.99;
+	float broad = sin(UV.x * 4.7 + cos(UV.y * 3.2)) * cos(UV.y * 5.1 - UV.x * 1.8);
+	float patch = sin(UV.x * 17.0 + UV.y * 9.0) * cos(UV.y * 13.0 - UV.x * 6.0);
+	vec3 deep_grass = vec3(0.055, 0.145, 0.072);
+	vec3 fresh_grass = vec3(0.17, 0.31, 0.12);
+	vec3 sunlit_grass = vec3(0.31, 0.40, 0.17);
+	vec3 grass = mix(deep_grass, fresh_grass, clamp(0.48 + broad * 0.20 + patch * 0.10, 0.0, 1.0));
+	grass = mix(grass, sunlit_grass, smoothstep(0.28, 0.78, patch) * 0.22);
+	vec3 tile_detail = texture(grass_detail_texture, UV * 34.0).rgb;
+	grass = mix(grass, grass * (tile_detail * 1.12), 0.34 * detail_strength);
+	vec3 soil = vec3(0.22, 0.18, 0.12);
+	grass = mix(grass, soil, smoothstep(0.38, 0.72, abs(patch)) * 0.12 * detail_strength);
+	vec3 exposed_rock = vec3(0.30, 0.31, 0.28);
+	grass = mix(grass, exposed_rock, smoothstep(0.20, 0.48, terrain_slope) * 0.78);
+	ALBEDO = mix(grass, COLOR.rgb, 0.20);
+	ROUGHNESS = 0.98;
 	METALLIC = 0.0;
-	SPECULAR = 0.035;
+	SPECULAR = 0.025;
 }
 """
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("detail_strength", 1.0)
+	material.set_shader_parameter("grass_detail_texture", _make_grass_texture())
 	return material
 
 func _make_facade_texture() -> Texture2D:
@@ -516,26 +519,11 @@ void fragment() {
 	return material
 
 func _apply_graphics_quality() -> void:
-	var detail := 1.0
-	match graphics_quality:
-		0:
-			detail = 0.35
-			if sun_light != null:
-				sun_light.shadow_enabled = false
-				sun_light.light_energy = 1.05
-				sun_light.directional_shadow_max_distance = 180.0
-		1:
-			detail = 0.70
-			if sun_light != null:
-				sun_light.shadow_enabled = true
-				sun_light.light_energy = 1.2
-				sun_light.directional_shadow_max_distance = 340.0
-		2:
-			detail = 1.0
-			if sun_light != null:
-				sun_light.shadow_enabled = true
-				sun_light.light_energy = 1.35
-				sun_light.directional_shadow_max_distance = 520.0
+	var detail := 0.58 if graphics_quality == 0 else (0.78 if graphics_quality == 1 else 1.0)
+	if sun_light != null:
+		sun_light.shadow_enabled = graphics_quality == 2
+		sun_light.light_energy = 1.05 if graphics_quality == 0 else (1.18 if graphics_quality == 1 else 1.30)
+		sun_light.directional_shadow_max_distance = 300.0
 	if terrain_material_instance != null:
 		terrain_material_instance.set_shader_parameter("detail_strength", detail)
 	for material in water_materials:
@@ -549,17 +537,17 @@ func _apply_graphics_quality() -> void:
 		var conifers := world_root.get_node_or_null("TreeConifers") as MultiMeshInstance3D
 		var branches := world_root.get_node_or_null("TreeBranches") as MultiMeshInstance3D
 		var flowers := world_root.get_node_or_null("Wildflowers") as MultiMeshInstance3D
-		var foliage_factor := 0.52 if graphics_quality == 0 else 1.0
+		var foliage_factor := 0.42 if graphics_quality == 0 else (0.66 if graphics_quality == 1 else 1.0)
 		for instance in [tree_trunks, tree_crowns, conifers, branches, rocks, shrubs, flowers]:
 			if instance != null and instance.multimesh != null:
-				var factor := 0.38 if graphics_quality == 0 and instance == flowers else foliage_factor
+				var factor := 0.32 if graphics_quality == 0 and instance == flowers else (0.52 if graphics_quality == 1 and instance == flowers else foliage_factor)
 				instance.multimesh.visible_instance_count = int(round(float(instance.multimesh.instance_count) * factor))
 		for road in roads:
 			var road_node := road.get("node") as Node3D
 			if road_node != null:
 				var street_lights := road_node.get_node_or_null("StreetLights") as Node3D
 				if street_lights != null:
-					street_lights.visible = graphics_quality > 0
+					street_lights.visible = graphics_quality == 2
 
 func _on_graphics_quality_selected(index: int) -> void:
 	graphics_quality = clampi(index, 0, 2)
@@ -673,7 +661,7 @@ func _add_tree_clusters() -> void:
 		Vector2(-210, 35), Vector2(-185, 105), Vector2(195, 95), Vector2(235, 25)
 	]
 	var attempts := 0
-	while tree_positions.size() < 460 and attempts < 4200:
+	while tree_positions.size() < 360 and attempts < 3600:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 68.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -815,7 +803,7 @@ func _add_tree_clusters() -> void:
 	rock_material.roughness = 1.0
 	var rock_positions: Array[Vector2] = []
 	attempts = 0
-	while rock_positions.size() < 150 and attempts < 900:
+	while rock_positions.size() < 110 and attempts < 700:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-300.0, 300.0), rng.randf_range(-300.0, 300.0))
 		if candidate.length() < 62.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -846,7 +834,7 @@ func _add_tree_clusters() -> void:
 	shrub_material.roughness = 1.0
 	var shrub_positions: Array[Vector2] = []
 	attempts = 0
-	while shrub_positions.size() < 280 and attempts < 1300:
+	while shrub_positions.size() < 210 and attempts < 1000:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 65.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -882,7 +870,7 @@ func _add_tree_clusters() -> void:
 	flower_instances.transform_format = MultiMesh.TRANSFORM_3D
 	flower_instances.use_colors = true
 	flower_instances.mesh = flower_mesh
-	var flower_count := 620
+	var flower_count := 360
 	flower_instances.instance_count = flower_count
 	var flower_palette: Array[Color] = [Color(0.92, 0.79, 0.43), Color(0.84, 0.86, 0.72), Color(0.73, 0.49, 0.56), Color(0.67, 0.76, 0.82)]
 	var placed_flowers := 0
@@ -1032,9 +1020,10 @@ func _build_hud() -> void:
 	bottom.name = "BottomHUD"
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	bottom.offset_top = -248
+	var viewport_height := get_viewport().get_visible_rect().size.y
+	bottom.offset_top = -minf(236.0, maxf(214.0, viewport_height * 0.62))
 	bottom.offset_right = -10
-	bottom.offset_bottom = -10
+	bottom.offset_bottom = -8
 	bottom.add_theme_stylebox_override("panel", _panel_style())
 	game_controls.add_child(bottom)
 	var column := VBoxContainer.new()
@@ -1107,6 +1096,10 @@ func _build_hud() -> void:
 			_set_status("%s: стоимость €%d, содержание €%d за цикл, радиус %.0f м." % [SERVICE_TYPES[index].name, SERVICE_TYPES[index].cost, SERVICE_TYPES[index].upkeep, SERVICE_TYPES[index].radius])
 	)
 	selectors.add_child(service_picker)
+	service_coverage_button = _make_button("Покрытие: выкл", _toggle_service_coverage)
+	service_coverage_button.name = "ServiceCoverageModeButton"
+	service_coverage_button.custom_minimum_size = Vector2(132.0, 38.0)
+	selectors.add_child(service_coverage_button)
 	service_coverage_label = Label.new()
 	service_coverage_label.name = "ServiceCoverageInfo"
 	service_coverage_label.add_theme_font_size_override("font_size", 12)
@@ -1149,16 +1142,26 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "SettingsPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -220
-	panel.offset_top = -218
-	panel.offset_right = 220
-	panel.offset_bottom = 218
+	var settings_viewport_size := get_viewport().get_visible_rect().size
+	var settings_width := minf(440.0, settings_viewport_size.x - 24.0)
+	var settings_height := minf(620.0, settings_viewport_size.y - 20.0)
+	panel.offset_left = -settings_width * 0.5
+	panel.offset_top = -settings_height * 0.5
+	panel.offset_right = settings_width * 0.5
+	panel.offset_bottom = settings_height * 0.5
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	settings_overlay.add_child(panel)
+	var settings_scroll := ScrollContainer.new()
+	settings_scroll.name = "SettingsScroll"
+	settings_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(settings_scroll)
 
 	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 5)
-	panel.add_child(content)
+	settings_scroll.add_child(content)
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
 	var heading_label := Label.new()
@@ -1206,10 +1209,20 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	sensitivity_slider.max_value = 5.0
 	sensitivity_slider.step = 0.05
 	sensitivity_slider.value = camera_sensitivity
-	sensitivity_slider.custom_minimum_size = Vector2(0, 28)
+	var sensitivity_row := HBoxContainer.new()
+	sensitivity_row.add_theme_constant_override("separation", 6)
+	sensitivity_down_button = _make_button("−", _adjust_camera_sensitivity.bind(-0.25))
+	sensitivity_down_button.custom_minimum_size = Vector2(42.0, 42.0)
+	sensitivity_row.add_child(sensitivity_down_button)
+	sensitivity_slider.custom_minimum_size = Vector2(0, 42)
+	sensitivity_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sensitivity_slider.value_changed.connect(_on_sensitivity_changed)
 	sensitivity_slider.drag_ended.connect(_on_settings_slider_released)
-	content.add_child(sensitivity_slider)
+	sensitivity_row.add_child(sensitivity_slider)
+	sensitivity_up_button = _make_button("+", _adjust_camera_sensitivity.bind(0.25))
+	sensitivity_up_button.custom_minimum_size = Vector2(42.0, 42.0)
+	sensitivity_row.add_child(sensitivity_up_button)
+	content.add_child(sensitivity_row)
 	var sensitivity_hint := Label.new()
 	sensitivity_hint.text = "0,5× — медленно     5,0× — быстро"
 	sensitivity_hint.add_theme_font_size_override("font_size", 11)
@@ -1300,6 +1313,11 @@ func _on_sensitivity_changed(value: float) -> void:
 
 func _on_settings_slider_released(_changed: bool) -> void:
 	_save_settings()
+
+func _adjust_camera_sensitivity(delta: float) -> void:
+	_on_sensitivity_changed(camera_sensitivity + delta)
+	if sensitivity_slider != null:
+		sensitivity_slider.set_value_no_signal(camera_sensitivity)
 
 func _on_music_toggled(enabled: bool) -> void:
 	music_enabled = enabled
@@ -1508,13 +1526,32 @@ func _set_mode(next_mode: int) -> void:
 		Mode.DEMOLISH:
 			_set_status("Снос: коснитесь дороги, зоны или городской службы.")
 		Mode.SERVICE:
-			_set_status("Городские службы: выберите объект и разместите его рядом с дорогой. Радиусы обслуживания можно просмотреть в этом режиме.")
+			_set_status("Городские службы: удерживайте палец для предпросмотра, затем отпустите для установки. Радиусы скрыты — их можно включить кнопкой «Покрытие».")
 	for service in service_buildings:
 		var service_node := service.get("node") as Node3D
 		if service_node != null and is_instance_valid(service_node):
 			var coverage := service_node.get_node_or_null("ServiceCoverage") as MeshInstance3D
 			if coverage != null:
-				coverage.visible = mode == Mode.SERVICE
+				coverage.visible = mode == Mode.SERVICE and service_coverage_mode
+	if service_placement_preview != null:
+		service_placement_preview.visible = false
+	if mode != Mode.SERVICE:
+		service_coverage_mode = false
+	_update_hud()
+
+func _toggle_service_coverage() -> void:
+	if mode != Mode.SERVICE:
+		return
+	service_coverage_mode = not service_coverage_mode
+	for service in service_buildings:
+		var service_node := service.get("node") as Node3D
+		if service_node != null and is_instance_valid(service_node):
+			var coverage := service_node.get_node_or_null("ServiceCoverage") as MeshInstance3D
+			if coverage != null:
+				coverage.visible = service_coverage_mode
+	if service_coverage_button != null:
+		service_coverage_button.text = "Покрытие: вкл" if service_coverage_mode else "Покрытие: выкл"
+	_set_status("Отображение радиусов обслуживания %s." % ("включено" if service_coverage_mode else "выключено"))
 	_update_hud()
 
 func _set_zone_draw_style(next_style: int) -> void:
@@ -1547,7 +1584,11 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 		_set_status("Это водоём. Строительство на воде пока недоступно.")
 		return
 	if mode == Mode.SERVICE:
-		_build_service_building(hit)
+		drawing = true
+		pointer_down_screen = screen
+		draw_start = hit
+		draw_current = hit
+		_update_service_placement_preview(hit)
 		return
 	if mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.PARCELS:
 		var parcel := _find_nearest_zoning_parcel(hit)
@@ -1602,6 +1643,11 @@ func _pointer_move(id: int, screen: Vector2) -> void:
 	pointers[id] = pointer
 	if mode == Mode.CAMERA:
 		_pan_camera(screen - previous)
+	elif drawing and mode == Mode.SERVICE:
+		var service_hit: Variant = _screen_to_ground(screen)
+		if service_hit != null:
+			draw_current = service_hit
+			_update_service_placement_preview(service_hit)
 	elif drawing:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
@@ -1623,7 +1669,14 @@ func _pointer_move(id: int, screen: Vector2) -> void:
 func _pointer_up(id: int, screen: Vector2) -> void:
 	if not pointers.has(id):
 		return
-	if drawing and mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.PARCELS:
+	if drawing and mode == Mode.SERVICE:
+		var service_hit: Variant = _screen_to_ground(screen)
+		if service_hit != null:
+			_build_service_building(service_hit)
+		if service_placement_preview != null:
+			service_placement_preview.visible = false
+		drawing = false
+	elif drawing and mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.PARCELS:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
 			var parcel := _find_nearest_zoning_parcel(hit)
@@ -1657,9 +1710,9 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
-	var scale := camera_distance_goal * 0.00045 * camera_sensitivity
+	var scale := camera_distance_goal * 0.00075 * camera_sensitivity
 	var movement := (-right * screen_delta.x - forward * screen_delta.y) * scale
-	camera_target_goal += movement * 0.50
+	camera_target_goal += movement
 	camera_velocity = Vector3.ZERO
 
 func _update_camera(_delta: float) -> void:
@@ -1824,6 +1877,7 @@ func _commit_drawing() -> void:
 		road_root.add_child(zoning_guides)
 		zoning_guides.visible = mode == Mode.ZONE
 		roads.append({"start":draw_start,"end":draw_current,"path":smooth_path,"width":float(road.width),"type":road_index,"cost":cost,"color":road.color,"node":road_root})
+		_refresh_service_road_connections()
 		_refresh_road_junctions()
 		_refresh_traffic_agents()
 		_refresh_pedestrian_agents()
@@ -2402,8 +2456,11 @@ func _demolish_at(point: Vector3) -> void:
 	if nearest_service_index >= 0:
 		var service: Dictionary = service_buildings[nearest_service_index]
 		var service_node := service.get("node") as Node3D
+		var service_link := service.get("road_link_node") as MeshInstance3D
 		if service_node != null and is_instance_valid(service_node):
 			service_node.queue_free()
+		if service_link != null and is_instance_valid(service_link):
+			service_link.queue_free()
 		cash += int(int(service.cost) * 0.35)
 		service_buildings.remove_at(nearest_service_index)
 		_set_status("%s демонтирован. Возвращено 35%% стоимости." % service.name)
@@ -2456,6 +2513,7 @@ func _demolish_at(point: Vector3) -> void:
 			road_node.queue_free()
 		cash += int(road.cost * 0.35)
 		roads.remove_at(nearest_index)
+		_refresh_service_road_connections()
 		_refresh_road_junctions()
 	else:
 		var zone: Dictionary = zones[nearest_index]
@@ -2873,6 +2931,7 @@ func _update_traffic(delta: float) -> void:
 			person.look_at(position + Vector3(tangent.x, 0.0, tangent.y), Vector3.UP)
 
 func _simulate_city() -> void:
+	_refresh_service_road_connections()
 	var residents := 0
 	var income := 0
 	var uncovered_power := 0
@@ -2933,25 +2992,135 @@ func _simulate_city() -> void:
 		_set_status("Экономика: доходы города %s%d€ за цикл. Содержание служб €%d." % ["+" if balance >= 0 else "", abs(balance), service_upkeep])
 	_update_hud()
 
+func _find_nearest_road_connection(point: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var nearest_distance := INF
+	for road_index_value in range(roads.size()):
+		var road: Dictionary = roads[road_index_value]
+		var path: Array = road.get("path", [road.start, road.end])
+		for segment_index in range(path.size() - 1):
+			var a: Vector3 = path[segment_index]
+			var b: Vector3 = path[segment_index + 1]
+			var segment := Vector2(b.x - a.x, b.z - a.z)
+			var p := Vector2(point.x - a.x, point.z - a.z)
+			var t := clampf(p.dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+			var closest_2d := Vector2(a.x, a.z) + segment * t
+			var distance := Vector2(point.x, point.z).distance_to(closest_2d)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				var closest_point := Vector3(closest_2d.x, _terrain_height(closest_2d.x, closest_2d.y), closest_2d.y)
+				best = {
+					"road_index": road_index_value,
+					"point": closest_point,
+					"distance": distance,
+					"edge_distance": maxf(0.0, distance - float(road.width) * 0.5),
+					"road_width": float(road.width)
+				}
+	return best
+
+func _update_service_placement_preview(point: Vector3) -> void:
+	if service_placement_preview == null or service_index < 0 or service_index >= SERVICE_TYPES.size():
+		return
+	var data: Dictionary = SERVICE_TYPES[service_index]
+	var connection := _find_nearest_road_connection(point)
+	var valid_connection := not connection.is_empty() and float(connection.edge_distance) <= SERVICE_ROAD_ACCESS_DISTANCE
+	service_placement_preview.mesh = _make_ellipse_mesh(point.x, point.z, float(data.radius), float(data.radius), _terrain_height(point.x, point.z) + 1.48)
+	var palette: Color = data.color
+	var preview_color := Color(0.88, 0.26, 0.22, 0.27) if not valid_connection else Color(palette.r, palette.g, palette.b, 0.24)
+	service_placement_material.albedo_color = preview_color
+	service_placement_preview.visible = true
+	if not valid_connection:
+		_set_status("Красная зона: подведите объект ближе к дороге для подключения.")
+
+func _refresh_service_road_connections() -> void:
+	for service_index_value in range(service_buildings.size()):
+		var service: Dictionary = service_buildings[service_index_value]
+		var center: Vector3 = service.center
+		var connection := _find_nearest_road_connection(center)
+		var connected := not connection.is_empty() and float(connection.edge_distance) <= SERVICE_ROAD_ACCESS_DISTANCE
+		service["connected"] = connected
+		var service_node := service.get("node") as Node3D
+		var link_node := service.get("road_link_node") as MeshInstance3D
+		if link_node == null or not is_instance_valid(link_node):
+			link_node = MeshInstance3D.new()
+			link_node.name = "ServiceRoadLink_%d" % service_index_value
+			link_node.material_override = service_access_material
+			world_root.add_child(link_node)
+			service["road_link_node"] = link_node
+		link_node.visible = connected
+		if connected:
+			var road_point: Vector3 = connection.point
+			var toward_road := Vector2(road_point.x - center.x, road_point.z - center.z).normalized()
+			var entrance := Vector3(center.x + toward_road.x * 8.5, center.y, center.z + toward_road.y * 8.5)
+			var access_path: Array[Vector3] = [entrance, road_point]
+			link_node.mesh = _make_road_path_mesh(access_path, 4.0, 1.08)
+			service["road_index"] = int(connection.road_index)
+			service["road_point"] = road_point
+			if service_node != null and is_instance_valid(service_node):
+				service_node.rotation.y = atan2(toward_road.x, toward_road.y)
+		var indicator := service_node.get_node_or_null("RoadConnectionIndicator") as MeshInstance3D if service_node != null and is_instance_valid(service_node) else null
+		if indicator != null:
+			var indicator_material := indicator.material_override as StandardMaterial3D
+			if indicator_material != null:
+				indicator_material.albedo_color = Color(0.20, 0.86, 0.43) if connected else Color(0.92, 0.22, 0.18)
+				indicator_material.emission = indicator_material.albedo_color * 0.45
+		service_buildings[service_index_value] = service
+
 func _build_service_building(point: Vector3) -> bool:
 	if service_index < 0 or service_index >= SERVICE_TYPES.size():
 		return false
 	if _is_water_point(point):
 		_set_status("Городские службы нельзя размещать на воде.")
 		return false
-	if not _point_near_road(point, 38.0):
-		_set_status("Для городской службы нужна дорога в радиусе 38 м.")
+	var connection := _find_nearest_road_connection(point)
+	if connection.is_empty() or float(connection.edge_distance) > SERVICE_ROAD_ACCESS_DISTANCE:
+		_set_status("Нет подключения к дороге. Подведите объект ближе к проезжей части (не дальше 28 м от края).")
 		return false
 	var data: Dictionary = SERVICE_TYPES[service_index]
 	var cost := int(data.cost)
 	if cash < cost:
 		_set_status("Недостаточно средств. Для объекта «%s» нужно €%d." % [data.name, cost])
 		return false
+	var toward_road := Vector2(connection.point.x - point.x, connection.point.z - point.z).normalized()
 	var node := _create_service_building(point, data)
+	node.rotation.y = atan2(toward_road.x, toward_road.y)
 	world_root.add_child(node)
-	service_buildings.append({"name":data.name,"kind":data.kind,"center":point,"radius":float(data.radius),"cost":cost,"upkeep":int(data.upkeep),"node":node})
+	var link_node := MeshInstance3D.new()
+	link_node.name = "ServiceRoadLink_%d" % (service_buildings.size() + 1)
+	link_node.material_override = service_access_material
+	world_root.add_child(link_node)
+	var indicator := MeshInstance3D.new()
+	indicator.name = "RoadConnectionIndicator"
+	var beacon := SphereMesh.new()
+	beacon.radius = 0.65
+	beacon.height = 1.3
+	beacon.radial_segments = 12
+	beacon.rings = 6
+	indicator.mesh = beacon
+	indicator.position = Vector3(8.0, 7.0, 0.0)
+	var indicator_material := StandardMaterial3D.new()
+	indicator_material.albedo_color = Color(0.20, 0.86, 0.43)
+	indicator_material.emission_enabled = true
+	indicator_material.emission = Color(0.09, 0.39, 0.19)
+	indicator_material.roughness = 0.35
+	indicator.material_override = indicator_material
+	node.add_child(indicator)
+	service_buildings.append({
+		"name": data.name,
+		"kind": data.kind,
+		"center": point,
+		"radius": float(data.radius),
+		"cost": cost,
+		"upkeep": int(data.upkeep),
+		"node": node,
+		"road_link_node": link_node,
+		"connected": true,
+		"road_index": int(connection.road_index),
+		"road_point": connection.point
+	})
 	cash -= cost
-	_set_status("%s построен. Зона действия — %.0f м, содержание — €%d за цикл." % [data.name, data.radius, data.upkeep])
+	_refresh_service_road_connections()
+	_set_status("%s построен. Подключение к дороге: РАБОТАЕТ. Зона действия — %.0f м; содержание — €%d за цикл." % [data.name, data.radius, data.upkeep])
 	_update_hud()
 	return true
 
@@ -2970,7 +3139,7 @@ func _create_service_building(point: Vector3, data: Dictionary) -> Node3D:
 	coverage_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	coverage_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	coverage.material_override = coverage_material
-	coverage.visible = mode == Mode.SERVICE
+	coverage.visible = mode == Mode.SERVICE and service_coverage_mode
 	root.add_child(coverage)
 	var roof_color := Color(0.18, 0.23, 0.26)
 	match str(data.kind):
@@ -3049,7 +3218,7 @@ func _add_service_cylinder(parent: Node3D, node_name: String, top_radius: float,
 func _zone_is_covered_by_service(zone: Dictionary, service_kind: String) -> bool:
 	var center: Vector3 = zone.get("center", (zone.start + zone.end) * 0.5)
 	for service in service_buildings:
-		if str(service.kind) != service_kind:
+		if str(service.kind) != service_kind or not bool(service.get("connected", false)):
 			continue
 		var service_center: Vector3 = service.center
 		var distance := Vector2(center.x - service_center.x, center.z - service_center.z).length()
@@ -3426,6 +3595,40 @@ func _point_near_road(point: Vector3, max_distance: float) -> bool:
 			if Vector2(point.x, point.z).distance_to(closest) <= max_distance + float(road.width) * 0.5:
 				return true
 	return false
+func _make_map_thumbnail(map_index: int) -> Texture2D:
+	var image := Image.create(192, 108, false, Image.FORMAT_RGBA8)
+	var preset: Dictionary = MAP_PRESETS[clampi(map_index, 0, MAP_PRESETS.size() - 1)]
+	var water_bodies: Array = preset.get("water_bodies", [])
+	var height_scale := float(preset.get("height_scale", 1.0))
+	for py in range(108):
+		var world_z := (float(py) / 107.0 - 0.5) * 360.0
+		for px in range(192):
+			var world_x := (float(px) / 191.0 - 0.5) * 640.0
+			var rolling := sin(world_x * 0.025) * cos(world_z * 0.022) * 1.3
+			var hill := 13.0 * exp(-0.5 * (pow((world_x - 55.0) / 120.0, 2.0) + pow((world_z + 80.0) / 100.0, 2.0))) * height_scale
+			var ridge := 8.0 * exp(-0.5 * (pow((world_x + 120.0) / 110.0, 2.0) + pow((world_z - 55.0) / 95.0, 2.0))) * height_scale
+			var elevation := rolling + hill + ridge
+			var color_noise := sin(world_x * 0.035 + cos(world_z * 0.028)) * 0.5 + cos(world_z * 0.045 - world_x * 0.018) * 0.5
+			var green_mix := clampf(0.46 + color_noise * 0.16 + elevation * 0.005, 0.0, 1.0)
+			var land := Color(0.15, 0.27, 0.17).lerp(Color(0.43, 0.49, 0.29), green_mix)
+			var water_mask := 0.0
+			for body_value in water_bodies:
+				var body: Dictionary = body_value
+				var center: Vector2 = body.center
+				var radii: Vector2 = body.radii
+				var dx := (world_x - center.x) / maxf(radii.x, 1.0)
+				var dz := (world_z - center.y) / maxf(radii.y, 1.0)
+				var ellipse_distance := sqrt(dx * dx + dz * dz)
+				water_mask = maxf(water_mask, clampf((1.08 - ellipse_distance) * 7.0, 0.0, 1.0))
+			var contour := 1.0 - clampf(absf(fmod(elevation + 60.0, 8.0) - 4.0) / 4.0, 0.0, 1.0)
+			land = land.darkened(contour * 0.055)
+			var water := Color(0.045, 0.25, 0.36).lerp(Color(0.12, 0.46, 0.55), clampf((world_z + 180.0) / 360.0, 0.0, 1.0))
+			var result := land.lerp(water, water_mask)
+			if water_mask > 0.0 and water_mask < 0.5:
+				result = result.lerp(Color(0.66, 0.62, 0.39), 0.24)
+			image.set_pixel(px, py, result)
+	return ImageTexture.create_from_image(image)
+
 func _build_main_menu_overlay(layer: CanvasLayer) -> void:
 	main_menu_overlay = Control.new()
 	main_menu_overlay.name = "MapSelectionMenu"
@@ -3440,41 +3643,75 @@ func _build_main_menu_overlay(layer: CanvasLayer) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "MapSelectionPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -240
-	panel.offset_top = -160
-	panel.offset_right = 240
-	panel.offset_bottom = 160
+	var menu_viewport_size := get_viewport().get_visible_rect().size
+	var menu_width := minf(560.0, menu_viewport_size.x - 20.0)
+	var menu_height := minf(620.0, menu_viewport_size.y - 20.0)
+	panel.offset_left = -menu_width * 0.5
+	panel.offset_top = -menu_height * 0.5
+	panel.offset_right = menu_width * 0.5
+	panel.offset_bottom = menu_height * 0.5
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	main_menu_overlay.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.name = "MapSelectionScroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 6)
-	panel.add_child(content)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 7)
+	scroll.add_child(content)
 	var title := Label.new()
 	title.text = "SKYLINE MOBILE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 25)
 	content.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "Выберите карту для нового города"
+	subtitle.text = "Выберите карту по общему плану местности"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 14)
+	subtitle.add_theme_font_size_override("font_size", 13)
 	content.add_child(subtitle)
 	for map_index in range(MAP_PRESETS.size()):
 		var preset: Dictionary = MAP_PRESETS[map_index]
+		var card := PanelContainer.new()
+		card.name = "MapCard_%d" % map_index
+		card.custom_minimum_size = Vector2(0.0, 82.0)
+		card.add_theme_stylebox_override("panel", _panel_style())
+		content.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 9)
+		card.add_child(row)
+		var map_image := TextureRect.new()
+		map_image.name = "MapOverview_%d" % map_index
+		map_image.texture = _make_map_thumbnail(map_index)
+		map_image.custom_minimum_size = Vector2(138.0, 72.0)
+		map_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		map_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		row.add_child(map_image)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		var map_title := Label.new()
+		map_title.text = str(preset.name)
+		map_title.add_theme_font_size_override("font_size", 14)
+		info.add_child(map_title)
 		var description := Label.new()
-		description.text = "%s — %s" % [preset.name, preset.description]
+		description.text = str(preset.description)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		description.add_theme_font_size_override("font_size", 12)
-		content.add_child(description)
-		var map_button := _make_button("Начать: %s" % preset.name, _choose_map.bind(map_index))
-		map_button.custom_minimum_size = Vector2(0.0, 38.0)
+		description.add_theme_font_size_override("font_size", 10)
+		description.add_theme_color_override("font_color", Color(0.70, 0.78, 0.80))
+		info.add_child(description)
+		var map_button := _make_button("Начать город", _choose_map.bind(map_index))
+		map_button.custom_minimum_size = Vector2(0.0, 34.0)
 		map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		content.add_child(map_button)
+		info.add_child(map_button)
 	var footer := Label.new()
-	footer.text = "Карты проекта оригинальные и будут расширяться."
+	footer.text = "Три карты · рельеф и водоёмы показаны на превью"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.add_theme_font_size_override("font_size", 11)
+	footer.add_theme_font_size_override("font_size", 10)
 	content.add_child(footer)
+
 func _open_map_menu() -> void:
 	if settings_overlay != null:
 		settings_overlay.visible = false
@@ -3504,11 +3741,19 @@ func _update_hud() -> void:
 		zone_picker.visible = mode == Mode.ZONE
 	if service_picker != null:
 		service_picker.visible = mode == Mode.SERVICE
+	if service_coverage_button != null:
+		service_coverage_button.visible = mode == Mode.SERVICE
+		service_coverage_button.text = "Покрытие: вкл" if service_coverage_mode else "Покрытие: выкл"
 	if service_coverage_label != null:
 		service_coverage_label.visible = mode == Mode.SERVICE
-		service_coverage_label.text = "Покрытие районов — электричество %d%% · вода %d%% · очистка %d%%" % [_utility_coverage_percent("power"), _utility_coverage_percent("water"), _utility_coverage_percent("sewage")]
+		var connected_services := 0
+		for service in service_buildings:
+			if bool(service.get("connected", false)):
+				connected_services += 1
+		service_coverage_label.text = "Дорога: %d/%d подключено · Электро %d%% · Вода %d%% · Канализация %d%%" % [connected_services, service_buildings.size(), _utility_coverage_percent("power"), _utility_coverage_percent("water"), _utility_coverage_percent("sewage")]
 	if stats_label != null:
 		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%  |  Авто %d  |  Пешеходы %d  |  Службы %d" % [cash, population, happiness, traffic_vehicles.size(), walking_pedestrians.size(), service_buildings.size()]
+
 func _set_status(message: String) -> void:
 	if status_label != null:
 		status_label.text = message
