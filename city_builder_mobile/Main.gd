@@ -703,7 +703,6 @@ func _commit_drawing() -> void:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.material_override = material
 		world_root.add_child(mesh)
 		zones.append({"start":draw_start,"end":draw_current,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
