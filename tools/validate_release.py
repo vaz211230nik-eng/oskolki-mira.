@@ -57,6 +57,8 @@ checks.update({
     "terrain tile draw-call reduction": 'for x in range(-19, 20, 4)' not in main,
     "throttled visual and production ticks": "production_tick_accumulator >= 0.10" in systems and "visual_tick_accumulator >= 0.05" in systems,
     "low-poly resource models preserve gameplay nodes": all(x in main for x in ('graphics_quality != "low"', 'if graphics_quality == "low" or not _add_nature_asset_to_parent')),
+    "texture filter applies to tracked materials": "func _new_graphics_material()" in main and "for material in graphics_materials" in main,
+    "no unsafe mesh surface queries": "get_surface_count()" not in main,
 })
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
