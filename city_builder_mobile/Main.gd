@@ -379,14 +379,19 @@ func _make_facade_texture() -> Texture2D:
 		for x in range(size):
 			var hash_value := sin(float(x) * 127.1 + float(y) * 311.7) * 43758.5453
 			var grain: float = hash_value - floor(hash_value)
-			var panel_seam := posmod(x, 96) < 2 or posmod(y, 48) < 2
-			var mortar_line := posmod(y + int(floor(float(x) / 96.0)) * 17, 48) < 2
-			var weathering := sin(float(x) * 0.031 + cos(float(y) * 0.019)) * 0.018
-			var value := 0.89 + (grain - 0.5) * 0.095 + weathering
-			if panel_seam or mortar_line:
-				value -= 0.105
-			var warm := 0.985 + sin(float(x) * 0.012) * 0.018
-			image.set_pixel(x, y, Color(value * warm, value, value * (0.965 + grain * 0.025), 1.0))
+			var course := posmod(y + int(floor(float(x) / 64.0)) * 13, 48)
+			var vertical_joint := posmod(x, 64) < 2 and course < 45
+			var horizontal_joint := course < 2
+			var panel_line := posmod(x, 128) < 2 or posmod(y, 96) < 2
+			var broad_weather := sin(float(x) * 0.018 + cos(float(y) * 0.024)) * 0.045
+			var block_variation := sin(float(x) * 0.052) * cos(float(y) * 0.037) * 0.035
+			var value := 0.80 + (grain - 0.5) * 0.12 + broad_weather + block_variation
+			if vertical_joint or horizontal_joint:
+				value -= 0.22
+			if panel_line:
+				value -= 0.10
+			var warm := 0.98 + sin(float(x) * 0.009) * 0.025
+			image.set_pixel(x, y, Color(value * warm, value, value * (0.94 + grain * 0.035), 1.0))
 	return ImageTexture.create_from_image(image)
 
 func _make_roof_texture() -> Texture2D:
@@ -622,14 +627,14 @@ func _add_tree_clusters() -> void:
 		Vector2(-210, 35), Vector2(-185, 105), Vector2(195, 95), Vector2(235, 25)
 	]
 	var attempts := 0
-	while tree_positions.size() < 112 and attempts < 420:
+	while tree_positions.size() < 190 and attempts < 1100:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
-		if candidate.length() < 78.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
+		if candidate.length() < 68.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
 			continue
 		var too_close := false
 		for existing in tree_positions:
-			if existing.distance_to(candidate) < 10.0:
+			if existing.distance_to(candidate) < 8.5:
 				too_close = true
 				break
 		if not too_close:
@@ -671,20 +676,20 @@ func _add_tree_clusters() -> void:
 	crown_instances.transform_format = MultiMesh.TRANSFORM_3D
 	crown_instances.use_colors = true
 	crown_instances.mesh = crown_mesh
-	crown_instances.instance_count = tree_positions.size() * 3
+	crown_instances.instance_count = tree_positions.size() * 4
 	var crown_colors: Array[Color] = [Color(0.10, 0.29, 0.16), Color(0.16, 0.38, 0.20), Color(0.24, 0.43, 0.22), Color(0.29, 0.42, 0.25)]
 	for i in range(tree_positions.size()):
 		var position_2d: Vector2 = tree_positions[i]
 		var y := _terrain_height(position_2d.x, position_2d.y)
-		var base_scale := rng.randf_range(0.82, 1.25)
-		for lobe in range(3):
-			var angle := TAU * float(lobe) / 3.0 + rng.randf_range(-0.28, 0.28)
-			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.65, 0.92)
-			var scale_value := base_scale * rng.randf_range(0.60, 0.82)
+		var base_scale := rng.randf_range(0.94, 1.42)
+		for lobe in range(4):
+			var angle := TAU * float(lobe) / 4.0 + rng.randf_range(-0.28, 0.28)
+			var offset := Vector2(cos(angle), sin(angle)) * base_scale * rng.randf_range(0.56, 0.82)
+			var scale_value := base_scale * rng.randf_range(0.64, 0.88)
 			var scale := Vector3(scale_value, rng.randf_range(0.70, 0.94), scale_value * rng.randf_range(0.85, 1.12))
 			var center := Vector3(position_2d.x + offset.x, y + 4.25 + rng.randf_range(-0.18, 0.38), position_2d.y + offset.y)
 			var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale), center)
-			var instance_index := i * 3 + lobe
+			var instance_index := i * 4 + lobe
 			crown_instances.set_instance_transform(instance_index, transform)
 			crown_instances.set_instance_color(instance_index, crown_colors[rng.randi_range(0, crown_colors.size() - 1)])
 	var crowns := MultiMeshInstance3D.new()
@@ -734,7 +739,7 @@ func _add_tree_clusters() -> void:
 	rock_material.roughness = 1.0
 	var rock_positions: Array[Vector2] = []
 	attempts = 0
-	while rock_positions.size() < 58 and attempts < 300:
+	while rock_positions.size() < 82 and attempts < 420:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-300.0, 300.0), rng.randf_range(-300.0, 300.0))
 		if candidate.length() < 62.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -765,7 +770,7 @@ func _add_tree_clusters() -> void:
 	shrub_material.roughness = 1.0
 	var shrub_positions: Array[Vector2] = []
 	attempts = 0
-	while shrub_positions.size() < 88 and attempts < 360:
+	while shrub_positions.size() < 132 and attempts < 520:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-310.0, 310.0), rng.randf_range(-310.0, 310.0))
 		if candidate.length() < 65.0 or _is_water_point(Vector3(candidate.x, 0.0, candidate.y)):
@@ -2727,17 +2732,17 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 				depth = rng.randf_range(6.0, 8.0)
 				palette = [Color(0.77, 0.73, 0.65), Color(0.68, 0.74, 0.72), Color(0.78, 0.69, 0.61)]
 			else:
-				floors = rng.randi_range(4, 6)
+				floors = rng.randi_range(6, 10)
 				width = rng.randf_range(7.5, 9.5)
 				depth = rng.randf_range(6.5, 8.8)
 				palette = [Color(0.68, 0.72, 0.76), Color(0.77, 0.75, 0.69), Color(0.62, 0.70, 0.72)]
 		"commercial":
-			floors = rng.randi_range(2, 4)
+			floors = rng.randi_range(3, 5)
 			width = rng.randf_range(8.0, 11.0)
 			depth = rng.randf_range(6.8, 8.5)
 			palette = [Color(0.76, 0.73, 0.65), Color(0.68, 0.72, 0.75), Color(0.78, 0.69, 0.57)]
 		"office":
-			floors = rng.randi_range(5, 8)
+			floors = rng.randi_range(8, 13)
 			width = rng.randf_range(7.6, 9.8)
 			depth = rng.randf_range(7.2, 9.0)
 			palette = [Color(0.46, 0.57, 0.65), Color(0.55, 0.63, 0.69), Color(0.65, 0.68, 0.70)]
@@ -2770,8 +2775,8 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 	roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var glass_material := StandardMaterial3D.new()
 	glass_material.albedo_color = Color(0.16, 0.27, 0.34)
-	glass_material.metallic = 0.12
-	glass_material.roughness = 0.24
+	glass_material.metallic = 0.28
+	glass_material.roughness = 0.16
 	glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var trim_material := StandardMaterial3D.new()
 	trim_material.albedo_color = facade_color.darkened(0.23)
@@ -2794,7 +2799,8 @@ func _create_building(point: Vector3, data: Dictionary, growth: int, orientation
 	body.mesh = body_mesh
 	body.position.y = body_height * 0.5
 	body_material.albedo_texture = facade_texture
-	body_material.roughness = 0.94
+	body_material.roughness = 0.80
+	body_material.metallic = 0.035 if kind != "office" else 0.12
 	body.material_override = body_material
 	architecture.add_child(body)
 
