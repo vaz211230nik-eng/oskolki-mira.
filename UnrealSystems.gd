@@ -654,7 +654,7 @@ func _populate_upgrades_catalog() -> void:
 		if not is_instance_valid(building):
 			continue
 		var kind := str(building.get_meta("building_type", ""))
-		if not BUILDINGS.has(kind):
+		if not BUILDINGS.has(kind) or kind == "lighthouse":
 			continue
 		found += 1
 		var data: Dictionary = BUILDINGS[kind]
