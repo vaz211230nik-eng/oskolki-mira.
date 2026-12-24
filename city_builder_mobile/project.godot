@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Skyline Mobile"
-config/version="0.28"
+config/version="0.29"
 config/icon="res://icon.svg"
 run/main_scene="res://Main.tscn"
 

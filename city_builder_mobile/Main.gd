@@ -331,16 +331,19 @@ float noise21(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 void fragment() {
-	float broad = noise21(UV * 2.4);
-	float mid = noise21(UV * 18.0);
-	float fine = noise21(UV * 94.0);
-	float blades = smoothstep(0.72, 0.94, noise21(UV * 42.0 + vec2(mid * 2.7, broad * 1.9)));
-	vec3 grass = COLOR.rgb;
-	grass *= 0.88 + broad * 0.17 + (mid - 0.5) * 0.10 + (fine - 0.5) * 0.08;
-	grass = mix(grass, grass * vec3(0.72, 0.78, 0.54), blades * 0.15);
+	float broad = noise21(UV * 3.2);
+	float clumps = noise21(UV * 22.0);
+	float grain = noise21(UV * 168.0);
+	float flecks = smoothstep(0.82, 0.98, noise21(UV * 64.0 + vec2(clumps * 2.4, broad * 1.7)));
+	vec3 deep_grass = vec3(0.14, 0.27, 0.12);
+	vec3 sunlit_grass = vec3(0.39, 0.51, 0.24);
+	vec3 grass = mix(deep_grass, sunlit_grass, broad * 0.78 + clumps * 0.22);
+	grass *= 0.91 + (clumps - 0.5) * 0.13 + (grain - 0.5) * 0.11;
+	grass = mix(grass, vec3(0.34, 0.30, 0.18), flecks * 0.10);
+	grass = mix(grass, COLOR.rgb, 0.17);
 	ALBEDO = grass;
-	ROUGHNESS = 0.98;
-	SPECULAR = 0.08;
+	ROUGHNESS = 0.99;
+	SPECULAR = 0.06;
 }
 """
 	var material := ShaderMaterial.new()
@@ -676,10 +679,7 @@ func _build_lighting() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.78, 0.82, 0.88)
 	environment.ambient_light_energy = 0.92
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.63, 0.71, 0.72)
-	environment.fog_density = 0.00012
-	environment.fog_sky_affect = 0.15
+	environment.fog_enabled = false
 	world_environment.environment = environment
 	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
@@ -2277,6 +2277,8 @@ func _refresh_pedestrian_agents() -> void:
 		var nearest_distance := 1000000.0
 		for road_index_value in range(roads.size()):
 			var road: Dictionary = roads[road_index_value]
+			if float(road.width) > 10.0:
+				continue
 			var road_path: Array = road.get("path", [road.start, road.end])
 			for segment_index in range(road_path.size() - 1):
 				var a: Vector3 = road_path[segment_index]
@@ -2392,8 +2394,16 @@ func _update_traffic(delta: float) -> void:
 			path.append(point_value)
 		var path_length: float = maxf(0.1, float(vehicle.length))
 		var direction: float = float(vehicle.direction)
-		var distance := fposmod(float(vehicle.distance) + float(vehicle.speed) * delta * direction, path_length)
+		var distance := float(vehicle.distance) + float(vehicle.speed) * delta * direction
+		if distance > path_length:
+			distance = path_length - (distance - path_length)
+			direction = -1.0
+		elif distance < 0.0:
+			distance = -distance
+			direction = 1.0
+		distance = clampf(distance, 0.0, path_length)
 		vehicle.distance = distance
+		vehicle.direction = direction
 		traffic_vehicles[index] = vehicle
 		var sample := _sample_road_path(path, distance)
 		var point: Vector3 = sample.position
@@ -2413,8 +2423,16 @@ func _update_traffic(delta: float) -> void:
 			path.append(point_value)
 		var path_length: float = maxf(0.1, float(pedestrian.length))
 		var direction: float = float(pedestrian.direction)
-		var distance := fposmod(float(pedestrian.distance) + float(pedestrian.speed) * delta * direction, path_length)
+		var distance := float(pedestrian.distance) + float(pedestrian.speed) * delta * direction
+		if distance > path_length:
+			distance = path_length - (distance - path_length)
+			direction = -1.0
+		elif distance < 0.0:
+			distance = -distance
+			direction = 1.0
+		distance = clampf(distance, 0.0, path_length)
 		pedestrian.distance = distance
+		pedestrian.direction = direction
 		walking_pedestrians[index] = pedestrian
 		var sample := _sample_road_path(path, distance)
 		var point: Vector3 = sample.position
