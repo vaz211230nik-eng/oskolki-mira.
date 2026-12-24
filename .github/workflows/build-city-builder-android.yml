@@ -98,7 +98,7 @@ jobs:
       - name: Upload visual preview
         uses: actions/upload-artifact@v4
         with:
-          name: SkylineMobile-0.24-Visual-Preview
+          name: SkylineMobile-0.25-Visual-Preview
           path: /tmp/skyline-preview.png
           if-no-files-found: warn
           retention-days: 7
@@ -108,16 +108,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p city_builder_mobile/build
-          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.24.apk 2>&1 | tee /tmp/skyline-export.log
-          test -s city_builder_mobile/build/SkylineMobile-0.24.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.24.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.24.apk | tee /tmp/skyline-badging.txt
-          grep -F "package: name='com.skyline.mobilebuilder' versionCode='24' versionName='0.24'" /tmp/skyline-badging.txt
+          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.25.apk 2>&1 | tee /tmp/skyline-export.log
+          test -s city_builder_mobile/build/SkylineMobile-0.25.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.25.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.25.apk | tee /tmp/skyline-badging.txt
+          grep -F "package: name='com.skyline.mobilebuilder' versionCode='25' versionName='0.25'" /tmp/skyline-badging.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SkylineMobile-0.24-Android-ARM64
-          path: city_builder_mobile/build/SkylineMobile-0.24.apk
+          name: SkylineMobile-0.25-Android-ARM64
+          path: city_builder_mobile/build/SkylineMobile-0.25.apk
           if-no-files-found: error
           retention-days: 14

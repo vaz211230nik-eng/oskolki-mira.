@@ -1,13 +1,16 @@
 extends Node3D
 
 enum Mode { ROAD, ZONE, CAMERA, DEMOLISH }
+enum ZoneDrawStyle { PARCELS, AREA }
+const MAP_PRESETS := [
+	{"name":"Зелёная долина","description":"Мягкие холмы и небольшое озеро","height_scale":1.0,"water_bodies":[{"center":Vector2(-50.0, -20.0),"radii":Vector2(68.0, 46.0),"level":-8.0,"shape":0}]},
+	{"name":"Речная равнина","description":"Широкая низина и длинная извилистая протока","height_scale":0.62,"water_bodies":[{"center":Vector2(-35.0, 8.0),"radii":Vector2(30.0, 148.0),"level":-5.0,"shape":1}]},
+	{"name":"Озёрное плато","description":"Более высокий рельеф и два отдельных озера","height_scale":1.42,"water_bodies":[{"center":Vector2(-78.0, 18.0),"radii":Vector2(48.0, 34.0),"level":-7.0,"shape":0},{"center":Vector2(112.0, -112.0),"radii":Vector2(36.0, 25.0),"level":-10.0,"shape":0}]}
+]
 
 const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
-const WATER_LEVEL := -8.0
-const LAKE_CENTER := Vector2(-50.0, -20.0)
-const LAKE_RADII := Vector2(68.0, 46.0)
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
 	{"name":"Улица 4 полосы","width":10.0,"cost":155,"speed":40,"color":Color(0.18,0.20,0.22)},
@@ -31,6 +34,14 @@ const ZONE_TYPES := [
 ]
 
 var mode: int = Mode.ROAD
+var zone_draw_style: int = ZoneDrawStyle.PARCELS
+var selected_map_index: int = 0
+var active_map_height_scale: float = 1.0
+var active_water_bodies: Array[Dictionary] = []
+var zone_parcel_start: Dictionary = {}
+var zone_parcel_current: Dictionary = {}
+var zone_area_direction := Vector2.RIGHT
+var zone_area_normal := Vector2.DOWN
 var road_index := 0
 var zone_index := 0
 var cash := STARTING_CASH
@@ -77,6 +88,10 @@ var zoom_in_button: Button
 var zoom_out_button: Button
 var reset_camera_button: Button
 var settings_button: Button
+var game_controls: Control
+var main_menu_overlay: Control
+var parcel_mode_button: Button
+var area_mode_button: Button
 var settings_overlay: Control
 var settings_close_button: Button
 var sensitivity_slider: HSlider
@@ -97,6 +112,7 @@ var pointers: Dictionary = {}
 
 func _ready() -> void:
 	_load_settings()
+	_configure_map(0)
 	_build_world()
 	_build_camera()
 	_build_lighting()
@@ -149,9 +165,41 @@ func _reset_camera() -> void:
 	camera_pitch = deg_to_rad(45.0)
 	_set_status("Обзор возвращён к стартовой точке.")
 
+func _configure_map(map_index: int) -> void:
+	selected_map_index = clampi(map_index, 0, MAP_PRESETS.size() - 1)
+	var preset: Dictionary = MAP_PRESETS[selected_map_index]
+	active_map_height_scale = float(preset.get("height_scale", 1.0))
+	active_water_bodies.clear()
+	for body_value in preset.get("water_bodies", []):
+		var body: Dictionary = body_value
+		active_water_bodies.append(body.duplicate(true))
+
+func _choose_map(map_index: int) -> void:
+	var next_index := clampi(map_index, 0, MAP_PRESETS.size() - 1)
+	if next_index != selected_map_index:
+		_configure_map(next_index)
+		if world_root != null and is_instance_valid(world_root):
+			world_root.free()
+		roads.clear()
+		zones.clear()
+		cash = STARTING_CASH
+		population = 0
+		happiness = 72
+		_build_world()
+	world_root.visible = true
+	game_controls.visible = true
+	main_menu_overlay.visible = false
+	camera_target = Vector3.ZERO
+	camera_target_goal = Vector3.ZERO
+	camera_distance = 220.0
+	camera_distance_goal = 220.0
+	_update_camera(0.0)
+	_set_status("Карта «%s» загружена. Выберите инструмент строительства." % MAP_PRESETS[selected_map_index].name)
+	_update_hud()
 func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "World"
+	world_root.visible = false
 	add_child(world_root)
 	var terrain := MeshInstance3D.new()
 	terrain.name = "ProceduralTerrain"
@@ -167,11 +215,15 @@ func _build_world() -> void:
 
 func _terrain_height(x: float, z: float) -> float:
 	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
-	var hill_a := 44.0 * exp(-0.5 * (pow((x - 55.0) / 75.0, 2.0) + pow((z + 105.0) / 75.0, 2.0)))
-	var hill_b := 36.0 * exp(-0.5 * (pow((x + 105.0) / 75.0, 2.0) + pow((z - 55.0) / 75.0, 2.0)))
-	var hill_c := 14.0 * exp(-0.5 * (pow((x + 35.0) / 70.0, 2.0) + pow((z + 150.0) / 70.0, 2.0)))
-	var lake_basin := 40.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 84.0, 2.0) + pow((z - LAKE_CENTER.y) / 58.0, 2.0)))
-	return rolling + hill_a + hill_b + hill_c - lake_basin
+	var hill_a := 44.0 * exp(-0.5 * (pow((x - 55.0) / 75.0, 2.0) + pow((z + 105.0) / 75.0, 2.0))) * active_map_height_scale
+	var hill_b := 36.0 * exp(-0.5 * (pow((x + 105.0) / 75.0, 2.0) + pow((z - 55.0) / 75.0, 2.0))) * active_map_height_scale
+	var hill_c := 14.0 * exp(-0.5 * (pow((x + 35.0) / 70.0, 2.0) + pow((z + 150.0) / 70.0, 2.0))) * active_map_height_scale
+	var water_basin := 0.0
+	for body in active_water_bodies:
+		var center: Vector2 = body.center
+		var radii: Vector2 = body.radii
+		water_basin += 40.0 * exp(-0.5 * (pow((x - center.x) / (radii.x * 1.24), 2.0) + pow((z - center.y) / (radii.y * 1.24), 2.0)))
+	return rolling + hill_a + hill_b + hill_c - water_basin
 
 func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
 	var broad := sin(x * 0.0058 + sin(z * 0.0031)) * 0.5 + cos(z * 0.0064 - sin(x * 0.0028)) * 0.5
@@ -249,44 +301,54 @@ func _make_terrain_material() -> StandardMaterial3D:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
 
-func _lake_radius_factor(angle: float) -> float:
+func _lake_radius_factor(angle: float, shape: int = 0) -> float:
+	if shape == 1:
+		return 1.0 + 0.12 * sin(angle * 2.0 + 0.8) + 0.045 * cos(angle * 5.0 - 0.3)
 	return 1.0 + 0.055 * sin(angle * 3.0 + 0.4) + 0.028 * cos(angle * 5.0 - 0.7)
 
 func _add_lake() -> void:
-	var shore := MeshInstance3D.new()
-	shore.name = "NaturalLakeShore"
-	shore.mesh = _make_lake_shore_mesh()
-	var shore_material := StandardMaterial3D.new()
-	shore_material.albedo_color = Color(0.57, 0.49, 0.32)
-	shore_material.roughness = 1.0
-	shore_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	shore.material_override = shore_material
-	world_root.add_child(shore)
+	for body_index in range(active_water_bodies.size()):
+		var body: Dictionary = active_water_bodies[body_index]
+		var shore := MeshInstance3D.new()
+		shore.name = "WaterShore_%d" % body_index
+		shore.mesh = _make_lake_shore_mesh(body)
+		var shore_material := StandardMaterial3D.new()
+		shore_material.albedo_color = Color(0.57, 0.49, 0.32)
+		shore_material.roughness = 1.0
+		shore_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shore.material_override = shore_material
+		world_root.add_child(shore)
 
-	var water := MeshInstance3D.new()
-	water.name = "PondWater"
-	water.mesh = _make_ellipse_mesh(LAKE_CENTER.x, LAKE_CENTER.y, LAKE_RADII.x, LAKE_RADII.y, WATER_LEVEL)
-	var water_material := StandardMaterial3D.new()
-	water_material.albedo_color = Color(0.075, 0.29, 0.40)
-	water_material.roughness = 0.20
-	water_material.metallic = 0.0
-	water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	water.material_override = water_material
-	world_root.add_child(water)
+		var water := MeshInstance3D.new()
+		water.name = "WaterBody_%d" % body_index
+		var center: Vector2 = body.center
+		var radii: Vector2 = body.radii
+		water.mesh = _make_ellipse_mesh(center.x, center.y, radii.x, radii.y, float(body.level), int(body.shape))
+		var water_material := StandardMaterial3D.new()
+		water_material.albedo_color = Color(0.075, 0.29, 0.40)
+		water_material.roughness = 0.20
+		water_material.metallic = 0.0
+		water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		water.material_override = water_material
+		world_root.add_child(water)
 
-func _make_lake_shore_mesh() -> ArrayMesh:
+func _make_lake_shore_mesh(body: Dictionary) -> ArrayMesh:
 	var segments := 96
+	var center: Vector2 = body.center
+	var radii: Vector2 = body.radii
+	var water_level: float = float(body.level)
+	var shape: int = int(body.shape)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
 	for i in range(segments):
 		var angle := TAU * float(i) / float(segments)
-		var factor := _lake_radius_factor(angle)
-		var inner_x := LAKE_CENTER.x + cos(angle) * LAKE_RADII.x * factor
-		var inner_z := LAKE_CENTER.y + sin(angle) * LAKE_RADII.y * factor
-		var outer_x := LAKE_CENTER.x + cos(angle) * (LAKE_RADII.x + 13.0) * factor
-		var outer_z := LAKE_CENTER.y + sin(angle) * (LAKE_RADII.y + 10.0) * factor
-		vertices.append(Vector3(inner_x, WATER_LEVEL + 0.08, inner_z))
+		var factor := _lake_radius_factor(angle, shape)
+		var inner_x := center.x + cos(angle) * radii.x * factor
+		var inner_z := center.y + sin(angle) * radii.y * factor
+		var outer_x := center.x + cos(angle) * (radii.x + 13.0) * factor
+		var outer_z := center.y + sin(angle) * (radii.y + 10.0) * factor
+		vertices.append(Vector3(inner_x, water_level + 0.08, inner_z))
 		vertices.append(Vector3(outer_x, _terrain_height(outer_x, outer_z) + 0.25, outer_z))
 		normals.append(Vector3.UP)
 		normals.append(Vector3.UP)
@@ -303,14 +365,14 @@ func _make_lake_shore_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
-func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radius_z: float, y: float) -> ArrayMesh:
+func _make_ellipse_mesh(center_x: float, center_z: float, radius_x: float, radius_z: float, y: float, shape: int = 0) -> ArrayMesh:
 	var segments := 96
 	var vertices := PackedVector3Array([Vector3(center_x, y, center_z)])
 	var normals := PackedVector3Array([Vector3.UP])
 	var indices := PackedInt32Array()
 	for i in range(segments):
 		var angle := TAU * float(i) / float(segments)
-		var factor := _lake_radius_factor(angle)
+		var factor := _lake_radius_factor(angle, shape)
 		vertices.append(Vector3(center_x + cos(angle) * radius_x * factor, y, center_z + sin(angle) * radius_z * factor))
 		normals.append(Vector3.UP)
 	for i in range(segments):
@@ -370,9 +432,16 @@ func _add_tree_clusters() -> void:
 		world_root.add_child(tree)
 
 func _is_water_point(point: Vector3) -> bool:
-	var normalized_x := (point.x - LAKE_CENTER.x) / LAKE_RADII.x
-	var normalized_z := (point.z - LAKE_CENTER.y) / LAKE_RADII.y
-	return normalized_x * normalized_x + normalized_z * normalized_z <= 1.0
+	for body in active_water_bodies:
+		var center: Vector2 = body.center
+		var radii: Vector2 = body.radii
+		var normalized_x: float = (point.x - center.x) / radii.x
+		var normalized_z: float = (point.z - center.y) / radii.y
+		var angle := atan2(normalized_z, normalized_x)
+		var radius_factor := _lake_radius_factor(angle, int(body.shape))
+		if normalized_x * normalized_x + normalized_z * normalized_z <= radius_factor * radius_factor:
+			return true
+	return false
 
 func _segment_crosses_water(a: Vector3, b: Vector3) -> bool:
 	var sample_count := maxi(2, int(ceil(a.distance_to(b) / 8.0)))
@@ -410,6 +479,10 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
 	add_child(layer)
+	game_controls = Control.new()
+	game_controls.name = "GameControls"
+	game_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(game_controls)
 
 	# Transparent full-screen input surface below all HUD controls.
 	world_input_area = Control.new()
@@ -418,7 +491,7 @@ func _build_hud() -> void:
 	world_input_area.mouse_filter = Control.MOUSE_FILTER_STOP
 	world_input_area.focus_mode = Control.FOCUS_NONE
 	world_input_area.gui_input.connect(_on_world_gui_input)
-	layer.add_child(world_input_area)
+	game_controls.add_child(world_input_area)
 
 	var top := PanelContainer.new()
 	top.name = "TopHUD"
@@ -428,7 +501,7 @@ func _build_hud() -> void:
 	top.offset_right = -12
 	top.offset_bottom = 98
 	top.add_theme_stylebox_override("panel", _panel_style())
-	layer.add_child(top)
+	game_controls.add_child(top)
 	var top_box := VBoxContainer.new()
 	top_box.add_theme_constant_override("separation", 3)
 	top.add_child(top_box)
@@ -460,11 +533,11 @@ func _build_hud() -> void:
 	bottom.name = "BottomHUD"
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	bottom.offset_top = -198
+	bottom.offset_top = -238
 	bottom.offset_right = -10
 	bottom.offset_bottom = -10
 	bottom.add_theme_stylebox_override("panel", _panel_style())
-	layer.add_child(bottom)
+	game_controls.add_child(bottom)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 5)
 	bottom.add_child(column)
@@ -482,6 +555,20 @@ func _build_hud() -> void:
 	demolish_mode_button = _make_button("Снос", _set_mode.bind(Mode.DEMOLISH))
 	demolish_mode_button.name = "DemolishModeButton"
 	modes.add_child(demolish_mode_button)
+
+	var zone_tools := HBoxContainer.new()
+	zone_tools.name = "ZoneDrawTools"
+	zone_tools.add_theme_constant_override("separation", 8)
+	column.add_child(zone_tools)
+	parcel_mode_button = _make_button("Участки", _set_zone_draw_style.bind(ZoneDrawStyle.PARCELS))
+	parcel_mode_button.name = "ParcelModeButton"
+	parcel_mode_button.toggle_mode = true
+	parcel_mode_button.button_pressed = true
+	zone_tools.add_child(parcel_mode_button)
+	area_mode_button = _make_button("Область", _set_zone_draw_style.bind(ZoneDrawStyle.AREA))
+	area_mode_button.name = "AreaModeButton"
+	area_mode_button.toggle_mode = true
+	zone_tools.add_child(area_mode_button)
 
 	var selectors := HBoxContainer.new()
 	column.add_child(selectors)
@@ -514,6 +601,8 @@ func _build_hud() -> void:
 	camera_controls.add_child(reset_camera_button)
 
 	_build_settings_overlay(layer)
+	_build_main_menu_overlay(layer)
+	game_controls.visible = false
 
 func _build_settings_overlay(layer: CanvasLayer) -> void:
 	settings_overlay = Control.new()
@@ -567,7 +656,7 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	sensitivity_slider = HSlider.new()
 	sensitivity_slider.name = "CameraSensitivitySlider"
 	sensitivity_slider.min_value = 0.5
-	sensitivity_slider.max_value = 2.5
+	sensitivity_slider.max_value = 5.0
 	sensitivity_slider.step = 0.05
 	sensitivity_slider.value = camera_sensitivity
 	sensitivity_slider.custom_minimum_size = Vector2(0, 28)
@@ -575,7 +664,7 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	sensitivity_slider.drag_ended.connect(_on_settings_slider_released)
 	content.add_child(sensitivity_slider)
 	var sensitivity_hint := Label.new()
-	sensitivity_hint.text = "0,5× — медленно     2,5× — быстро"
+	sensitivity_hint.text = "0,5× — медленно     5,0× — быстро"
 	sensitivity_hint.add_theme_font_size_override("font_size", 11)
 	sensitivity_hint.add_theme_color_override("font_color", Color(0.65, 0.73, 0.78))
 	content.add_child(sensitivity_hint)
@@ -631,7 +720,7 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 func _load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load("user://settings.cfg") == OK:
-		camera_sensitivity = clampf(float(config.get_value("camera", "sensitivity", 1.5)), 0.5, 2.5)
+		camera_sensitivity = clampf(float(config.get_value("camera", "sensitivity", 1.5)), 0.5, 5.0)
 		music_enabled = bool(config.get_value("audio", "music_enabled", true))
 		effects_enabled = bool(config.get_value("audio", "effects_enabled", true))
 		music_volume = clampf(float(config.get_value("audio", "music_volume", 0.42)), 0.0, 1.0)
@@ -655,7 +744,7 @@ func _close_settings() -> void:
 	settings_overlay.visible = false
 
 func _on_sensitivity_changed(value: float) -> void:
-	camera_sensitivity = clampf(value, 0.5, 2.5)
+	camera_sensitivity = clampf(value, 0.5, 5.0)
 	if sensitivity_value_label != null:
 		sensitivity_value_label.text = "Чувствительность: %.2f×" % camera_sensitivity
 	_save_settings()
@@ -718,19 +807,38 @@ func _build_audio() -> void:
 
 func _make_ambient_music() -> AudioStreamWAV:
 	var sample_rate := 11025
-	var duration := 8.0
+	var duration := 16.0
 	var sample_count := int(sample_rate * duration)
+	var progression: Array = [
+		[110.0, 164.81, 220.0, 261.63],
+		[87.31, 130.81, 174.61, 220.0],
+		[174.61, 220.0, 261.63, 329.63],
+		[130.81, 164.81, 196.0, 261.63]
+	]
+	var bass_notes: Array[float] = [55.0, 43.65, 87.31, 65.41]
+	var melody_notes: Array[float] = [440.0, 392.0, 349.23, 392.0, 523.25, 440.0, 392.0, 349.23, 392.0, 440.0, 523.25, 440.0, 392.0, 349.23, 329.63, 392.0]
 	var data := PackedByteArray()
 	data.resize(sample_count * 2)
 	for i in range(sample_count):
 		var time := float(i) / float(sample_rate)
-		var slow_breath := 0.86 + 0.14 * sin(TAU * time / duration)
-		var low := sin(TAU * 55.0 * time) * 0.20
-		var tone_a := sin(TAU * 110.0 * time) * 0.26
-		var tone_b := sin(TAU * 137.5 * time) * 0.14
-		var tone_c := sin(TAU * 165.0 * time) * 0.12
-		var tone_d := sin(TAU * 220.0 * time) * 0.07
-		var sample_value := int(round(clampf((low + tone_a + tone_b + tone_c + tone_d) * slow_breath * 0.15, -1.0, 1.0) * 32767.0))
+		var bar_index := int(floor(time / 4.0)) % progression.size()
+		var local_time := fmod(time, 4.0)
+		var next_bar := (bar_index + 1) % progression.size()
+		var transition := clampf((local_time - 3.55) / 0.45, 0.0, 1.0)
+		transition = transition * transition * (3.0 - 2.0 * transition)
+		var pad_current := _ambient_chord_sample(progression[bar_index], time)
+		var pad_next := _ambient_chord_sample(progression[next_bar], time)
+		var pad := lerpf(pad_current, pad_next, transition) * 0.22
+		var bass_current := sin(TAU * bass_notes[bar_index] * time) * 0.10
+		var bass_next := sin(TAU * bass_notes[next_bar] * time) * 0.10
+		var bass := lerpf(bass_current, bass_next, transition)
+		var note_slot := bar_index * 4 + clampi(int(floor(local_time)), 0, 3)
+		var note_age := fmod(local_time, 1.0)
+		var note_envelope := exp(-2.7 * note_age) * clampf(note_age / 0.045, 0.0, 1.0)
+		var melody_frequency := melody_notes[note_slot]
+		var melody := (sin(TAU * melody_frequency * time) + 0.22 * sin(TAU * melody_frequency * 2.0 * time)) * note_envelope * 0.045
+		var slow_breath := 0.92 + 0.08 * sin(TAU * time / duration)
+		var sample_value := int(round(clampf((pad + bass + melody) * slow_breath, -0.75, 0.75) * 32767.0))
 		data.encode_s16(i * 2, sample_value)
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
@@ -741,6 +849,15 @@ func _make_ambient_music() -> AudioStreamWAV:
 	stream.loop_end = sample_count
 	stream.data = data
 	return stream
+
+func _ambient_chord_sample(chord: Array, time: float) -> float:
+	var value := 0.0
+	for note_index in range(chord.size()):
+		var frequency: float = float(chord[note_index])
+		var phase := float(note_index) * 0.11
+		value += sin(TAU * frequency * time + phase) * 0.62
+		value += sin(TAU * frequency * 2.0 * time + phase * 1.4) * 0.075
+	return value
 
 func _make_effect_stream(start_frequency: float, end_frequency: float, duration: float, amplitude: float) -> AudioStreamWAV:
 	var sample_rate := 11025
@@ -804,17 +921,39 @@ func _set_mode(next_mode: int) -> void:
 				guides.visible = mode == Mode.ZONE
 	drawing = false
 	draw_armed = false
+	zone_parcel_start.clear()
+	zone_parcel_current.clear()
 	preview_mesh.visible = false
 	match mode:
 		Mode.ROAD:
-			_set_status("Дороги: протяните линию или коснитесь начала, затем конца дороги.")
+			_set_status("Дороги: проведите линию; соединения с дорогами создают закруглённые узлы.")
 		Mode.ZONE:
-			_set_status("Зоны: протяните прямоугольник или коснитесь двух его противоположных углов.")
+			if zone_draw_style == ZoneDrawStyle.PARCELS:
+				_set_status("Участки: нажмите на квадрат рядом с дорогой или проведите вдоль улицы.")
+			else:
+				_set_status("Область: начните рядом с дорогой и выделите участок по направлению улицы.")
 		Mode.CAMERA:
-			_set_status("Камера: медленное движение одним пальцем; масштаб двумя пальцами или кнопками ниже.")
+			_set_status("Камера: перетаскивайте карту; направление движения инвертировано.")
 		Mode.DEMOLISH:
 			_set_status("Снос: коснитесь дороги или зоны.")
 	_update_hud()
+
+func _set_zone_draw_style(next_style: int) -> void:
+	zone_draw_style = next_style
+	drawing = false
+	draw_armed = false
+	zone_parcel_start.clear()
+	zone_parcel_current.clear()
+	preview_mesh.visible = false
+	if parcel_mode_button != null:
+		parcel_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.PARCELS
+	if area_mode_button != null:
+		area_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.AREA
+	if mode == Mode.ZONE:
+		if zone_draw_style == ZoneDrawStyle.PARCELS:
+			_set_status("Участки: нажмите на квадрат рядом с дорогой или проведите вдоль улицы.")
+		else:
+			_set_status("Область: начните рядом с дорогой и выделите участок по направлению улицы.")
 
 func _pointer_down(id: int, screen: Vector2) -> void:
 	pointers[id] = {"position": screen, "previous": screen}
@@ -828,19 +967,46 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 	if mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
 		_set_status("Это водоём. Строительство на воде пока недоступно.")
 		return
-	if mode in [Mode.ROAD, Mode.ZONE]:
+	if mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.PARCELS:
+		var parcel := _find_nearest_zoning_parcel(hit)
+		if parcel.is_empty():
+			_set_status("Выберите подсвеченный квадрат рядом с дорогой.")
+			return
+		drawing = true
+		pointer_down_screen = screen
+		zone_parcel_start = parcel
+		zone_parcel_current = parcel
+		draw_start = parcel.origin
+		draw_current = parcel.origin
+		_update_preview()
+	elif mode in [Mode.ROAD, Mode.ZONE]:
 		drawing = true
 		pointer_down_screen = screen
 		var adjusted_hit: Vector3 = Vector3(hit.x, hit.y, hit.z)
 		if mode == Mode.ROAD:
 			adjusted_hit = _snap_to_road_network(adjusted_hit)
+		elif mode == Mode.ZONE:
+			if not draw_armed:
+				var alignment := _nearest_road_alignment(adjusted_hit)
+				zone_area_direction = Vector2.RIGHT
+				zone_area_normal = Vector2.DOWN
+				if not alignment.is_empty() and float(alignment.distance) <= 70.0:
+					zone_area_direction = alignment.direction
+					zone_area_normal = alignment.normal
+					var frontage_point: Vector2 = alignment.closest + zone_area_normal * (float(alignment.width) * 0.5 + 2.5)
+					adjusted_hit = Vector3(frontage_point.x, _terrain_height(frontage_point.x, frontage_point.y), frontage_point.y)
+			else:
+				var relative := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
+				var along := relative.dot(zone_area_direction)
+				var across := relative.dot(zone_area_normal)
+				var projected := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
+				adjusted_hit = Vector3(projected.x, _terrain_height(projected.x, projected.y), projected.y)
 		if not draw_armed:
 			draw_start = adjusted_hit
 		draw_current = adjusted_hit
 		_update_preview()
 	elif mode == Mode.DEMOLISH:
 		_demolish_at(hit)
-
 func _pointer_move(id: int, screen: Vector2) -> void:
 	if not pointers.has(id):
 		return
@@ -854,16 +1020,41 @@ func _pointer_move(id: int, screen: Vector2) -> void:
 	elif drawing:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
-			draw_current = _snap_to_road_network(hit) if mode == Mode.ROAD else hit
+			if mode == Mode.ROAD:
+				draw_current = _snap_to_road_network(hit)
+			elif zone_draw_style == ZoneDrawStyle.PARCELS:
+				var parcel := _find_nearest_zoning_parcel(hit)
+				if not parcel.is_empty() and int(parcel.road_index) == int(zone_parcel_start.road_index) and float(parcel.side_sign) == float(zone_parcel_start.side_sign):
+					zone_parcel_current = parcel
+					draw_current = parcel.origin
+			else:
+				var delta := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
+				var along := delta.dot(zone_area_direction)
+				var across := delta.dot(zone_area_normal)
+				var endpoint_2d := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
+				draw_current = Vector3(endpoint_2d.x, _terrain_height(endpoint_2d.x, endpoint_2d.y), endpoint_2d.y)
 			_update_preview()
-
 func _pointer_up(id: int, screen: Vector2) -> void:
 	if not pointers.has(id):
 		return
-	if drawing:
+	if drawing and mode == Mode.ZONE and zone_draw_style == ZoneDrawStyle.PARCELS:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
-			draw_current = _snap_to_road_network(hit) if mode == Mode.ROAD else hit
+			var parcel := _find_nearest_zoning_parcel(hit)
+			if not parcel.is_empty() and int(parcel.road_index) == int(zone_parcel_start.road_index) and float(parcel.side_sign) == float(zone_parcel_start.side_sign):
+				zone_parcel_current = parcel
+		_commit_parcel_zoning()
+	elif drawing:
+		var hit: Variant = _screen_to_ground(screen)
+		if hit != null:
+			if mode == Mode.ROAD:
+				draw_current = _snap_to_road_network(hit)
+			elif zone_draw_style == ZoneDrawStyle.AREA:
+				var delta := Vector2(hit.x - draw_start.x, hit.z - draw_start.z)
+				var along := delta.dot(zone_area_direction)
+				var across := delta.dot(zone_area_normal)
+				var endpoint_2d := Vector2(draw_start.x, draw_start.z) + zone_area_direction * along + zone_area_normal * across
+				draw_current = Vector3(endpoint_2d.x, _terrain_height(endpoint_2d.x, endpoint_2d.y), endpoint_2d.y)
 		var dragged := pointer_down_screen.distance_to(screen) >= 14.0
 		if dragged or draw_armed:
 			_commit_drawing()
@@ -876,12 +1067,11 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 	if pointers.is_empty():
 		drawing = false
 		preview_mesh.visible = false
-
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
 	var scale := camera_distance_goal * 0.00045 * camera_sensitivity
-	var movement := (-right * screen_delta.x + forward * screen_delta.y) * scale
+	var movement := (right * screen_delta.x - forward * screen_delta.y) * scale
 	camera_target_goal += movement * 0.50
 	camera_velocity = Vector3.ZERO
 
@@ -928,8 +1118,16 @@ func _screen_to_ground(screen: Vector2) -> Variant:
 func _update_preview() -> void:
 	if mode == Mode.ROAD:
 		preview_mesh.mesh = _make_strip(draw_start, draw_current, float(ROAD_TYPES[road_index].width), 1.45, Color(0.85, 0.88, 0.9, 0.65))
+	elif zone_draw_style == ZoneDrawStyle.PARCELS and not zone_parcel_current.is_empty():
+		var parcel_origin: Vector3 = zone_parcel_current.origin
+		var parcel_direction: Vector2 = zone_parcel_current.direction
+		var parcel_normal: Vector2 = zone_parcel_current.normal
+		preview_mesh.mesh = _make_oriented_rectangle_mesh(parcel_origin, parcel_direction, parcel_normal, float(zone_parcel_current.length), float(zone_parcel_current.depth), 1.1)
 	else:
-		preview_mesh.mesh = _make_rectangle(draw_start, draw_current, 0.95, Color(0.3, 0.85, 0.5, 0.35))
+		var delta := Vector2(draw_current.x - draw_start.x, draw_current.z - draw_start.z)
+		var along := delta.dot(zone_area_direction)
+		var across := delta.dot(zone_area_normal)
+		preview_mesh.mesh = _make_oriented_rectangle_mesh(draw_start, zone_area_direction, zone_area_normal, along, across, 0.95)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.85, 0.9, 0.95, 0.5)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -937,7 +1135,6 @@ func _update_preview() -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	preview_mesh.material_override = material
 	preview_mesh.visible = true
-
 func _commit_drawing() -> void:
 	draw_armed = false
 	if mode == Mode.ROAD:
@@ -983,13 +1180,17 @@ func _commit_drawing() -> void:
 		var zoning_guides := _create_zoning_guides(draw_start, draw_current, float(road.width))
 		road_root.add_child(zoning_guides)
 		zoning_guides.visible = mode == Mode.ZONE
-		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"node":road_root})
+		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"color":road.color,"node":road_root})
+		_refresh_road_junctions()
 		cash -= cost
 		_set_status("%s построена. Длина %.0f м, стоимость €%d." % [road.name, length, cost])
 		_play_sfx(road_build_stream)
 	elif mode == Mode.ZONE:
 		var zone_type: Dictionary = ZONE_TYPES[zone_index]
-		var area := absf(draw_current.x - draw_start.x) * absf(draw_current.z - draw_start.z)
+		var delta := Vector2(draw_current.x - draw_start.x, draw_current.z - draw_start.z)
+		var along := delta.dot(zone_area_direction)
+		var across := delta.dot(zone_area_normal)
+		var area := absf(along * across)
 		var cost := int(ceil(area * float(zone_type.cost) / 100.0))
 		if area < 16.0:
 			_set_status("Участок слишком мал.")
@@ -999,7 +1200,7 @@ func _commit_drawing() -> void:
 			return
 		var mesh := MeshInstance3D.new()
 		mesh.name = "Zone_%d" % zones.size()
-		mesh.mesh = _make_rectangle(draw_start, draw_current, 0.85, zone_type.color)
+		mesh.mesh = _make_oriented_rectangle_mesh(draw_start, zone_area_direction, zone_area_normal, along, across, 0.85)
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(zone_type.color.r, zone_type.color.g, zone_type.color.b, 0.38)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1007,14 +1208,15 @@ func _commit_drawing() -> void:
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.material_override = material
 		world_root.add_child(mesh)
-		zones.append({"start":draw_start,"end":draw_current,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
+		var center_2d := Vector2(draw_start.x, draw_start.z) + zone_area_direction * (along * 0.5) + zone_area_normal * (across * 0.5)
+		var center := Vector3(center_2d.x, _terrain_height(center_2d.x, center_2d.y), center_2d.y)
+		zones.append({"shape":"oriented","origin":draw_start,"direction":zone_area_direction,"normal":zone_area_normal,"length":along,"depth":across,"center":center,"start":draw_start,"end":draw_current,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
 		cash -= cost
 		_set_status("%s: участок %.0f м², €%d." % [zone_type.name, area, cost])
 		_play_sfx(zone_build_stream)
 	_update_hud()
 	preview_mesh.visible = false
 	drawing = false
-
 func _make_strip(a: Vector3, b: Vector3, width: float, y: float, _color: Color) -> ArrayMesh:
 	var direction := Vector2(b.x - a.x, b.z - a.z)
 	if direction.length() < 0.01:
@@ -1098,9 +1300,9 @@ func _create_zoning_guides(road_start: Vector3, road_end: Vector3, road_width: f
 		return guides
 	direction = direction.normalized()
 	var normal := Vector2(-direction.y, direction.x)
-	var parcel_length := 20.0
+	var parcel_length := 18.0
 	var parcel_count := clampi(int(ceil(road_length / parcel_length)), 1, 36)
-	var depth := 20.0
+	var depth := 18.0
 	var offset := road_width * 0.5 + 2.5
 	var guide_material := StandardMaterial3D.new()
 	guide_material.albedo_color = Color(0.34, 0.72, 0.40, 0.24)
@@ -1138,6 +1340,227 @@ func _create_zoning_guides(road_start: Vector3, road_end: Vector3, road_width: f
 			guides.add_child(divider)
 	return guides
 
+func _nearest_road_alignment(point: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_distance := INF
+	var point_2d := Vector2(point.x, point.z)
+	for road_index_value in range(roads.size()):
+		var road: Dictionary = roads[road_index_value]
+		var a: Vector3 = road.start
+		var b: Vector3 = road.end
+		var segment := Vector2(b.x - a.x, b.z - a.z)
+		var segment_length_squared := segment.length_squared()
+		if segment_length_squared < 0.01:
+			continue
+		var direction := segment.normalized()
+		var normal := Vector2(-direction.y, direction.x)
+		var relative := point_2d - Vector2(a.x, a.z)
+		var t := clampf(relative.dot(segment) / segment_length_squared, 0.0, 1.0)
+		var closest := Vector2(a.x, a.z) + segment * t
+		var offset := point_2d - closest
+		var distance := offset.length()
+		if distance < best_distance:
+			best_distance = distance
+			var side_sign: float = 1.0 if offset.dot(normal) >= 0.0 else -1.0
+			best = {"road_index":road_index_value,"direction":direction,"normal":normal * side_sign,"side_sign":side_sign,"closest":closest,"distance":distance,"width":float(road.width),"along":segment.length() * t}
+	return best
+
+func _get_zoning_parcel_data(road_index_value: int, side_sign: float, parcel_index: int) -> Dictionary:
+	if road_index_value < 0 or road_index_value >= roads.size():
+		return {}
+	var road: Dictionary = roads[road_index_value]
+	var a: Vector3 = road.start
+	var b: Vector3 = road.end
+	var segment := Vector2(b.x - a.x, b.z - a.z)
+	var road_length := segment.length()
+	if road_length < 2.0:
+		return {}
+	var direction := segment.normalized()
+	var base_normal := Vector2(-direction.y, direction.x)
+	var normal := base_normal * side_sign
+	var parcel_length := 18.0
+	var start_along := minf(float(parcel_index) * parcel_length, road_length)
+	var end_along := minf(float(parcel_index + 1) * parcel_length, road_length)
+	var actual_length := end_along - start_along
+	var depth := 18.0
+	var frontage_offset := float(road.width) * 0.5 + 2.5
+	var origin_2d := Vector2(a.x, a.z) + direction * start_along + normal * frontage_offset
+	var center_2d := origin_2d + direction * (actual_length * 0.5) + normal * (depth * 0.5)
+	var origin := Vector3(origin_2d.x, _terrain_height(origin_2d.x, origin_2d.y), origin_2d.y)
+	var center := Vector3(center_2d.x, _terrain_height(center_2d.x, center_2d.y), center_2d.y)
+	return {"road_index":road_index_value,"side_sign":side_sign,"parcel_index":parcel_index,"origin":origin,"center":center,"direction":direction,"normal":normal,"length":actual_length,"depth":depth,"area":actual_length * depth}
+
+func _find_nearest_zoning_parcel(point: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_distance := INF
+	var point_2d := Vector2(point.x, point.z)
+	for road_index_value in range(roads.size()):
+		var road: Dictionary = roads[road_index_value]
+		var a: Vector3 = road.start
+		var b: Vector3 = road.end
+		var segment := Vector2(b.x - a.x, b.z - a.z)
+		var road_length := segment.length()
+		if road_length < 2.0:
+			continue
+		var direction := segment.normalized()
+		var base_normal := Vector2(-direction.y, direction.x)
+		var relative := point_2d - Vector2(a.x, a.z)
+		var along := relative.dot(direction)
+		if along < 0.0 or along > road_length:
+			continue
+		var side_distance := relative.dot(base_normal)
+		var side_sign: float = 1.0 if side_distance >= 0.0 else -1.0
+		var outward_distance := absf(side_distance)
+		var frontage_offset := float(road.width) * 0.5 + 2.5
+		var depth := 18.0
+		var parcel_index := clampi(int(floor(along / 18.0)), 0, maxi(0, int(ceil(road_length / 18.0)) - 1))
+		var parcel_start := float(parcel_index) * 18.0
+		var parcel_end := minf(parcel_start + 18.0, road_length)
+		var along_error := maxf(maxf(parcel_start - along, along - parcel_end), 0.0)
+		var depth_error := maxf(maxf(frontage_offset - outward_distance, outward_distance - (frontage_offset + depth)), 0.0)
+		var distance := Vector2(along_error, depth_error).length()
+		if distance < best_distance:
+			best_distance = distance
+			best = _get_zoning_parcel_data(road_index_value, side_sign, parcel_index)
+	if best_distance > 10.0:
+		return {}
+	return best
+
+func _make_oriented_rectangle_mesh(origin: Vector3, direction: Vector2, normal: Vector2, length: float, depth: float, y_offset: float) -> ArrayMesh:
+	var base := Vector2(origin.x, origin.z)
+	var p0 := base
+	var p1 := base + direction * length
+	var p2 := p1 + normal * depth
+	var p3 := base + normal * depth
+	var a := Vector3(p0.x, _terrain_height(p0.x, p0.y) + y_offset, p0.y)
+	var b := Vector3(p1.x, _terrain_height(p1.x, p1.y) + y_offset, p1.y)
+	var c := Vector3(p2.x, _terrain_height(p2.x, p2.y) + y_offset, p2.y)
+	var d := Vector3(p3.x, _terrain_height(p3.x, p3.y) + y_offset, p3.y)
+	return _quad_mesh(a, b, c, d)
+
+func _commit_parcel_zoning() -> void:
+	if zone_parcel_start.is_empty() or zone_parcel_current.is_empty():
+		_set_status("Выберите квадрат зонирования рядом с дорогой.")
+	else:
+		var road_index_value := int(zone_parcel_start.road_index)
+		var side_sign := float(zone_parcel_start.side_sign)
+		var start_index := int(zone_parcel_start.parcel_index)
+		var end_index := int(zone_parcel_current.parcel_index)
+		if int(zone_parcel_current.road_index) != road_index_value or float(zone_parcel_current.side_sign) != side_sign:
+			end_index = start_index
+		var low_index := mini(start_index, end_index)
+		var high_index := maxi(start_index, end_index)
+		var built_count := 0
+		for parcel_index in range(low_index, high_index + 1):
+			if _create_zoning_parcel(road_index_value, side_sign, parcel_index):
+				built_count += 1
+		if built_count > 0:
+			_set_status("Создано участков: %d." % built_count)
+		_update_hud()
+	zone_parcel_start.clear()
+	zone_parcel_current.clear()
+	drawing = false
+	preview_mesh.visible = false
+
+func _create_zoning_parcel(road_index_value: int, side_sign: float, parcel_index: int) -> bool:
+	var parcel := _get_zoning_parcel_data(road_index_value, side_sign, parcel_index)
+	if parcel.is_empty():
+		return false
+	var center: Vector3 = parcel.center
+	for existing_zone in zones:
+		if existing_zone.has("center"):
+			var existing_center: Vector3 = existing_zone.center
+			if existing_center.distance_to(center) < 3.0:
+				return false
+	var zone_type: Dictionary = ZONE_TYPES[zone_index]
+	var area: float = float(parcel.area)
+	var cost := int(ceil(area * float(zone_type.cost) / 100.0))
+	if cash < cost:
+		_set_status("Недостаточно средств. Требуется €%d." % cost)
+		return false
+	var mesh := MeshInstance3D.new()
+	mesh.name = "ZoneParcel_%d" % zones.size()
+	mesh.mesh = _make_oriented_rectangle_mesh(parcel.origin, parcel.direction, parcel.normal, float(parcel.length), float(parcel.depth), 0.85)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(zone_type.color.r, zone_type.color.g, zone_type.color.b, 0.42)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.material_override = material
+	world_root.add_child(mesh)
+	zones.append({"shape":"parcel","origin":parcel.origin,"direction":parcel.direction,"normal":parcel.normal,"length":parcel.length,"depth":parcel.depth,"center":center,"start":parcel.origin,"end":center,"parcel_road_index":road_index_value,"parcel_side":side_sign,"parcel_index":parcel_index,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
+	cash -= cost
+	_play_sfx(zone_build_stream)
+	return true
+
+func _refresh_road_junctions() -> void:
+	if world_root == null:
+		return
+	var old_root := world_root.get_node_or_null("RoadJunctions")
+	if old_root != null:
+		old_root.free()
+	var root_node := Node3D.new()
+	root_node.name = "RoadJunctions"
+	world_root.add_child(root_node)
+	var centers: Array[Vector3] = []
+	for road_index_value in range(roads.size()):
+		var road: Dictionary = roads[road_index_value]
+		var endpoints: Array[Vector3] = [road.start, road.end]
+		for endpoint in endpoints:
+			for other_index in range(roads.size()):
+				if other_index == road_index_value:
+					continue
+				var other: Dictionary = roads[other_index]
+				var other_start: Vector3 = other.start
+				var other_end: Vector3 = other.end
+				var segment := Vector2(other_end.x - other_start.x, other_end.z - other_start.z)
+				var relative := Vector2(endpoint.x - other_start.x, endpoint.z - other_start.z)
+				var t := clampf(relative.dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+				var closest_2d := Vector2(other_start.x, other_start.z) + segment * t
+				if Vector2(endpoint.x, endpoint.z).distance_to(closest_2d) > 1.25:
+					continue
+				var center := Vector3(closest_2d.x, _terrain_height(closest_2d.x, closest_2d.y), closest_2d.y)
+				var duplicate := false
+				for existing_center in centers:
+					if Vector2(existing_center.x - center.x, existing_center.z - center.z).length() < 3.0:
+						duplicate = true
+						break
+				if not duplicate:
+					centers.append(center)
+					var radius := maxf(float(road.width), float(other.width)) * 0.5 + 1.2
+					var patch := MeshInstance3D.new()
+					patch.name = "RoundedJunction_%d" % centers.size()
+					patch.mesh = _make_junction_disc(center, radius)
+					var material := StandardMaterial3D.new()
+					material.albedo_color = road.get("color", Color(0.18, 0.20, 0.22))
+					material.roughness = 0.95
+					material.cull_mode = BaseMaterial3D.CULL_DISABLED
+					patch.material_override = material
+					root_node.add_child(patch)
+func _make_junction_disc(center: Vector3, radius: float) -> ArrayMesh:
+	var segments := 32
+	var vertices := PackedVector3Array([Vector3(center.x, _terrain_height(center.x, center.z) + 1.13, center.z)])
+	var normals := PackedVector3Array([Vector3.UP])
+	var indices := PackedInt32Array()
+	for i in range(segments):
+		var angle := TAU * float(i) / float(segments)
+		var x := center.x + cos(angle) * radius
+		var z := center.z + sin(angle) * radius
+		vertices.append(Vector3(x, _terrain_height(x, z) + 1.13, z))
+		normals.append(Vector3.UP)
+	for i in range(segments):
+		var current := i + 1
+		var next := ((i + 1) % segments) + 1
+		indices.append_array(PackedInt32Array([0, current, next]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
 func _snap_to_road_network(point: Vector3) -> Vector3:
 	var best_point := point
 	var best_distance := clampf(camera_distance_goal * 0.075, 12.0, 22.0)
@@ -1164,11 +1587,11 @@ func _demolish_at(point: Vector3) -> void:
 		var road: Dictionary = roads[i]
 		var a: Vector3 = road.start
 		var b: Vector3 = road.end
-		var segment := Vector2(b.x-a.x,b.z-a.z)
-		var p := Vector2(point.x-a.x,point.z-a.z)
-		var t := clampf(p.dot(segment) / maxf(segment.length_squared(),0.001),0.0,1.0)
-		var closest := Vector2(a.x,a.z) + segment*t
-		var distance := Vector2(point.x,point.z).distance_to(closest)
+		var segment := Vector2(b.x - a.x, b.z - a.z)
+		var p := Vector2(point.x - a.x, point.z - a.z)
+		var t := clampf(p.dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+		var closest := Vector2(a.x, a.z) + segment * t
+		var distance := Vector2(point.x, point.z).distance_to(closest)
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest_index = i
@@ -1177,7 +1600,18 @@ func _demolish_at(point: Vector3) -> void:
 		var zone: Dictionary = zones[i]
 		var a: Vector3 = zone.start
 		var b: Vector3 = zone.end
-		if point.x >= minf(a.x,b.x) and point.x <= maxf(a.x,b.x) and point.z >= minf(a.z,b.z) and point.z <= maxf(a.z,b.z):
+		var inside_zone := false
+		if zone.get("shape", "") == "oriented" or zone.get("shape", "") == "parcel":
+			var origin: Vector3 = zone.origin
+			var direction: Vector2 = zone.direction
+			var normal: Vector2 = zone.normal
+			var relative := Vector2(point.x - origin.x, point.z - origin.z)
+			var along := relative.dot(direction)
+			var across := relative.dot(normal)
+			inside_zone = along >= 0.0 and along <= float(zone.length) and across >= 0.0 and across <= float(zone.depth)
+		else:
+			inside_zone = point.x >= minf(a.x, b.x) and point.x <= maxf(a.x, b.x) and point.z >= minf(a.z, b.z) and point.z <= maxf(a.z, b.z)
+		if inside_zone:
 			nearest_index = i
 			nearest_is_road = false
 			break
@@ -1191,6 +1625,7 @@ func _demolish_at(point: Vector3) -> void:
 			road_node.queue_free()
 		cash += int(road.cost * 0.35)
 		roads.remove_at(nearest_index)
+		_refresh_road_junctions()
 	else:
 		var zone: Dictionary = zones[nearest_index]
 		if is_instance_valid(zone.node):
@@ -1202,7 +1637,6 @@ func _demolish_at(point: Vector3) -> void:
 		zones.remove_at(nearest_index)
 	_set_status("Объект демонтирован. Возвращено 35% стоимости.")
 	_update_hud()
-
 func _simulate_city() -> void:
 	var residents := 0
 	var income := 0
@@ -1240,18 +1674,27 @@ func _simulate_city() -> void:
 func _spawn_zone_buildings(zone: Dictionary, growth: int) -> void:
 	var a: Vector3 = zone.start
 	var b: Vector3 = zone.end
-	var min_x := minf(a.x,b.x)
-	var max_x := maxf(a.x,b.x)
-	var min_z := minf(a.z,b.z)
-	var max_z := maxf(a.z,b.z)
+	var origin_2d := Vector2(minf(a.x, b.x), minf(a.z, b.z))
+	var axis := Vector2.RIGHT
+	var cross_axis := Vector2.DOWN
+	var size_along := absf(b.x - a.x)
+	var size_across := absf(b.z - a.z)
+	if zone.get("shape", "") == "oriented" or zone.get("shape", "") == "parcel":
+		var origin: Vector3 = zone.origin
+		origin_2d = Vector2(origin.x, origin.z)
+		axis = zone.direction
+		cross_axis = zone.normal
+		size_along = absf(float(zone.length))
+		size_across = absf(float(zone.depth))
 	var data: Dictionary = zone.data
-	var spacing := 8.0 / float(maxi(1,int(data.density)))
+	var spacing := 8.0 / float(maxi(1, int(data.density)))
 	var positions: Array[Vector3] = []
-	var x := min_x + 3.0
-	while x < max_x - 2.0:
-		var z := min_z + 3.0
-		while z < max_z - 2.0:
-			var point := Vector3(x, _terrain_height(x, z), z)
+	var x := 3.0
+	while x < size_along - 2.0:
+		var z := 3.0
+		while z < size_across - 2.0:
+			var point_2d := origin_2d + axis * x + cross_axis * z
+			var point := Vector3(point_2d.x, _terrain_height(point_2d.x, point_2d.y), point_2d.y)
 			if _point_near_road(point, 30.0) and positions.size() < 80:
 				positions.append(point)
 			z += spacing
@@ -1261,14 +1704,13 @@ func _spawn_zone_buildings(zone: Dictionary, growth: int) -> void:
 	var buildings: Array = zone.buildings
 	if growth == 1:
 		for point in positions:
-			var building := _create_building(point,data,growth)
+			var building := _create_building(point, data, growth)
 			buildings.append(building)
 	else:
 		for building in buildings:
 			if is_instance_valid(building):
 				_building_set_height(building, 1.0 + float(growth) * 1.2)
 	zone.buildings = buildings
-
 func _create_building(point: Vector3, data: Dictionary, growth: int) -> Node3D:
 	var root := Node3D.new()
 	root.position = Vector3(point.x, _terrain_height(point.x, point.z), point.z)
@@ -1299,9 +1741,10 @@ func _building_set_height(root: Node3D, height: float) -> void:
 func _zone_has_road_access(zone: Dictionary) -> bool:
 	var a: Vector3 = zone.start
 	var b: Vector3 = zone.end
-	var center := Vector3((a.x+b.x)*0.5,0.0,(a.z+b.z)*0.5)
-	return _point_near_road(center, 55.0) or _point_near_road(Vector3(a.x,0,a.z),55.0) or _point_near_road(Vector3(b.x,0,b.z),55.0)
-
+	var center := Vector3((a.x + b.x) * 0.5, 0.0, (a.z + b.z) * 0.5)
+	if zone.has("center"):
+		center = zone.center
+	return _point_near_road(center, 55.0) or _point_near_road(Vector3(a.x, 0.0, a.z), 55.0) or _point_near_road(Vector3(b.x, 0.0, b.z), 55.0)
 func _point_near_road(point: Vector3, max_distance: float) -> bool:
 	for road in roads:
 		var a: Vector3 = road.start
@@ -1314,7 +1757,61 @@ func _point_near_road(point: Vector3, max_distance: float) -> bool:
 			return true
 	return false
 
+func _build_main_menu_overlay(layer: CanvasLayer) -> void:
+	main_menu_overlay = Control.new()
+	main_menu_overlay.name = "MapSelectionMenu"
+	main_menu_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	main_menu_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(main_menu_overlay)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.012, 0.022, 0.035, 0.94)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	main_menu_overlay.add_child(shade)
+	var panel := PanelContainer.new()
+	panel.name = "MapSelectionPanel"
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -250
+	panel.offset_top = -260
+	panel.offset_right = 250
+	panel.offset_bottom = 260
+	panel.add_theme_stylebox_override("panel", _panel_style())
+	main_menu_overlay.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	panel.add_child(content)
+	var title := Label.new()
+	title.text = "SKYLINE MOBILE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 25)
+	content.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "Выберите карту для нового города"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 14)
+	content.add_child(subtitle)
+	for map_index in range(MAP_PRESETS.size()):
+		var preset: Dictionary = MAP_PRESETS[map_index]
+		var description := Label.new()
+		description.text = "%s — %s" % [preset.name, preset.description]
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description.add_theme_font_size_override("font_size", 12)
+		content.add_child(description)
+		var map_button := _make_button("Начать: %s" % preset.name, _choose_map.bind(map_index))
+		map_button.custom_minimum_size = Vector2(0.0, 46.0)
+		map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content.add_child(map_button)
+	var footer := Label.new()
+	footer.text = "Карты проекта оригинальные и будут расширяться."
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_font_size_override("font_size", 11)
+	content.add_child(footer)
+
 func _update_hud() -> void:
+	if parcel_mode_button != null:
+		parcel_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.PARCELS
+	if area_mode_button != null:
+		area_mode_button.button_pressed = zone_draw_style == ZoneDrawStyle.AREA
 	if stats_label != null:
 		stats_label.text = "€%d  |  Жители %d  |  Счастье %d%%" % [cash,population,happiness]
 

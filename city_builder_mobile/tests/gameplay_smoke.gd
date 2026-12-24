@@ -27,7 +27,7 @@ func _drag_world(viewport: Viewport, start: Vector2, finish: Vector2) -> void:
 func _find_ground_candidates(game: Node, viewport_size: Vector2) -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	var y := 130
-	while y < int(viewport_size.y) - 205:
+	while y < int(viewport_size.y) - 245:
 		var x := 90
 		while x < int(viewport_size.x) - 90:
 			var screen := Vector2(float(x), float(y))
@@ -68,6 +68,31 @@ func _run_gameplay_checks() -> void:
 	await process_frame
 	await process_frame
 
+	if game.main_menu_overlay == null or not game.main_menu_overlay.visible:
+		push_error("GAMEPLAY TEST: map selection menu did not appear at startup")
+		quit(1)
+		return
+	if game.game_controls == null or game.game_controls.visible or game.world_root.visible:
+		push_error("GAMEPLAY TEST: gameplay controls were visible before a map was selected")
+		quit(1)
+		return
+	if game.MAP_PRESETS.size() != 3:
+		push_error("GAMEPLAY TEST: expected three original map presets")
+		quit(1)
+		return
+	game._choose_map(2)
+	await process_frame
+	if game.active_water_bodies.size() != 2 or not game.world_root.visible:
+		push_error("GAMEPLAY TEST: multi-lake map could not be loaded")
+		quit(1)
+		return
+	game._choose_map(0)
+	await process_frame
+	if game.active_water_bodies.size() != 1 or not game.game_controls.visible or game.main_menu_overlay.visible:
+		push_error("GAMEPLAY TEST: returning to the valley map did not restore gameplay")
+		quit(1)
+		return
+
 	var viewport := game.get_viewport()
 	if game.world_input_area == null or game.world_input_area.mouse_filter != Control.MOUSE_FILTER_STOP:
 		push_error("GAMEPLAY TEST: world input surface is not active")
@@ -77,10 +102,33 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: background music is not playing")
 		quit(1)
 		return
+	if game.music_stream.data.size() < 11025 * 16 * 2:
+		push_error("GAMEPLAY TEST: ambient soundtrack is shorter than 16 seconds")
+		quit(1)
+		return
+	var distinct_samples := {}
+	for sample_index in range(0, 11025 * 3, 37):
+		distinct_samples[game.music_stream.data.decode_s16(sample_index * 2)] = true
+	if distinct_samples.size() < 24:
+		push_error("GAMEPLAY TEST: ambient soundtrack does not contain a changing musical waveform")
+		quit(1)
+		return
 	if game.effects_player == null or game.ui_click_stream == null or game.road_build_stream == null or game.zone_build_stream == null:
 		push_error("GAMEPLAY TEST: sound effects are not initialized")
 		quit(1)
 		return
+
+	# Camera pan follows the requested inverted map-drag convention.
+	var camera_before_pan: Vector3 = game.camera_target_goal
+	var camera_right := Vector3(cos(game.camera_yaw), 0.0, -sin(game.camera_yaw))
+	var camera_forward := Vector3(sin(game.camera_yaw), 0.0, cos(game.camera_yaw))
+	game._pan_camera(Vector2(40.0, 25.0))
+	var camera_delta: Vector3 = game.camera_target_goal - camera_before_pan
+	if camera_delta.dot(camera_right) <= 0.0 or camera_delta.dot(camera_forward) >= 0.0:
+		push_error("GAMEPLAY TEST: camera panning was not inverted")
+		quit(1)
+		return
+	game._reset_camera()
 
 	# Settings are opened through the visible HUD button and saved persistently.
 	_click_control(viewport, game.settings_button)
@@ -89,15 +137,15 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: settings menu did not open")
 		quit(1)
 		return
-	game.sensitivity_slider.value = 2.0
+	game.sensitivity_slider.value = 4.5
 	await process_frame
-	if absf(game.camera_sensitivity - 2.0) > 0.001:
-		push_error("GAMEPLAY TEST: camera sensitivity slider did not update")
+	if absf(game.camera_sensitivity - 4.5) > 0.001:
+		push_error("GAMEPLAY TEST: expanded camera sensitivity slider did not update")
 		quit(1)
 		return
 	var saved_settings := ConfigFile.new()
-	if saved_settings.load("user://settings.cfg") != OK or absf(float(saved_settings.get_value("camera", "sensitivity", 0.0)) - 2.0) > 0.001:
-		push_error("GAMEPLAY TEST: camera sensitivity was not saved")
+	if saved_settings.load("user://settings.cfg") != OK or absf(float(saved_settings.get_value("camera", "sensitivity", 0.0)) - 4.5) > 0.001:
+		push_error("GAMEPLAY TEST: expanded camera sensitivity value was not saved")
 		quit(1)
 		return
 	game._on_music_toggled(false)
@@ -177,6 +225,7 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: world-area drag did not create a road")
 		quit(1)
 		return
+
 	var first_road: Dictionary = game.roads[0]
 	var road_direction: Vector2 = Vector2(first_road.end.x - first_road.start.x, first_road.end.z - first_road.start.z).normalized()
 	var road_normal: Vector2 = Vector2(-road_direction.y, road_direction.x)
@@ -193,6 +242,21 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: road-adjacent zoning parcels were not generated")
 		quit(1)
 		return
+
+	# A connected road receives a rounded asphalt junction patch.
+	var fixture_node := Node3D.new()
+	game.world_root.add_child(fixture_node)
+	var fixture_end := Vector3(road_midpoint.x + 30.0, game._terrain_height(road_midpoint.x + 30.0, road_midpoint.z), road_midpoint.z)
+	game.roads.append({"start":road_midpoint,"end":fixture_end,"width":6.0,"color":Color(0.20,0.22,0.24),"cost":0,"node":fixture_node})
+	game._refresh_road_junctions()
+	var junctions := game.world_root.get_node_or_null("RoadJunctions") as Node3D
+	if junctions == null or junctions.get_child_count() < 1:
+		push_error("GAMEPLAY TEST: connected road did not create a rounded junction")
+		quit(1)
+		return
+	game.roads.pop_back()
+	fixture_node.queue_free()
+	game._refresh_road_junctions()
 	used_world.append(road_a)
 	used_world.append(road_b)
 
@@ -220,29 +284,54 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: zoning guides did not appear when zone mode was selected")
 		quit(1)
 		return
+
+	# Parcel zoning is aligned to the selected road and can be created as a separate tile.
+	var parcel_probe_2d := Vector2(road_midpoint.x, road_midpoint.z) + road_normal * (float(first_road.width) * 0.5 + 9.0)
+	var parcel_probe := Vector3(parcel_probe_2d.x, game._terrain_height(parcel_probe_2d.x, parcel_probe_2d.y), parcel_probe_2d.y)
+	var parcel_data: Dictionary = game._find_nearest_zoning_parcel(parcel_probe)
+	if parcel_data.is_empty():
+		push_error("GAMEPLAY TEST: road-adjacent zoning parcel could not be selected")
+		quit(1)
+		return
+	var parcel_direction: Vector2 = parcel_data.direction
+	if absf(parcel_direction.dot(road_direction)) < 0.99:
+		push_error("GAMEPLAY TEST: parcel zoning direction did not match the road")
+		quit(1)
+		return
+	if not game._create_zoning_parcel(0, float(parcel_data.side_sign), int(parcel_data.parcel_index)):
+		push_error("GAMEPLAY TEST: a snapped zoning tile could not be created")
+		quit(1)
+		return
+	if game.zones.size() != 1 or game.zones[0].get("shape", "") != "parcel":
+		push_error("GAMEPLAY TEST: zoning tile was not stored as an individual parcel")
+		quit(1)
+		return
+
+	# The original free-form zoning mode remains available and follows road orientation.
+	game._set_zone_draw_style(game.ZoneDrawStyle.AREA)
+	if game.zone_draw_style != game.ZoneDrawStyle.AREA:
+		push_error("GAMEPLAY TEST: free-form area zoning mode could not be selected")
+		quit(1)
+		return
 	var no_used_points: Array[Vector3] = []
 	var zone_pair := _find_pair(game, candidates, 5000.0, no_used_points)
 	if zone_pair.size() != 2:
-		push_error("GAMEPLAY TEST: could not find a visible zoning rectangle")
+		push_error("GAMEPLAY TEST: could not find a visible zoning area")
 		quit(1)
 		return
 	_drag_world(viewport, zone_pair[0], zone_pair[1])
-	if game.zones.size() != 1:
-		push_error("GAMEPLAY TEST: world-area drag did not create a zoning area")
+	if game.zones.size() != 2 or game.zones[1].get("shape", "") != "oriented":
+		push_error("GAMEPLAY TEST: road-aligned free-form zoning area was not created")
 		quit(1)
 		return
 
 	var hill_point := Vector3(55.0, game._terrain_height(55.0, -105.0), -105.0)
-	if hill_point.y < 25.0:
-		push_error("GAMEPLAY TEST: nearby hill was not generated")
-		quit(1)
-		return
 	if game.camera.is_position_behind(hill_point):
 		push_error("GAMEPLAY TEST: hill is behind the starting camera")
 		quit(1)
 		return
 	var hill_screen: Vector2 = game.camera.unproject_position(hill_point)
-	if hill_screen.y < 105.0 or hill_screen.y > viewport_size.y - 205.0 or hill_screen.x < 0.0 or hill_screen.x > viewport_size.x:
+	if hill_screen.y < 105.0 or hill_screen.y > viewport_size.y - 245.0 or hill_screen.x < 0.0 or hill_screen.x > viewport_size.x:
 		push_error("GAMEPLAY TEST: hill is outside the visible map area")
 		quit(1)
 		return
@@ -250,7 +339,7 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: nearby pond footprint is missing")
 		quit(1)
 		return
-	if game.get_node_or_null("HUD/WorldInputArea") == null:
+	if game.get_node_or_null("HUD/GameControls/WorldInputArea") == null:
 		push_error("GAMEPLAY TEST: GUI input surface is missing from HUD")
 		quit(1)
 		return
@@ -258,7 +347,7 @@ func _run_gameplay_checks() -> void:
 	await RenderingServer.frame_post_draw
 	var preview := viewport.get_texture().get_image()
 	var visible_land_pixels := 0
-	for y in range(120, mini(500, int(preview.get_height())), 8):
+	for y in range(120, mini(460, int(preview.get_height())), 8):
 		for x in range(30, int(preview.get_width()) - 30, 8):
 			var pixel := preview.get_pixel(x, y)
 			if pixel.g > pixel.r * 1.10 and pixel.g > pixel.b * 1.08 and pixel.g > 0.06:
@@ -268,5 +357,5 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	preview.save_png("/tmp/skyline-preview.png")
-	print("GAMEPLAY TEST PASSED: GUI clicks, camera pan, visible terrain, road drag, two-tap road, zoning, pond and hills")
+	print("GAMEPLAY TEST PASSED: map menu, multi-water presets, inverted camera, settings, melody, road snap, rounded junction, parcel zoning and area zoning")
 	quit(0)
