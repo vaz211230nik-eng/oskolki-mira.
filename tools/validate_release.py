@@ -59,6 +59,7 @@ checks.update({
     "low-poly resource models preserve gameplay nodes": all(x in main for x in ('graphics_quality != "low"', 'if graphics_quality == "low" or not _add_nature_asset_to_parent')),
     "texture filter applies to tracked materials": "func _new_graphics_material()" in main and "for material in graphics_materials" in main,
     "no unsafe mesh surface queries": "get_surface_count()" not in main,
+    "global shadow profiles avoid per-mesh overrides": ".cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF" not in main and ".cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF" not in systems,
 })
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
