@@ -327,7 +327,7 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: urban road sidewalks were not generated")
 		quit(1)
 		return
-	if _road_path_length(first_road.path) >= 32.0:
+	if game._road_path_length(first_road.path) >= 32.0:
 		var street_lights := first_road.node.get_node_or_null("StreetLights") as Node3D
 		if street_lights == null or street_lights.get_node_or_null("LampPoles") == null or street_lights.get_node_or_null("LampHeads") == null:
 			push_error("GAMEPLAY TEST: road street-light fixtures were not generated")
