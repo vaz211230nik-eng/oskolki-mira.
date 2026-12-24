@@ -497,41 +497,36 @@ func _set_mode(next_mode: int) -> void:
 
 func _pointer_down(id: int, screen: Vector2) -> void:
 	pointers[id] = {"position": screen, "previous": screen}
-	if pointers.size() == 1:
-		if mode == Mode.CAMERA:
-			gesture_previous_center = screen
-		else:
-			var hit: Variant = _screen_to_ground(screen)
-			if hit == null and mode in [Mode.ROAD, Mode.ZONE]:
-				_set_status("Не удалось определить поверхность. Коснитесь открытого участка карты.")
-			elif hit != null and mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
-				_set_status("Это водоём. Строительство на воде пока недоступно.")
-			elif hit != null and mode in [Mode.ROAD, Mode.ZONE]:
-				drawing = true
-				pointer_down_screen = screen
-				if not draw_armed:
-					draw_start = hit
-				draw_current = hit
-				_update_preview()
-			elif hit != null and mode == Mode.DEMOLISH:
-				_demolish_at(hit)
-	elif pointers.size() == 2:
-		drawing = false
-		preview_mesh.visible = false
-		_reset_two_finger_gesture()
+	if mode == Mode.CAMERA:
+		return
+	var hit: Variant = _screen_to_ground(screen)
+	if hit == null:
+		if mode in [Mode.ROAD, Mode.ZONE]:
+			_set_status("Не удалось определить поверхность. Коснитесь открытого участка карты.")
+		return
+	if mode in [Mode.ROAD, Mode.ZONE] and _is_water_point(hit):
+		_set_status("Это водоём. Строительство на воде пока недоступно.")
+		return
+	if mode in [Mode.ROAD, Mode.ZONE]:
+		drawing = true
+		pointer_down_screen = screen
+		if not draw_armed:
+			draw_start = hit
+		draw_current = hit
+		_update_preview()
+	elif mode == Mode.DEMOLISH:
+		_demolish_at(hit)
 
 func _pointer_move(id: int, screen: Vector2) -> void:
 	if not pointers.has(id):
 		return
 	var pointer: Dictionary = pointers[id]
-	pointer["previous"] = pointer["position"]
+	var previous: Vector2 = pointer["position"]
+	pointer["previous"] = previous
 	pointer["position"] = screen
 	pointers[id] = pointer
-	if pointers.size() >= 2:
-		_update_two_finger_gesture()
-	elif mode == Mode.CAMERA:
-		var delta: Vector2 = screen - pointer["previous"]
-		_pan_camera(delta)
+	if mode == Mode.CAMERA:
+		_pan_camera(screen - previous)
 	elif drawing:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
@@ -541,11 +536,11 @@ func _pointer_move(id: int, screen: Vector2) -> void:
 func _pointer_up(id: int, screen: Vector2) -> void:
 	if not pointers.has(id):
 		return
-	if pointers.size() == 1 and drawing:
+	if drawing:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
 			draw_current = hit
-		var dragged := pointer_down_screen.distance_to(screen) >= 18.0
+		var dragged := pointer_down_screen.distance_to(screen) >= 14.0
 		if dragged or draw_armed:
 			_commit_drawing()
 		else:
@@ -554,42 +549,9 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 			preview_mesh.visible = false
 			_set_status("Начальная точка выбрана. Коснитесь конечной точки или протяните линию.")
 	pointers.erase(id)
-	if pointers.size() == 1:
-		var remaining_id = pointers.keys()[0]
-		var remaining: Dictionary = pointers[remaining_id]
-		remaining["previous"] = remaining["position"]
-		pointers[remaining_id] = remaining
-		gesture_previous_center = remaining["position"]
-	elif pointers.is_empty():
+	if pointers.is_empty():
 		drawing = false
 		preview_mesh.visible = false
-
-func _reset_two_finger_gesture() -> void:
-	var values: Array = pointers.values()
-	if values.size() < 2:
-		return
-	var a: Vector2 = values[0]["position"]
-	var b: Vector2 = values[1]["position"]
-	gesture_previous_center = (a + b) * 0.5
-	gesture_previous_distance = a.distance_to(b)
-	gesture_previous_angle = (b - a).angle()
-
-func _update_two_finger_gesture() -> void:
-	var values: Array = pointers.values()
-	if values.size() < 2:
-		return
-	var a: Vector2 = values[0]["position"]
-	var b: Vector2 = values[1]["position"]
-	var center := (a + b) * 0.5
-	var distance := a.distance_to(b)
-	var angle := (b - a).angle()
-	if gesture_previous_distance > 1.0:
-		camera_distance_goal = clampf(camera_distance_goal * gesture_previous_distance / maxf(distance, 1.0), 24.0, 420.0)
-		camera_yaw += wrapf(angle - gesture_previous_angle, -PI, PI) * 0.45
-		_pan_camera(center - gesture_previous_center)
-	gesture_previous_center = center
-	gesture_previous_distance = distance
-	gesture_previous_angle = angle
 
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
