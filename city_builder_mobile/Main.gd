@@ -196,7 +196,9 @@ func _make_terrain_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_BACK
+	# Procedural terrain indices use a generated grid; keep both sides visible
+	# on mobile renderers and rely on the explicit upward vertex normals.
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
 
 func _lake_radius_factor(angle: float) -> float:
@@ -611,6 +613,7 @@ func _update_preview() -> void:
 	material.albedo_color = Color(0.85, 0.9, 0.95, 0.5)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	preview_mesh.material_override = material
 	preview_mesh.visible = true
 
@@ -641,6 +644,7 @@ func _commit_drawing() -> void:
 		var material := StandardMaterial3D.new()
 		material.albedo_color = road.color
 		material.roughness = 0.95
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.material_override = material
 		world_root.add_child(mesh)
 		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"node":mesh})
@@ -663,6 +667,7 @@ func _commit_drawing() -> void:
 		material.albedo_color = Color(zone_type.color.r, zone_type.color.g, zone_type.color.b, 0.38)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.material_override = material
 		world_root.add_child(mesh)
 		zones.append({"start":draw_start,"end":draw_current,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
