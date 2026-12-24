@@ -6,7 +6,7 @@ const STARTING_CASH := 50000
 const WORLD_SIZE := 5000.0
 const SIMULATION_INTERVAL := 8.0
 const WATER_LEVEL := -8.0
-const LAKE_CENTER := Vector2(-30.0, -40.0)
+const LAKE_CENTER := Vector2(-50.0, -20.0)
 const LAKE_RADII := Vector2(68.0, 46.0)
 const ROAD_TYPES := [
 	{"name":"Местная 2 полосы","width":6.0,"cost":95,"speed":30,"color":Color(0.20,0.22,0.24)},
@@ -142,10 +142,10 @@ func _build_world() -> void:
 
 func _terrain_height(x: float, z: float) -> float:
 	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
-	var hill_a := 58.0 * exp(-0.5 * (pow((x - 95.0) / 112.0, 2.0) + pow((z + 75.0) / 92.0, 2.0)))
-	var hill_b := 48.0 * exp(-0.5 * (pow((x + 115.0) / 122.0, 2.0) + pow((z - 60.0) / 96.0, 2.0)))
-	var hill_c := 38.0 * exp(-0.5 * (pow(x / 116.0, 2.0) + pow((z + 95.0) / 98.0, 2.0)))
-	var lake_basin := 14.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 84.0, 2.0) + pow((z - LAKE_CENTER.y) / 58.0, 2.0)))
+	var hill_a := 58.0 * exp(-0.5 * (pow((x - 220.0) / 105.0, 2.0) + pow((z + 160.0) / 95.0, 2.0)))
+	var hill_b := 48.0 * exp(-0.5 * (pow((x + 220.0) / 120.0, 2.0) + pow((z - 140.0) / 95.0, 2.0)))
+	var hill_c := 38.0 * exp(-0.5 * (pow((x - 60.0) / 110.0, 2.0) + pow((z - 220.0) / 90.0, 2.0)))
+	var lake_basin := 16.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 84.0, 2.0) + pow((z - LAKE_CENTER.y) / 58.0, 2.0)))
 	return rolling + hill_a + hill_b + hill_c - lake_basin
 
 func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
@@ -159,7 +159,7 @@ func _terrain_color_at(x: float, z: float, elevation: float) -> Color:
 	return color
 
 func _make_terrain_mesh() -> ArrayMesh:
-	var subdivisions := 160
+	var subdivisions := 240
 	var step := WORLD_SIZE / float(subdivisions)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -629,9 +629,9 @@ func _screen_to_ground(screen: Vector2) -> Variant:
 
 func _update_preview() -> void:
 	if mode == Mode.ROAD:
-		preview_mesh.mesh = _make_strip(draw_start, draw_current, float(ROAD_TYPES[road_index].width), 0.10, Color(0.85, 0.88, 0.9, 0.65))
+		preview_mesh.mesh = _make_strip(draw_start, draw_current, float(ROAD_TYPES[road_index].width), 1.45, Color(0.85, 0.88, 0.9, 0.65))
 	else:
-		preview_mesh.mesh = _make_rectangle(draw_start, draw_current, 0.12, Color(0.3, 0.85, 0.5, 0.35))
+		preview_mesh.mesh = _make_rectangle(draw_start, draw_current, 0.95, Color(0.3, 0.85, 0.5, 0.35))
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.85, 0.9, 0.95, 0.5)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -661,16 +661,28 @@ func _commit_drawing() -> void:
 		if cash < cost:
 			_set_status("Недостаточно средств. Требуется €%d." % cost)
 			return
+		var road_root := Node3D.new()
+		road_root.name = "Road_%d" % roads.size()
 		var mesh := MeshInstance3D.new()
-		mesh.name = "Road_%d" % roads.size()
-		mesh.mesh = _make_strip(draw_start, draw_current, float(road.width), 0.06, road.color)
+		mesh.name = "Asphalt"
+		mesh.mesh = _make_strip(draw_start, draw_current, float(road.width), 1.05, road.color)
 		var material := StandardMaterial3D.new()
 		material.albedo_color = road.color
 		material.roughness = 0.95
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.material_override = material
-		world_root.add_child(mesh)
-		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"node":mesh})
+		road_root.add_child(mesh)
+		var marking := MeshInstance3D.new()
+		marking.name = "CenterMarking"
+		marking.mesh = _make_strip(draw_start, draw_current, 0.28, 1.38, Color(0.88, 0.82, 0.58))
+		var marking_material := StandardMaterial3D.new()
+		marking_material.albedo_color = Color(0.88, 0.82, 0.58)
+		marking_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		marking_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		marking.material_override = marking_material
+		road_root.add_child(marking)
+		world_root.add_child(road_root)
+		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"node":road_root})
 		cash -= cost
 		_set_status("%s построена. Длина %.0f м, стоимость €%d." % [road.name, length, cost])
 	elif mode == Mode.ZONE:
@@ -685,11 +697,12 @@ func _commit_drawing() -> void:
 			return
 		var mesh := MeshInstance3D.new()
 		mesh.name = "Zone_%d" % zones.size()
-		mesh.mesh = _make_rectangle(draw_start, draw_current, 0.035, zone_type.color)
+		mesh.mesh = _make_rectangle(draw_start, draw_current, 0.85, zone_type.color)
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(zone_type.color.r, zone_type.color.g, zone_type.color.b, 0.38)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.material_override = material
 		world_root.add_child(mesh)
