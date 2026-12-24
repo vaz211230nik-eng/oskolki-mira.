@@ -303,12 +303,12 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 	body.add_child(visual)
 	var loaded_models := 0
 	var visual_parts := 1 if graphics_quality == "low" else (2 if graphics_quality == "balanced" else 3)
-	if kind == "forest":
+	if kind == "forest" and graphics_quality != "low":
 		for i in range(visual_parts):
 			var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
 			if _add_nature_asset_to_parent(visual, asset_name, Vector3((i - 1) * 0.68, 0.0, rng.randf_range(-0.18, 0.18)), rng.randf_range(0.48, 0.62), rng.randf_range(0.0, TAU)):
 				loaded_models += 1
-	elif kind == "stone" or kind == "iron":
+	elif (kind == "stone" or kind == "iron") and graphics_quality != "low":
 		for i in range(visual_parts):
 			var rock_scale := rng.randf_range(0.38, 0.54) if kind == "stone" else rng.randf_range(0.42, 0.58)
 			if _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3((i - 1) * 0.55, 0.0, rng.randf_range(-0.18, 0.18)), rock_scale, rng.randf_range(0.0, TAU)):
@@ -331,16 +331,44 @@ func _add_resource(label: String, pos: Vector3, color: Color, kind: String) -> v
 				ore.rotation.z = rng.randf_range(-0.24, 0.24)
 				visual.add_child(ore)
 	if loaded_models == 0:
-		var fallback := MeshInstance3D.new()
-		var fallback_mesh := SphereMesh.new()
-		fallback_mesh.radius = 0.65
-		fallback_mesh.height = 0.9
-		var fallback_material := StandardMaterial3D.new()
-		fallback_material.albedo_color = color
-		fallback_mesh.material = fallback_material
-		fallback.mesh = fallback_mesh
-		fallback.position.y = 0.45
-		visual.add_child(fallback)
+		if kind == "forest":
+			var trunk := MeshInstance3D.new()
+			var trunk_mesh := CylinderMesh.new()
+			trunk_mesh.top_radius = 0.10
+			trunk_mesh.bottom_radius = 0.16
+			trunk_mesh.height = 1.15
+			trunk_mesh.radial_segments = 6
+			var trunk_material := StandardMaterial3D.new()
+			trunk_material.albedo_color = Color(0.28, 0.16, 0.09)
+			trunk_mesh.material = trunk_material
+			trunk.mesh = trunk_mesh
+			trunk.position.y = 0.56
+			visual.add_child(trunk)
+			var crown := MeshInstance3D.new()
+			var crown_mesh := SphereMesh.new()
+			crown_mesh.radius = 0.48
+			crown_mesh.height = 0.92
+			crown_mesh.radial_segments = 8
+			crown_mesh.rings = 4
+			var crown_material := StandardMaterial3D.new()
+			crown_material.albedo_color = Color(0.09, 0.30, 0.15)
+			crown_mesh.material = crown_material
+			crown.mesh = crown_mesh
+			crown.position.y = 1.15
+			visual.add_child(crown)
+		else:
+			var fallback := MeshInstance3D.new()
+			var fallback_mesh := SphereMesh.new()
+			fallback_mesh.radius = 0.65
+			fallback_mesh.height = 0.9
+			fallback_mesh.radial_segments = 8
+			fallback_mesh.rings = 4
+			var fallback_material := StandardMaterial3D.new()
+			fallback_material.albedo_color = color
+			fallback_mesh.material = fallback_material
+			fallback.mesh = fallback_mesh
+			fallback.position.y = 0.45
+			visual.add_child(fallback)
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
 	shape.radius = 1.25 if kind == "forest" else 1.05
@@ -1110,7 +1138,7 @@ func _add_decorative_tree(pos: Vector3, scale_factor: float) -> void:
 	visual.name = "Visual"
 	body.add_child(visual)
 	var asset_name := "q-stylized-nature-commontree-1" if rng.randf() < 0.68 else "q-stylized-nature-pine-2"
-	if not _add_nature_asset_to_parent(visual, asset_name, Vector3.ZERO, scale_factor * 0.56, rng.randf_range(0.0, TAU)):
+	if graphics_quality == "low" or not _add_nature_asset_to_parent(visual, asset_name, Vector3.ZERO, scale_factor * 0.56, rng.randf_range(0.0, TAU)):
 		var trunk := MeshInstance3D.new()
 		var trunk_mesh := CylinderMesh.new()
 		trunk_mesh.top_radius = 0.10 * scale_factor
@@ -1170,7 +1198,7 @@ func _add_small_bush(pos: Vector3) -> void:
 	visual.name = "Visual"
 	body.add_child(visual)
 	var bush_scale := rng.randf_range(0.48, 0.72)
-	if not _add_nature_asset_to_parent(visual, "q-stylized-nature-bush-common", Vector3.ZERO, bush_scale, rng.randf_range(0.0, TAU)):
+	if graphics_quality == "low" or not _add_nature_asset_to_parent(visual, "q-stylized-nature-bush-common", Vector3.ZERO, bush_scale, rng.randf_range(0.0, TAU)):
 		for i in range(3):
 			var leaf := MeshInstance3D.new()
 			var mesh := SphereMesh.new()
@@ -1182,7 +1210,7 @@ func _add_small_bush(pos: Vector3) -> void:
 			leaf.mesh = mesh
 			leaf.position = Vector3(rng.randf_range(-0.22, 0.22), mesh.radius * 0.7, rng.randf_range(-0.22, 0.22))
 			visual.add_child(leaf)
-	for i in range(5):
+	for i in range(3 if graphics_quality == "low" else 5):
 		var berry := MeshInstance3D.new()
 		var berry_mesh := SphereMesh.new()
 		berry_mesh.radius = 0.065
@@ -1213,7 +1241,7 @@ func _add_decorative_rock(pos: Vector3) -> void:
 	visual.name = "Visual"
 	body.add_child(visual)
 	var rock_scale := rng.randf_range(0.28, 0.58)
-	if not _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3.ZERO, rock_scale, rng.randf_range(0.0, TAU)):
+	if graphics_quality == "low" or not _add_nature_asset_to_parent(visual, "q-stylized-nature-rock-medium-1", Vector3.ZERO, rock_scale, rng.randf_range(0.0, TAU)):
 		var fallback := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
 		mesh.radius = 0.55
