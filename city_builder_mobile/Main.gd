@@ -1747,12 +1747,15 @@ func _refresh_road_junctions() -> void:
 	var root_node := Node3D.new()
 	root_node.name = "RoadJunctions"
 	world_root.add_child(root_node)
-	var centers: Array[Vector3] = []
+	var junction_data: Array[Dictionary] = []
 	for road_index_value in range(roads.size()):
 		var road: Dictionary = roads[road_index_value]
 		var road_path: Array = road.get("path", [road.start, road.end])
+		if road_path.size() < 2:
+			continue
 		var endpoints: Array[Vector3] = [road_path[0], road_path[road_path.size() - 1]]
-		for endpoint in endpoints:
+		for endpoint_index in range(endpoints.size()):
+			var endpoint: Vector3 = endpoints[endpoint_index]
 			for other_index in range(roads.size()):
 				if other_index == road_index_value:
 					continue
@@ -1762,29 +1765,100 @@ func _refresh_road_junctions() -> void:
 					var other_start: Vector3 = other_path[segment_index]
 					var other_end: Vector3 = other_path[segment_index + 1]
 					var segment := Vector2(other_end.x - other_start.x, other_end.z - other_start.z)
+					if segment.length_squared() < 0.01:
+						continue
 					var relative := Vector2(endpoint.x - other_start.x, endpoint.z - other_start.z)
-					var t := clampf(relative.dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+					var t := clampf(relative.dot(segment) / segment.length_squared(), 0.0, 1.0)
 					var closest_2d := Vector2(other_start.x, other_start.z) + segment * t
 					if Vector2(endpoint.x, endpoint.z).distance_to(closest_2d) > 1.6:
 						continue
 					var center := Vector3(closest_2d.x, _terrain_height(closest_2d.x, closest_2d.y), closest_2d.y)
-					var duplicate := false
-					for existing_center in centers:
+					var junction_index := -1
+					for existing_index in range(junction_data.size()):
+						var existing_center: Vector3 = junction_data[existing_index].center
 						if Vector2(existing_center.x - center.x, existing_center.z - center.z).length() < 3.0:
-							duplicate = true
+							junction_index = existing_index
 							break
-					if not duplicate:
-						centers.append(center)
-						var radius := maxf(float(road.width), float(other.width)) * 0.5 + 1.5
-						var patch := MeshInstance3D.new()
-						patch.name = "RoundedJunction_%d" % centers.size()
-						patch.mesh = _make_junction_disc(center, radius)
-						var material := StandardMaterial3D.new()
-						material.albedo_color = road.get("color", Color(0.18, 0.20, 0.22))
-						material.roughness = 0.90
-						material.cull_mode = BaseMaterial3D.CULL_DISABLED
-						patch.material_override = material
-						root_node.add_child(patch)
+					if junction_index < 0:
+						junction_data.append({"center":center,"arms":[],"radius":maxf(float(road.width), float(other.width)) * 0.5 + 2.0,"color":road.get("color", Color(0.18, 0.20, 0.22))})
+						junction_index = junction_data.size() - 1
+					var arms: Array[Dictionary] = junction_data[junction_index].arms
+					var opposite_endpoint: Vector3 = road_path[road_path.size() - 1] if endpoint_index == 0 else road_path[0]
+					_add_unique_junction_arm(arms, Vector2(opposite_endpoint.x - center.x, opposite_endpoint.z - center.z), float(road.width))
+					if t > 0.04:
+						_add_unique_junction_arm(arms, Vector2(other_start.x - center.x, other_start.z - center.z), float(other.width))
+					if t < 0.96:
+						_add_unique_junction_arm(arms, Vector2(other_end.x - center.x, other_end.z - center.z), float(other.width))
+					junction_data[junction_index].arms = arms
+					junction_data[junction_index].radius = maxf(float(junction_data[junction_index].radius), maxf(float(road.width), float(other.width)) * 0.5 + 2.0)
+	for junction_index in range(junction_data.size()):
+		var data: Dictionary = junction_data[junction_index]
+		var center: Vector3 = data.center
+		var radius: float = float(data.radius)
+		var patch := MeshInstance3D.new()
+		patch.name = "RoundedJunction_%d" % (junction_index + 1)
+		patch.mesh = _make_junction_disc(center, radius)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = data.color
+		material.roughness = 0.90
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		patch.material_override = material
+		root_node.add_child(patch)
+		_add_junction_markings(root_node, center, data.arms, radius, junction_index)
+
+func _add_unique_junction_arm(arms: Array[Dictionary], direction: Vector2, width: float) -> void:
+	if direction.length_squared() < 0.01:
+		return
+	var normalized_direction := direction.normalized()
+	for index in range(arms.size()):
+		var existing: Vector2 = arms[index].direction
+		if existing.dot(normalized_direction) > 0.96:
+			arms[index].width = maxf(float(arms[index].width), width)
+			return
+	arms.append({"direction":normalized_direction,"width":width})
+
+func _add_junction_markings(parent: Node3D, center: Vector3, arms: Array[Dictionary], radius: float, junction_index: int) -> void:
+	if arms.size() < 2:
+		return
+	var markings := Node3D.new()
+	markings.name = "JunctionMarkings_%d" % (junction_index + 1)
+	parent.add_child(markings)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.88, 0.88, 0.82)
+	paint.roughness = 1.0
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for arm_index in range(arms.size()):
+		var arm: Dictionary = arms[arm_index]
+		var direction: Vector2 = arm.direction
+		var road_width: float = maxf(3.5, float(arm.width) - 0.8)
+		var angle := atan2(direction.y, direction.x) + PI * 0.5
+		var crosswalk_center_distance := radius + 2.2
+		for stripe_index in range(7):
+			var offset := (float(stripe_index) - 3.0) * 0.82
+			var stripe := MeshInstance3D.new()
+			stripe.name = "Crosswalk_%d_%d" % [arm_index, stripe_index]
+			var stripe_mesh := BoxMesh.new()
+			stripe_mesh.size = Vector3(road_width, 0.12, 0.48)
+			stripe.mesh = stripe_mesh
+			stripe.material_override = paint
+			stripe.rotation.y = angle
+			var stripe_distance := crosswalk_center_distance + offset
+			var stripe_x := center.x + direction.x * stripe_distance
+			var stripe_z := center.z + direction.y * stripe_distance
+			stripe.position = Vector3(stripe_x, _terrain_height(stripe_x, stripe_z) + 1.30, stripe_z)
+			markings.add_child(stripe)
+		var stop_line := MeshInstance3D.new()
+		stop_line.name = "StopLine_%d" % arm_index
+		var stop_mesh := BoxMesh.new()
+		stop_mesh.size = Vector3(road_width, 0.13, 0.34)
+		stop_line.mesh = stop_mesh
+		stop_line.material_override = paint
+		stop_line.rotation.y = angle
+		var stop_distance := radius + 0.85
+		var stop_x := center.x + direction.x * stop_distance
+		var stop_z := center.z + direction.y * stop_distance
+		stop_line.position = Vector3(stop_x, _terrain_height(stop_x, stop_z) + 1.31, stop_z)
+		markings.add_child(stop_line)
 func _make_junction_disc(center: Vector3, radius: float) -> ArrayMesh:
 	var segments := 32
 	var vertices := PackedVector3Array([Vector3(center.x, _terrain_height(center.x, center.z) + 1.13, center.z)])

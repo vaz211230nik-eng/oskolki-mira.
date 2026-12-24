@@ -313,8 +313,13 @@ func _run_gameplay_checks() -> void:
 	game.roads.append({"start":road_midpoint,"end":fixture_end,"path":[road_midpoint,fixture_end],"width":6.0,"color":Color(0.20,0.22,0.24),"cost":0,"node":fixture_node})
 	game._refresh_road_junctions()
 	var junctions := game.world_root.get_node_or_null("RoadJunctions") as Node3D
-	if junctions == null or junctions.get_child_count() < 1:
-		push_error("GAMEPLAY TEST: connected road did not create a rounded junction")
+	if junctions == null or junctions.get_child_count() < 2:
+		push_error("GAMEPLAY TEST: connected road did not create a rounded junction with markings")
+		quit(1)
+		return
+	var junction_markings := junctions.get_node_or_null("JunctionMarkings_1") as Node3D
+	if junction_markings == null or junction_markings.get_child_count() < 15:
+		push_error("GAMEPLAY TEST: junction crosswalks and stop lines were not generated")
 		quit(1)
 		return
 	game.roads.pop_back()
