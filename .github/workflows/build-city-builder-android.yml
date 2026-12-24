@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path city_builder_mobile --script res://tests/gameplay_smoke.gd 2>&1 | tee /tmp/skyline-gameplay-test.log
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --audio-driver Dummy --path city_builder_mobile --script res://tests/gameplay_smoke.gd 2>&1 | tee /tmp/skyline-gameplay-test.log
           if grep -E "SCRIPT ERROR|Parse Error|GAMEPLAY TEST:" /tmp/skyline-gameplay-test.log | grep -v "PASSED"; then
             echo "Gameplay smoke test failed"
             exit 1
@@ -100,16 +100,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p city_builder_mobile/build
-          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.22.apk 2>&1 | tee /tmp/skyline-export.log
-          test -s city_builder_mobile/build/SkylineMobile-0.22.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.22.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.22.apk | tee /tmp/skyline-badging.txt
-          grep -F "package: name='com.skyline.mobilebuilder' versionCode='22' versionName='0.22'" /tmp/skyline-badging.txt
+          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.23.apk 2>&1 | tee /tmp/skyline-export.log
+          test -s city_builder_mobile/build/SkylineMobile-0.23.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.23.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.23.apk | tee /tmp/skyline-badging.txt
+          grep -F "package: name='com.skyline.mobilebuilder' versionCode='23' versionName='0.23'" /tmp/skyline-badging.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SkylineMobile-0.22-Android-ARM64
-          path: city_builder_mobile/build/SkylineMobile-0.22.apk
+          name: SkylineMobile-0.23-Android-ARM64
+          path: city_builder_mobile/build/SkylineMobile-0.23.apk
           if-no-files-found: error
           retention-days: 14
