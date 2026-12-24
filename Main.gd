@@ -2571,9 +2571,6 @@ func _apply_graphics_to_node(node: Node, filter_mode: int) -> void:
 			(node as Node3D).visible = detail_level <= allowed_level
 	if node is GeometryInstance3D:
 		var geometry := node as GeometryInstance3D
-		if not geometry.has_meta("original_cast_shadow"):
-			geometry.set_meta("original_cast_shadow", geometry.cast_shadow)
-		geometry.cast_shadow = geometry.get_meta("original_cast_shadow") if graphics_quality == "high" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if geometry.material_override is BaseMaterial3D:
 			(geometry.material_override as BaseMaterial3D).texture_filter = filter_mode
 
