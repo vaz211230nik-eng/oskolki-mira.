@@ -2789,6 +2789,8 @@ func _apply_graphics_settings() -> void:
 	for material in graphics_materials:
 		if is_instance_valid(material):
 			material.texture_filter = filter_mode
+	if is_instance_valid(UnrealSystems) and UnrealSystems.has_method("apply_texture_filter"):
+		UnrealSystems.call("apply_texture_filter", filter_mode)
  
 func _get_texture_filter_mode() -> int:
 	if texture_quality == "medium":
