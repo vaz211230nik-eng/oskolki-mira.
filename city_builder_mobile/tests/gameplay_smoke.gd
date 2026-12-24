@@ -388,6 +388,20 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
+	# Grow the road-side parcel so the preview captures the new architecture on the map.
+	var visual_parcel: Dictionary = game.zones[0]
+	game._spawn_zone_buildings(visual_parcel, 1)
+	if visual_parcel.buildings.is_empty():
+		push_error("GAMEPLAY TEST: road-side parcel did not generate building models")
+		quit(1)
+		return
+	game.zones[0] = visual_parcel
+	var rendered_building: Node3D = visual_parcel.buildings[0]
+	if rendered_building.get_node_or_null("Architecture/Facade") == null or rendered_building.get_node_or_null("Architecture/WindowGrid") == null:
+		push_error("GAMEPLAY TEST: generated building is missing visible architectural meshes")
+		quit(1)
+		return
+
 	var hill_point := Vector3(55.0, game._terrain_height(55.0, -105.0), -105.0)
 	if game.camera.is_position_behind(hill_point):
 		push_error("GAMEPLAY TEST: hill is behind the starting camera")
