@@ -324,8 +324,9 @@ func _make_terrain_material() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 uniform float detail_strength = 1.0;
+varying float terrain_slope;
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -339,20 +340,31 @@ float noise21(vec2 p) {
 	float d = hash21(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+void vertex() {
+	terrain_slope = 1.0 - clamp(NORMAL.y, 0.0, 1.0);
+}
 void fragment() {
-	float broad = noise21(UV * 3.2);
-	float clumps = noise21(UV * 22.0);
-	float grain = noise21(UV * 168.0);
-	float flecks = smoothstep(0.82, 0.98, noise21(UV * 64.0 + vec2(clumps * 2.4, broad * 1.7)));
-	vec3 deep_grass = vec3(0.14, 0.27, 0.12);
-	vec3 sunlit_grass = vec3(0.39, 0.51, 0.24);
-	vec3 grass = mix(deep_grass, sunlit_grass, broad * 0.78 + clumps * 0.22);
-	grass *= 0.91 + (clumps - 0.5) * 0.13 * detail_strength + (grain - 0.5) * 0.11 * detail_strength;
-	grass = mix(grass, vec3(0.34, 0.30, 0.18), flecks * 0.10 * detail_strength);
-	grass = mix(grass, COLOR.rgb, 0.17);
+	float macro_noise = noise21(UV * 5.2);
+	float patch_noise = noise21(UV * 19.0 + vec2(macro_noise * 2.1));
+	float fine_noise = noise21(UV * 145.0);
+	float grain = noise21(UV * 310.0);
+	float dry_patch = smoothstep(0.58, 0.84, noise21(UV * 11.0 + vec2(4.7, 8.2)));
+	float soil_fleck = smoothstep(0.78, 0.96, noise21(UV * 86.0 + vec2(2.4, 6.1)));
+	vec3 deep_grass = vec3(0.075, 0.17, 0.085);
+	vec3 fresh_grass = vec3(0.25, 0.38, 0.17);
+	vec3 sunlit_grass = vec3(0.39, 0.47, 0.23);
+	vec3 grass = mix(deep_grass, fresh_grass, macro_noise * 0.72 + patch_noise * 0.28);
+	grass = mix(grass, sunlit_grass, smoothstep(0.54, 0.88, patch_noise) * 0.34);
+	grass = mix(grass, vec3(0.31, 0.25, 0.13), dry_patch * 0.30);
+	grass = mix(grass, vec3(0.25, 0.22, 0.16), soil_fleck * 0.24 * detail_strength);
+	vec3 exposed_rock = vec3(0.34, 0.35, 0.31) * (0.82 + fine_noise * 0.22);
+	grass = mix(grass, exposed_rock, smoothstep(0.18, 0.56, terrain_slope) * 0.82);
+	grass *= 0.94 + (grain - 0.5) * 0.16 * detail_strength;
+	grass = mix(grass, COLOR.rgb, 0.23);
 	ALBEDO = grass;
-	ROUGHNESS = 0.99;
-	SPECULAR = 0.06;
+	ROUGHNESS = 0.96;
+	METALLIC = 0.0;
+	SPECULAR = 0.055;
 }
 """
 	var material := ShaderMaterial.new()
@@ -442,14 +454,18 @@ void fragment() {
 	float wave_b = cos(UV.y * 103.0 - TIME * 0.43) * 0.5 + 0.5;
 	float fine_wave = sin((UV.x + UV.y) * 180.0 + TIME * 1.4) * 0.5 + 0.5;
 	float shimmer = (wave_a * 0.48 + wave_b * 0.38 + fine_wave * 0.14) * detail_strength;
-	vec3 shallow = vec3(0.16, 0.48, 0.53);
-	vec3 deep = vec3(0.018, 0.105, 0.20);
+	float shoreline_foam = smoothstep(0.86, 1.0, radial) * (0.35 + wave_a * 0.65);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	vec3 shallow = vec3(0.12, 0.43, 0.48);
+	vec3 deep = vec3(0.012, 0.075, 0.15);
 	vec3 water_color = mix(shallow, deep, smoothstep(0.08, 0.94, radial));
-	water_color += vec3(0.10, 0.16, 0.17) * shimmer * 0.17;
+	water_color += vec3(0.10, 0.18, 0.20) * shimmer * 0.22;
+	water_color += vec3(0.20, 0.29, 0.27) * shoreline_foam * 0.22;
+	water_color += vec3(0.08, 0.16, 0.19) * fresnel * 0.18;
 	ALBEDO = water_color;
-	ROUGHNESS = mix(0.34, 0.13, detail_strength);
-	METALLIC = 0.06;
-	SPECULAR = 0.72;
+	ROUGHNESS = mix(0.29, 0.10, detail_strength);
+	METALLIC = 0.10;
+	SPECULAR = 0.88;
 }
 """
 	var material := ShaderMaterial.new()
@@ -803,20 +819,33 @@ func _build_lighting() -> void:
 	var world_environment := world_environment_node
 	var environment := Environment.new()
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.055, 0.075, 0.09)
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.075, 0.19, 0.31)
+	sky_material.sky_horizon_color = Color(0.66, 0.78, 0.84)
+	sky_material.ground_bottom_color = Color(0.18, 0.23, 0.20)
+	sky_material.ground_horizon_color = Color(0.57, 0.65, 0.60)
+	sky_material.sun_angle_max = 18.0
+	sky_material.sun_curve = 0.14
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.78, 0.82, 0.88)
-	environment.ambient_light_energy = 0.92
-	environment.fog_enabled = false
+	environment.ambient_light_color = Color(0.78, 0.84, 0.92)
+	environment.ambient_light_energy = 1.08
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.66, 0.75, 0.79)
+	environment.fog_density = 0.00012
+	environment.fog_sun_scatter = 0.12
 	world_environment.environment = environment
 	add_child(world_environment)
 	sun_light = DirectionalLight3D.new()
 	var sun := sun_light
-	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
-	sun.light_energy = 1.3
+	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 1.45
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.04
+	sun.shadow_bias = 0.035
 	sun.directional_shadow_max_distance = 520.0
 	add_child(sun)
 	_apply_graphics_quality()
