@@ -2311,7 +2311,7 @@ func _open_economy_guide() -> void:
 	paused = true
 	var ui := _make_overlay("ЭКОНОМИКА И РЕСУРСЫ")
 	economy_overlay = ui.overlay
-	var viewport_size := get_viewport_rect().size
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	ui.panel.custom_minimum_size = Vector2(minf(viewport_size.x * 0.94, 760.0), minf(viewport_size.y * 0.90, 460.0))
 	var column: VBoxContainer = ui.column
 	var intro := Label.new()
@@ -2387,7 +2387,7 @@ func _open_tutorial() -> void:
 	tutorial_step = 0
 	var ui := _make_overlay("ОБУЧЕНИЕ")
 	tutorial_overlay = ui.overlay
-	var viewport_size := get_viewport_rect().size
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	ui.panel.custom_minimum_size = Vector2(minf(viewport_size.x * 0.92, 620.0), minf(viewport_size.y * 0.88, 420.0))
 	var column: VBoxContainer = ui.column
 	tutorial_step_label = Label.new()
