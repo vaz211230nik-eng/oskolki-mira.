@@ -679,7 +679,7 @@ func _add_tree_clusters() -> void:
 	world_root.add_child(crowns)
 
 	# Mixed conifer stands add a distinct silhouette alongside broadleaf crowns.
-	var conifer_mesh := ConeMesh.new()
+	var conifer_mesh := CylinderMesh.new()
 	conifer_mesh.top_radius = 0.06
 	conifer_mesh.bottom_radius = 2.0
 	conifer_mesh.height = 6.8
