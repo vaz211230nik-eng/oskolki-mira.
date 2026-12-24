@@ -129,6 +129,10 @@ func _run_gameplay_checks() -> void:
 		return
 	game._choose_map(0)
 	await process_frame
+	if game.bottom_hud_panel == null or absf(game.bottom_hud_panel.offset_top + 172.0) > 0.1:
+		push_error("GAMEPLAY TEST: compact road-mode HUD height was not applied")
+		quit(1)
+		return
 	if game.active_water_bodies.size() != 1 or not game.game_controls.visible or game.main_menu_overlay.visible:
 		push_error("GAMEPLAY TEST: returning to the valley map did not restore gameplay")
 		quit(1)
@@ -482,6 +486,10 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: zone mode button did not activate")
 		quit(1)
 		return
+	if absf(game.bottom_hud_panel.offset_top + 210.0) > 0.1:
+		push_error("GAMEPLAY TEST: zone-mode HUD did not expand to show its extra controls")
+		quit(1)
+		return
 	if not game.zone_tools_container.visible or not game.zone_picker.visible or game.road_picker.visible:
 		push_error("GAMEPLAY TEST: contextual HUD did not show only the zoning tools")
 		quit(1)
@@ -638,6 +646,10 @@ func _run_gameplay_checks() -> void:
 	game._set_mode(game.Mode.SERVICE)
 	if game.mode != game.Mode.SERVICE or game.service_picker == null or not game.service_picker.visible:
 		push_error("GAMEPLAY TEST: city-service mode did not reveal its building catalogue")
+		quit(1)
+		return
+	if absf(game.bottom_hud_panel.offset_top + 192.0) > 0.1:
+		push_error("GAMEPLAY TEST: service-mode HUD did not reserve space for service controls")
 		quit(1)
 		return
 	var watched_zone: Dictionary = game.zones[0]

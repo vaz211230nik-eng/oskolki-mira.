@@ -108,6 +108,7 @@ var zone_picker: OptionButton
 var service_picker: OptionButton
 var service_mode_button: Button
 var service_coverage_label: Label
+var bottom_hud_panel: PanelContainer
 var service_coverage_button: Button
 var service_coverage_mode := false
 var service_placement_preview: MeshInstance3D
@@ -1018,10 +1019,10 @@ func _build_hud() -> void:
 
 	var bottom := PanelContainer.new()
 	bottom.name = "BottomHUD"
+	bottom_hud_panel = bottom
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 10
-	var viewport_height := get_viewport().get_visible_rect().size.y
-	bottom.offset_top = -minf(236.0, maxf(214.0, viewport_height * 0.62))
+	bottom.offset_top = -172.0
 	bottom.offset_right = -10
 	bottom.offset_bottom = -8
 	bottom.add_theme_stylebox_override("panel", _panel_style())
@@ -3645,7 +3646,7 @@ func _build_main_menu_overlay(layer: CanvasLayer) -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	var menu_viewport_size := get_viewport().get_visible_rect().size
 	var menu_width := minf(560.0, menu_viewport_size.x - 20.0)
-	var menu_height := minf(620.0, menu_viewport_size.y - 20.0)
+	var menu_height := minf(430.0, menu_viewport_size.y - 20.0)
 	panel.offset_left = -menu_width * 0.5
 	panel.offset_top = -menu_height * 0.5
 	panel.offset_right = menu_width * 0.5
@@ -3719,6 +3720,13 @@ func _open_map_menu() -> void:
 	game_controls.visible = false
 
 func _update_hud() -> void:
+	if bottom_hud_panel != null:
+		var bottom_height := 172.0
+		if mode == Mode.ZONE:
+			bottom_height = 210.0
+		elif mode == Mode.SERVICE:
+			bottom_height = 192.0
+		bottom_hud_panel.offset_top = -bottom_height
 	if road_mode_button != null:
 		road_mode_button.button_pressed = mode == Mode.ROAD
 	if zone_mode_button != null:
