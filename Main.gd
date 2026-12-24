@@ -2562,9 +2562,7 @@ func _apply_graphics_settings() -> void:
 	for material in graphics_materials:
 		if is_instance_valid(material):
 			material.texture_filter = filter_mode
-	if is_instance_valid(world_root):
-		_apply_graphics_to_node(world_root)
-
+ 
 func _get_texture_filter_mode() -> int:
 	if texture_quality == "medium":
 		return BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -2577,15 +2575,6 @@ func _new_graphics_material() -> StandardMaterial3D:
 	material.texture_filter = _get_texture_filter_mode()
 	graphics_materials.append(material)
 	return material
-
-func _apply_graphics_to_node(node: Node) -> void:
-	if node.has_meta("graphics_detail_level"):
-		var detail_level := int(node.get_meta("graphics_detail_level", 0))
-		var allowed_level := 0 if graphics_quality == "low" else (1 if graphics_quality == "balanced" else 2)
-		if node is Node3D:
-			(node as Node3D).visible = detail_level <= allowed_level
-	for child in node.get_children():
-		_apply_graphics_to_node(child)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
