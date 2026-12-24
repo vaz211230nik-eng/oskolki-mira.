@@ -141,14 +141,14 @@ func _run_gameplay_checks() -> void:
 		return
 
 	# New architecture uses facades, glazing, roofs and shop-specific details.
-	var sample_house := game._create_building(Vector3(210.0, 0.0, 220.0), game.ZONE_TYPES[0], 1, Vector2.RIGHT)
+	var sample_house: Node3D = game._create_building(Vector3(210.0, 0.0, 220.0), game.ZONE_TYPES[0], 1, Vector2.RIGHT)
 	var house_model := sample_house.get_node_or_null("Architecture") as Node3D
 	if house_model == null or house_model.get_node_or_null("Facade") == null or house_model.get_node_or_null("WindowGrid") == null or house_model.get_node_or_null("PitchedRoof") == null:
 		push_error("GAMEPLAY TEST: detached house architecture is missing its facade, windows or pitched roof")
 		quit(1)
 		return
 	sample_house.queue_free()
-	var sample_shop := game._create_building(Vector3(230.0, 0.0, 220.0), game.ZONE_TYPES[3], 1, Vector2.RIGHT)
+	var sample_shop: Node3D = game._create_building(Vector3(230.0, 0.0, 220.0), game.ZONE_TYPES[3], 1, Vector2.RIGHT)
 	var shop_model := sample_shop.get_node_or_null("Architecture") as Node3D
 	if shop_model == null or shop_model.get_node_or_null("ShopSign") == null or shop_model.get_node_or_null("WindowGrid") == null:
 		push_error("GAMEPLAY TEST: commercial building is missing storefront glazing or signage")
