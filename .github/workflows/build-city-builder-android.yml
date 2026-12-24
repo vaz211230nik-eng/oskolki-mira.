@@ -16,10 +16,10 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -90,7 +90,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p city_builder_mobile/build
-          godot --headless --verbose --path city_builder_mobile --export-debug "Android" city_builder_mobile/build/SkylineMobile-0.1.0.apk 2>&1 | tee /tmp/skyline-export.log
+          godot --headless --verbose --path city_builder_mobile --export-debug "Android" build/SkylineMobile-0.1.0.apk 2>&1 | tee /tmp/skyline-export.log
           test -s city_builder_mobile/build/SkylineMobile-0.1.0.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.1.0.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.1.0.apk | tee /tmp/skyline-badging.txt
