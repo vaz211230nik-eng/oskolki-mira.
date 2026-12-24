@@ -124,8 +124,43 @@ func _run_gameplay_checks() -> void:
 	var camera_forward := Vector3(sin(game.camera_yaw), 0.0, cos(game.camera_yaw))
 	game._pan_camera(Vector2(40.0, 25.0))
 	var camera_delta: Vector3 = game.camera_target_goal - camera_before_pan
-	if camera_delta.dot(camera_right) <= 0.0 or camera_delta.dot(camera_forward) >= 0.0:
+	if camera_delta.dot(camera_right) >= 0.0 or camera_delta.dot(camera_forward) >= 0.0:
 		push_error("GAMEPLAY TEST: camera panning was not inverted")
+		quit(1)
+		return
+	# A curved drag path is smoothed into a continuous road centerline.
+	var curve_points: Array[Vector3] = [Vector3(0.0, 0.0, 0.0), Vector3(22.0, 0.0, 0.0), Vector3(22.0, 0.0, 22.0)]
+	var smooth_curve: Array[Vector3] = game._smooth_road_path(curve_points)
+	if smooth_curve.size() <= curve_points.size() or game._road_path_length(smooth_curve) <= 40.0:
+		push_error("GAMEPLAY TEST: road corner smoothing did not generate a rounded path")
+		quit(1)
+		return
+	if game._make_road_path_mesh(smooth_curve, 6.0, 1.0).get_surface_count() < 1:
+		push_error("GAMEPLAY TEST: curved road mesh could not be generated")
+		quit(1)
+		return
+
+	# New architecture uses facades, glazing, roofs and shop-specific details.
+	var sample_house := game._create_building(Vector3(210.0, 0.0, 220.0), game.ZONE_TYPES[0], 1, Vector2.RIGHT)
+	var house_model := sample_house.get_node_or_null("Architecture") as Node3D
+	if house_model == null or house_model.get_node_or_null("Facade") == null or house_model.get_node_or_null("WindowGrid") == null or house_model.get_node_or_null("PitchedRoof") == null:
+		push_error("GAMEPLAY TEST: detached house architecture is missing its facade, windows or pitched roof")
+		quit(1)
+		return
+	sample_house.queue_free()
+	var sample_shop := game._create_building(Vector3(230.0, 0.0, 220.0), game.ZONE_TYPES[3], 1, Vector2.RIGHT)
+	var shop_model := sample_shop.get_node_or_null("Architecture") as Node3D
+	if shop_model == null or shop_model.get_node_or_null("ShopSign") == null or shop_model.get_node_or_null("WindowGrid") == null:
+		push_error("GAMEPLAY TEST: commercial building is missing storefront glazing or signage")
+		quit(1)
+		return
+	sample_shop.queue_free()
+
+	var tree_crowns := game.world_root.get_node_or_null("TreeCrowns") as MultiMeshInstance3D
+	var scattered_rocks := game.world_root.get_node_or_null("ScatteredRocks") as MultiMeshInstance3D
+	var low_vegetation := game.world_root.get_node_or_null("LowVegetation") as MultiMeshInstance3D
+	if tree_crowns == null or tree_crowns.multimesh.instance_count < 80 or scattered_rocks == null or scattered_rocks.multimesh.instance_count < 35 or low_vegetation == null or low_vegetation.multimesh.instance_count < 55:
+		push_error("GAMEPLAY TEST: natural map decoration instances are missing")
 		quit(1)
 		return
 	game._reset_camera()
@@ -168,6 +203,26 @@ func _run_gameplay_checks() -> void:
 	await process_frame
 	if game.settings_overlay.visible:
 		push_error("GAMEPLAY TEST: settings menu did not close")
+		quit(1)
+		return
+
+	# The map selector can be reopened from the revised HUD.
+	_click_control(viewport, game.map_button)
+	await process_frame
+	if not game.main_menu_overlay.visible or game.game_controls.visible:
+		push_error("GAMEPLAY TEST: map selection could not be reopened from the HUD")
+		quit(1)
+		return
+	game._choose_map(2)
+	await process_frame
+	if game.active_water_bodies.size() != 2:
+		push_error("GAMEPLAY TEST: map selector did not load the lake plateau")
+		quit(1)
+		return
+	game._choose_map(0)
+	await process_frame
+	if game.active_water_bodies.size() != 1 or not game.game_controls.visible:
+		push_error("GAMEPLAY TEST: map selector did not return to the valley")
 		quit(1)
 		return
 
@@ -227,6 +282,14 @@ func _run_gameplay_checks() -> void:
 		return
 
 	var first_road: Dictionary = game.roads[0]
+	if not first_road.has("path") or first_road.path.size() < 2:
+		push_error("GAMEPLAY TEST: roads do not retain their smoothed path geometry")
+		quit(1)
+		return
+	if first_road.node.get_node_or_null("RoundedEndCap_0") == null or first_road.node.get_node_or_null("RoundedEndCap_1") == null:
+		push_error("GAMEPLAY TEST: rounded road end caps were not generated")
+		quit(1)
+		return
 	var road_direction: Vector2 = Vector2(first_road.end.x - first_road.start.x, first_road.end.z - first_road.start.z).normalized()
 	var road_normal: Vector2 = Vector2(-road_direction.y, road_direction.x)
 	var road_midpoint: Vector3 = first_road.start.lerp(first_road.end, 0.5)
@@ -247,7 +310,7 @@ func _run_gameplay_checks() -> void:
 	var fixture_node := Node3D.new()
 	game.world_root.add_child(fixture_node)
 	var fixture_end := Vector3(road_midpoint.x + 30.0, game._terrain_height(road_midpoint.x + 30.0, road_midpoint.z), road_midpoint.z)
-	game.roads.append({"start":road_midpoint,"end":fixture_end,"width":6.0,"color":Color(0.20,0.22,0.24),"cost":0,"node":fixture_node})
+	game.roads.append({"start":road_midpoint,"end":fixture_end,"path":[road_midpoint,fixture_end],"width":6.0,"color":Color(0.20,0.22,0.24),"cost":0,"node":fixture_node})
 	game._refresh_road_junctions()
 	var junctions := game.world_root.get_node_or_null("RoadJunctions") as Node3D
 	if junctions == null or junctions.get_child_count() < 1:
@@ -302,7 +365,7 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: a snapped zoning tile could not be created")
 		quit(1)
 		return
-	if game.zones.size() != 1 or game.zones[0].get("shape", "") != "parcel":
+	if game.zones.size() != 1 or game.zones[0].get("shape", "") != "parcel" or not game.zones[0].has("parcel_segment_index"):
 		push_error("GAMEPLAY TEST: zoning tile was not stored as an individual parcel")
 		quit(1)
 		return
@@ -357,5 +420,5 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	preview.save_png("/tmp/skyline-preview.png")
-	print("GAMEPLAY TEST PASSED: map menu, multi-water presets, inverted camera, settings, melody, road snap, rounded junction, parcel zoning and area zoning")
+	print("GAMEPLAY TEST PASSED: map menu, multi-water presets, inverted X camera, curved road smoothing, rounded caps and junctions, new building architecture, natural vegetation, settings, melody and zoning")
 	quit(0)
