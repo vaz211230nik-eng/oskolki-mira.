@@ -2613,11 +2613,11 @@ func _add_street_lighting(road_root: Node3D, path: Array[Vector3], road_width: f
 		var tangent: Vector2 = sample.tangent
 		var side_normal := Vector2(-tangent.y, tangent.x)
 		for side in [-1.0, 1.0]:
-			var road_offset := side_normal * side * (road_width * 0.5 + 2.7)
-			var lamp_x := center.x + road_offset.x
-			var lamp_z := center.z + road_offset.y
+			var road_offset: Vector2 = side_normal * side * (road_width * 0.5 + 2.7)
+			var lamp_x: float = center.x + road_offset.x
+			var lamp_z: float = center.z + road_offset.y
 			var ground_y := _terrain_height(lamp_x, lamp_z)
-			var inward := -side_normal * side
+			var inward: Vector2 = -side_normal * side
 			var yaw := atan2(-inward.y, inward.x)
 			var basis := Basis(Vector3.UP, yaw)
 			poles.set_instance_transform(instance_index, Transform3D(Basis.IDENTITY, Vector3(lamp_x, ground_y + 2.6, lamp_z)))
