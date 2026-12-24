@@ -1333,31 +1333,6 @@ func _add_decorative_rock(pos: Vector3) -> void:
 	world_root.add_child(body)
 	resource_nodes.append(body)
 
-func _add_small_flower(pos: Vector3) -> void:
-	var stem := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.015
-	sm.bottom_radius = 0.025
-	sm.height = 0.32
-	var smat := _new_graphics_material()
-	smat.albedo_color = Color(0.18,0.36,0.16)
-	sm.material = smat
-	stem.mesh = sm
-	stem.position = pos+Vector3(0,0.16,0)
-	stem.set_meta("graphics_detail_level", 2)
-	world_root.add_child(stem)
-	var head := MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.11
-	fm.height = 0.11
-	var fmat := _new_graphics_material()
-	fmat.albedo_color = [Color(0.95,0.82,0.44),Color(0.91,0.54,0.66),Color(0.85,0.89,0.82)][rng.randi_range(0,2)]
-	fm.material = fmat
-	head.mesh = fm
-	head.position = pos+Vector3(0,0.36,0)
-	head.set_meta("graphics_detail_level", 2)
-	world_root.add_child(head)
-
 func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
 	for i in range(7):
 		var spark := MeshInstance3D.new()
