@@ -162,16 +162,17 @@ func _run_gameplay_checks() -> void:
 	sample_house.queue_free()
 	var sample_shop: Node3D = game._create_building(Vector3(230.0, 0.0, 220.0), game.ZONE_TYPES[3], 1, Vector2.RIGHT)
 	var shop_model := sample_shop.get_node_or_null("Architecture") as Node3D
-	if shop_model == null or shop_model.get_node_or_null("ShopSign") == null or shop_model.get_node_or_null("WindowGrid") == null:
+	if shop_model == null or shop_model.get_node_or_null("ShopSign") == null or shop_model.get_node_or_null("WindowGrid") == null or shop_model.get_node_or_null("ArchitecturalDetails") == null:
 		push_error("GAMEPLAY TEST: commercial building is missing storefront glazing or signage")
 		quit(1)
 		return
 	sample_shop.queue_free()
 
 	var tree_crowns := game.world_root.get_node_or_null("TreeCrowns") as MultiMeshInstance3D
+	var conifer_trees := game.world_root.get_node_or_null("TreeConifers") as MultiMeshInstance3D
 	var scattered_rocks := game.world_root.get_node_or_null("ScatteredRocks") as MultiMeshInstance3D
 	var low_vegetation := game.world_root.get_node_or_null("LowVegetation") as MultiMeshInstance3D
-	if tree_crowns == null or tree_crowns.multimesh.instance_count < 80 or scattered_rocks == null or scattered_rocks.multimesh.instance_count < 35 or low_vegetation == null or low_vegetation.multimesh.instance_count < 55:
+	if tree_crowns == null or tree_crowns.multimesh.instance_count < 80 or conifer_trees == null or conifer_trees.multimesh.instance_count < 30 or scattered_rocks == null or scattered_rocks.multimesh.instance_count < 35 or low_vegetation == null or low_vegetation.multimesh.instance_count < 55:
 		push_error("GAMEPLAY TEST: natural map decoration instances are missing")
 		quit(1)
 		return

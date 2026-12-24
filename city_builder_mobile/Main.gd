@@ -488,8 +488,9 @@ func _apply_graphics_quality() -> void:
 		var tree_crowns := world_root.get_node_or_null("TreeCrowns") as MultiMeshInstance3D
 		var rocks := world_root.get_node_or_null("ScatteredRocks") as MultiMeshInstance3D
 		var shrubs := world_root.get_node_or_null("LowVegetation") as MultiMeshInstance3D
+		var conifers := world_root.get_node_or_null("TreeConifers") as MultiMeshInstance3D
 		var foliage_factor := 0.52 if graphics_quality == 0 else 1.0
-		for instance in [tree_trunks, tree_crowns, rocks, shrubs]:
+		for instance in [tree_trunks, tree_crowns, conifers, rocks, shrubs]:
 			if instance != null and instance.multimesh != null:
 				instance.multimesh.visible_instance_count = int(round(float(instance.multimesh.instance_count) * foliage_factor))
 
