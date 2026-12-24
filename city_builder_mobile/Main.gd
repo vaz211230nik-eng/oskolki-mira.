@@ -47,6 +47,7 @@ var roads: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var stats_label: Label
 var status_label: Label
+var camera_info_label: Label
 var mode_label: Label
 var road_picker: OptionButton
 var zone_picker: OptionButton
@@ -81,6 +82,8 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	if drawing:
 		_update_preview()
+	if camera_info_label != null:
+		camera_info_label.text = "Координаты: X %+.0f м  Z %+.0f м   |   Масштаб: %.0f м" % [camera_target.x, camera_target.z, camera_distance]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -115,12 +118,19 @@ func _build_world() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.39, 0.49, 0.34)
 	mat.roughness = 1.0
-	terrain.material_override = mat
+	terrain.material_override = _make_terrain_material()
 	world_root.add_child(terrain)
 	preview_mesh = MeshInstance3D.new()
 	preview_mesh.name = "BuildPreview"
 	preview_mesh.visible = false
 	world_root.add_child(preview_mesh)
+
+func _make_terrain_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\nrender_mode cull_back, diffuse_burley, specular_schlick_ggx;\nvarying vec3 world_position;\nfloat hash2(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat noise2(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),\n        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);\n}\nvoid vertex() {\n    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n}\nvoid fragment() {\n    vec2 p = world_position.xz * 0.012;\n    float broad = noise2(p * 0.22);\n    float patch = noise2(p * 1.4);\n    float grain = noise2(p * 13.0);\n    vec3 meadow = vec3(0.31, 0.40, 0.27);\n    vec3 light_grass = vec3(0.39, 0.48, 0.32);\n    vec3 dark_grass = vec3(0.25, 0.34, 0.23);\n    vec3 base = mix(dark_grass, light_grass, smoothstep(0.24, 0.78, broad));\n    base = mix(base, meadow, smoothstep(0.28, 0.76, patch) * 0.38);\n    base *= 0.96 + grain * 0.07;\n    ALBEDO = base;\n    ROUGHNESS = 1.0;\n}"
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -175,6 +185,10 @@ func _build_hud() -> void:
 	status_label = Label.new()
 	status_label.add_theme_font_size_override("font_size", 14)
 	top_box.add_child(status_label)
+	camera_info_label = Label.new()
+	camera_info_label.add_theme_font_size_override("font_size", 12)
+	camera_info_label.add_theme_color_override("font_color", Color(0.68, 0.78, 0.82))
+	top_box.add_child(camera_info_label)
 
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -240,7 +254,7 @@ func _set_mode(next_mode: int) -> void:
 		Mode.ZONE:
 			_set_status("Зонирование: выделите прямоугольный участок произвольного размера.")
 		Mode.CAMERA:
-			_set_status("Камера: один палец — панорама; два пальца — панорама, масштаб и поворот.")
+			_set_status("Камера: один палец — панорама; два пальца — панорама, масштаб и поворот. Следите за координатами выше.")
 		Mode.DEMOLISH:
 			_set_status("Снос: коснитесь дороги или зоны.")
 	_update_hud()
