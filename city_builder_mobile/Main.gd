@@ -1448,7 +1448,7 @@ func _commit_drawing() -> void:
 		if float(road.width) <= 10.0:
 			var sidewalk_material := _make_sidewalk_material()
 			for sidewalk_side in [-1.0, 1.0]:
-				var sidewalk_offset := (float(road.width) * 0.5 + 1.0) * sidewalk_side
+				var sidewalk_offset: float = (float(road.width) * 0.5 + 1.0) * float(sidewalk_side)
 				var sidewalk := MeshInstance3D.new()
 				sidewalk.name = "SidewalkLeft" if sidewalk_side < 0.0 else "SidewalkRight"
 				sidewalk.mesh = _make_road_path_mesh(_offset_road_path(smooth_path, sidewalk_offset), 1.8, 0.99)
