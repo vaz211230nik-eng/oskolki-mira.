@@ -96,18 +96,25 @@ func _run_gameplay_checks() -> void:
 		push_error("GAMEPLAY TEST: expected three original map presets")
 		quit(1)
 		return
+	await RenderingServer.frame_post_draw
+	var map_menu_preview := game.get_viewport().get_texture().get_image()
+	map_menu_preview.save_png("/tmp/skyline-map-selection-preview.png")
 	var map_preview_nodes: Array[Node] = game.main_menu_overlay.find_children("*", "TextureRect", true, false)
-	if map_preview_nodes.size() < 3:
-		push_error("GAMEPLAY TEST: map selection cards do not show overview images")
-		quit(1)
-		return
+	var overview_count := 0
 	for map_preview in map_preview_nodes:
+		if not map_preview.name.begins_with("MapOverview_"):
+			continue
 		var map_texture := map_preview.texture as Texture2D
-		if map_texture == null:
-			push_error("GAMEPLAY TEST: a map overview image was not assigned")
+		if map_texture == null or map_texture.get_width() != 192 or map_texture.get_height() != 108:
+			push_error("GAMEPLAY TEST: a map overview image was not generated at the expected resolution")
 			quit(1)
 			return
+		overview_count += 1
 		print("MAP PREVIEW OK: %s %dx%d" % [map_preview.name, map_texture.get_width(), map_texture.get_height()])
+	if overview_count != game.MAP_PRESETS.size():
+		push_error("GAMEPLAY TEST: map selection cards are missing one or more overview images")
+		quit(1)
+		return
 	var terrain_surface := game.world_root.get_node("ProceduralTerrain") as MeshInstance3D
 	var terrain_shader := terrain_surface.material_override as ShaderMaterial
 	if terrain_shader == null or terrain_shader.shader.code.find("grass_detail_texture") < 0 or terrain_shader.shader.code.find("cull_disabled") < 0:

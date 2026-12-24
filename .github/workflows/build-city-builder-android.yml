@@ -99,7 +99,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SkylineMobile-0.36-Visual-Preview
-          path: /tmp/skyline-preview.png
+          path: |
+            /tmp/skyline-preview.png
+            /tmp/skyline-map-selection-preview.png
           if-no-files-found: warn
           retention-days: 7
 
