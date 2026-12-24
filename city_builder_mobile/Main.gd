@@ -343,7 +343,6 @@ void fragment() {
 	float broad = noise21(UV * 3.2);
 	float clumps = noise21(UV * 22.0);
 	float grain = noise21(UV * 168.0);
-	float detail_strength = 1.0;
 	float flecks = smoothstep(0.82, 0.98, noise21(UV * 64.0 + vec2(clumps * 2.4, broad * 1.7)));
 	vec3 deep_grass = vec3(0.14, 0.27, 0.12);
 	vec3 sunlit_grass = vec3(0.39, 0.51, 0.24);
