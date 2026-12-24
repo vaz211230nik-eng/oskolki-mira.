@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 jobs:
   build:
@@ -128,7 +130,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
           "$APKSIGNER" verify --verbose build/OskolkiMira-1.2.0.apk
           "$AAPT" dump badging build/OskolkiMira-1.2.0.apk | tee /tmp/apk-badging.txt
-          grep -F "package: name='org.openai.oskolkimira' versionCode='6' versionName='1.2.0'" /tmp/apk-badging.txt
+          grep -F "package: name='org.openai.oskolkimira' versionCode='7' versionName='1.2.0'" /tmp/apk-badging.txt
           if [ "$export_status" -ne 0 ]; then
             if grep -E "SCRIPT ERROR|Parse Error|ERROR:|Failed to export|Failed to sign" /tmp/godot-export.log; then
               echo "Godot export returned non-zero and reported an error."
