@@ -623,14 +623,14 @@ func _build_settings_overlay(layer: CanvasLayer) -> void:
 	panel.name = "SettingsPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -220
-	panel.offset_top = -235
+	panel.offset_top = -178
 	panel.offset_right = 220
-	panel.offset_bottom = 235
+	panel.offset_bottom = 178
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	settings_overlay.add_child(panel)
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 9)
+	content.add_theme_constant_override("separation", 5)
 	panel.add_child(content)
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
@@ -1771,14 +1771,14 @@ func _build_main_menu_overlay(layer: CanvasLayer) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "MapSelectionPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -250
-	panel.offset_top = -260
-	panel.offset_right = 250
-	panel.offset_bottom = 260
+	panel.offset_left = -240
+	panel.offset_top = -160
+	panel.offset_right = 240
+	panel.offset_bottom = 160
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	main_menu_overlay.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
+	content.add_theme_constant_override("separation", 6)
 	panel.add_child(content)
 	var title := Label.new()
 	title.text = "SKYLINE MOBILE"
@@ -1798,7 +1798,7 @@ func _build_main_menu_overlay(layer: CanvasLayer) -> void:
 		description.add_theme_font_size_override("font_size", 12)
 		content.add_child(description)
 		var map_button := _make_button("Начать: %s" % preset.name, _choose_map.bind(map_index))
-		map_button.custom_minimum_size = Vector2(0.0, 46.0)
+		map_button.custom_minimum_size = Vector2(0.0, 38.0)
 		map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		content.add_child(map_button)
 	var footer := Label.new()
