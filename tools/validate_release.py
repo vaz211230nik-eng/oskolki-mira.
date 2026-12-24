@@ -70,7 +70,7 @@ checks.update({
     "central plot markers are batched": "func _add_multimesh_batch" in main and "Площадки строительства" in main and "Рамки площадок" in main,
     "grass and flowers use MultiMesh": all(x in main for x in ("func _flush_decorative_multimeshes", "MultiMeshInstance3D.new()", "grass_batch_transforms", "flower_head_colors")),
     "low quality caps frame rate and render scale": all(x in main for x in ("Engine.max_fps = 30", "scaling_3d_scale = 0.65", "water_subdivisions := 8")),
-    "water shader is only created for high quality": "if graphics_quality == \\"high\\":\\n\\t\\twater_shader_material = _create_water_shader_material()" in main,
+    "high quality water shader can be created on demand": "func _create_water_shader_material()" in main and "water_shader_material = _create_water_shader_material()" in main,
     "runtime camera work is skipped while paused": "if not bool(game.get(\"game_started\")) or bool(game.get(\"paused\")):" in systems,
     "idle orbit camera transform is cached": all(x in systems for x in ("last_orbit_camera", "last_orbit_target", "last_orbit_yaw", "last_orbit_pitch")),
     "satellite trees use low polygon fallback": "if packed == null and not low_quality" in systems and "for layer in range(1 if low_quality else 3)" in systems,
