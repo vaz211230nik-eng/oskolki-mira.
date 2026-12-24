@@ -520,18 +520,20 @@ func _build_placement_ui() -> void:
 	subtitle.add_theme_font_size_override("font_size", 11)
 	subtitle.add_theme_color_override("font_color", Color(0.72, 0.82, 0.81))
 	catalog_column.add_child(subtitle)
-	var categories := HBoxContainer.new()
-	categories.alignment = BoxContainer.ALIGNMENT_CENTER
-	categories.add_theme_constant_override("separation", 5)
+	var categories := GridContainer.new()
+	categories.columns = 3
+	categories.add_theme_constant_override("h_separation", 5)
+	categories.add_theme_constant_override("v_separation", 4)
 	catalog_column.add_child(categories)
 	var catalog_tabs := [
 		{"title": "РЕСУРСЫ", "key": "Ресурсы"},
 		{"title": "ПОСЕЛЕНИЕ", "key": "Поселение"},
 		{"title": "ТОРГОВЛЯ", "key": "Торговля"},
-		{"title": "ЗЕМЛИ", "key": "Земли"}
+		{"title": "ЗЕМЛИ", "key": "Земли"},
+		{"title": "УЛУЧШЕНИЯ", "key": "Улучшения"}
 	]
 	for tab in catalog_tabs:
-		_add_build_button(categories, str(tab.title), Callable(self, "_populate_catalog").bind(str(tab.key)), Vector2(76, 36))
+		_add_build_button(categories, str(tab.title), Callable(self, "_populate_catalog").bind(str(tab.key)), Vector2(88, 36))
 	catalog_scroll = ScrollContainer.new()
 	catalog_scroll.name = "CatalogDragScroll"
 	catalog_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -576,6 +578,9 @@ func _populate_catalog(category: String) -> void:
 		catalog_scroll.scroll_vertical = 0
 	if category == "Земли":
 		_populate_territories_catalog()
+		return
+	if category == "Улучшения":
+		_populate_upgrades_catalog()
 		return
 	var groups := {
 		"Ресурсы": ["sawmill", "quarry", "farm", "workshop", "iron_mine"],
@@ -624,6 +629,156 @@ func _populate_catalog(category: String) -> void:
 		choose.add_theme_font_size_override("font_size", 10)
 		choose.pressed.connect(Callable(self, "_begin_placement").bind(kind))
 		item_column.add_child(choose)
+
+
+func _upgrade_cost(current_level: int) -> Dictionary:
+	if current_level <= 1:
+		return {"wood": 16, "stone": 10, "iron": 0, "crystals": 0, "coins": 25}
+	return {"wood": 30, "stone": 20, "iron": 3, "crystals": 1, "coins": 55}
+
+
+func _can_afford_upgrade(cost: Dictionary) -> bool:
+	return int(game.get("wood")) >= int(cost.wood) \
+		and int(game.get("stone")) >= int(cost.stone) \
+		and int(game.get("iron")) >= int(cost.iron) \
+		and int(game.get("crystals")) >= int(cost.crystals) \
+		and int(game.get("coins")) >= int(cost.coins)
+
+
+func _populate_upgrades_catalog() -> void:
+	if not is_instance_valid(catalog_list) or not is_instance_valid(game):
+		return
+	var found := 0
+	for index in range(placed_buildings.size()):
+		var building := placed_buildings[index]
+		if not is_instance_valid(building):
+			continue
+		var kind := str(building.get_meta("building_type", ""))
+		if not BUILDINGS.has(kind):
+			continue
+		found += 1
+		var data: Dictionary = BUILDINGS[kind]
+		var level := clampi(int(building.get_meta("upgrade_level", 1)), 1, 3)
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(0, 112)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.075, 0.14, 0.16, 0.98)
+		style.border_color = Color(0.63, 0.52, 0.32, 0.92)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(11)
+		card.add_theme_stylebox_override("panel", style)
+		catalog_list.add_child(card)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 3)
+		card.add_child(column)
+		var title := Label.new()
+		title.text = "%s  •  УРОВЕНЬ %d/3" % [str(data.title), level]
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 13)
+		title.add_theme_color_override("font_color", Color(0.96, 0.84, 0.59))
+		column.add_child(title)
+		var status := Label.new()
+		status.text = "Склад: %d/%d  •  Производство: %d за %.1f сек." % [
+			int(building.get_meta("stored_output", 0)),
+			int(building.get_meta("storage_capacity", data.capacity)),
+			int(building.get_meta("production_amount", data.amount)),
+			float(building.get_meta("production_interval", data.interval))
+		]
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		status.add_theme_font_size_override("font_size", 10)
+		status.add_theme_color_override("font_color", Color(0.81, 0.88, 0.84))
+		column.add_child(status)
+		var detail := Label.new()
+		detail.text = "Улучшение ускоряет производство и увеличивает вместимость склада."
+		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail.add_theme_font_size_override("font_size", 9)
+		detail.add_theme_color_override("font_color", Color(0.72, 0.82, 0.81))
+		column.add_child(detail)
+		var upgrade := Button.new()
+		if level >= 3:
+			upgrade.text = "Максимальный уровень"
+			upgrade.disabled = true
+		else:
+			var cost := _upgrade_cost(level)
+			upgrade.text = "Улучшить  •  Д %d  К %d  Ж %d  Кр %d  М %d" % [
+				int(cost.wood), int(cost.stone), int(cost.iron), int(cost.crystals), int(cost.coins)
+			]
+			upgrade.disabled = not _can_afford_upgrade(cost)
+			upgrade.pressed.connect(Callable(self, "_upgrade_building").bind(index))
+		upgrade.custom_minimum_size = Vector2(0, 30)
+		upgrade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		upgrade.focus_mode = Control.FOCUS_NONE
+		upgrade.add_theme_font_size_override("font_size", 10)
+		column.add_child(upgrade)
+	if found == 0:
+		var empty := Label.new()
+		empty.text = "Пока нечего улучшать. Сначала постройте хотя бы одно производственное здание."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.add_theme_font_size_override("font_size", 12)
+		empty.add_theme_color_override("font_color", Color(0.81, 0.88, 0.84))
+		catalog_list.add_child(empty)
+
+
+func _upgrade_building(index: int) -> void:
+	if not is_instance_valid(game) or index < 0 or index >= placed_buildings.size():
+		return
+	var building := placed_buildings[index]
+	if not is_instance_valid(building):
+		return
+	var kind := str(building.get_meta("building_type", ""))
+	if not BUILDINGS.has(kind):
+		return
+	var level := clampi(int(building.get_meta("upgrade_level", 1)), 1, 3)
+	if level >= 3:
+		return
+	var cost := _upgrade_cost(level)
+	if not _can_afford_upgrade(cost):
+		game.call("_show_message", "Не хватает ресурсов для улучшения здания.")
+		game.call("_play_sfx", "deny")
+		return
+	for resource in ["wood", "stone", "iron", "crystals", "coins"]:
+		game.set(resource, int(game.get(resource)) - int(cost[resource]))
+	level += 1
+	_apply_building_production_stats(building, kind, level)
+	_apply_upgrade_insignia(building, level)
+	game.call("_show_message", "%s улучшено до %d-го уровня. Производство стало быстрее." % [str(BUILDINGS[kind].title), level])
+	game.call("_play_sfx", "build")
+	game.call("_update_ui")
+	game.call("_save_game", false)
+	_populate_catalog("Улучшения")
+
+
+func _apply_building_production_stats(building: Node3D, kind: String, level: int) -> void:
+	if not BUILDINGS.has(kind):
+		return
+	var data: Dictionary = BUILDINGS[kind]
+	var safe_level := clampi(level, 1, 3)
+	var base_amount := int(data.amount)
+	var bonus := ceili(float(base_amount) * 0.25 * float(safe_level - 1))
+	var interval := float(data.interval) * pow(0.92, float(safe_level - 1))
+	var capacity := ceili(float(data.capacity) * (1.0 + 0.35 * float(safe_level - 1)))
+	building.set_meta("upgrade_level", safe_level)
+	building.set_meta("production_amount", base_amount + bonus)
+	building.set_meta("production_interval", interval)
+	building.set_meta("storage_capacity", capacity)
+	building.set_meta("stored_output", clampi(int(building.get_meta("stored_output", 0)), 0, capacity))
+	building.set_meta("production_progress", minf(float(building.get_meta("production_progress", 0.0)), interval * 0.99))
+
+
+func _apply_upgrade_insignia(building: Node3D, level: int) -> void:
+	var previous := building.get_node_or_null("UpgradeInsignia")
+	if is_instance_valid(previous):
+		previous.queue_free()
+	if level <= 1:
+		return
+	var insignia := Node3D.new()
+	insignia.name = "UpgradeInsignia"
+	building.add_child(insignia)
+	for mark in range(level - 1):
+		_add_sphere_part(insignia, Vector3(-0.16 + float(mark) * 0.32, 0.34, 1.40), 0.105, Color(0.96, 0.76, 0.32), "metal")
 
 func _populate_territories_catalog() -> void:
 	if not is_instance_valid(catalog_list) or not is_instance_valid(game):
@@ -1392,11 +1547,9 @@ func _confirm_placement() -> void:
 	building.position = placement_preview.position
 	building.rotation = placement_preview.rotation
 	building.set_meta("building_type", placement_kind)
-	building.set_meta("production_amount", int(data.amount))
-	building.set_meta("production_interval", float(data.interval))
-	building.set_meta("storage_capacity", int(data.capacity))
 	building.set_meta("stored_output", 0)
 	building.set_meta("production_progress", 0.0)
+	_apply_building_production_stats(building, placement_kind, 1)
 	_attach_building_interaction(building, placement_kind)
 	world_root.add_child(building)
 	placed_buildings.append(building)
@@ -1532,7 +1685,8 @@ func get_building_save_data() -> Array:
 			"z": building.position.z,
 			"rotation_y": building.rotation.y,
 			"stored_output": int(building.get_meta("stored_output", 0)),
-			"production_progress": float(building.get_meta("production_progress", 0.0))
+			"production_progress": float(building.get_meta("production_progress", 0.0)),
+			"upgrade_level": clampi(int(building.get_meta("upgrade_level", 1)), 1, 3)
 		})
 	return result
 
@@ -1548,11 +1702,11 @@ func _restore_saved_buildings(entries: Array) -> void:
 		building.position = Vector3(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)), float(entry.get("z", 0.0)))
 		building.rotation.y = float(entry.get("rotation_y", 0.0))
 		building.set_meta("building_type", kind)
-		building.set_meta("production_amount", int(data.amount))
-		building.set_meta("production_interval", float(data.interval))
-		building.set_meta("storage_capacity", int(data.capacity))
 		building.set_meta("stored_output", clampi(int(entry.get("stored_output", 0)), 0, int(data.capacity)))
 		building.set_meta("production_progress", maxf(0.0, float(entry.get("production_progress", 0.0))))
+		var saved_level := clampi(int(entry.get("upgrade_level", 1)), 1, 3)
+		_apply_building_production_stats(building, kind, saved_level)
+		_apply_upgrade_insignia(building, saved_level)
 		_attach_building_interaction(building, kind)
 		world_root.add_child(building)
 		placed_buildings.append(building)
