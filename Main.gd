@@ -1056,7 +1056,6 @@ func _add_special_resource(kind: String, pos: Vector3) -> void:
 				mesh.material = mat
 				leaf.mesh = mesh
 				leaf.position = Vector3(rng.randf_range(-0.4,0.4),rng.randf_range(0.25,0.58),rng.randf_range(-0.4,0.4))
-				leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				visual.add_child(leaf)
 		for i in range(9):
 			var berry := MeshInstance3D.new()
@@ -1185,7 +1184,6 @@ func _add_grass_clump(pos: Vector3) -> void:
 		blade.position = pos+Vector3(rng.randf_range(-0.1,0.1),mesh.size.y*0.5,rng.randf_range(-0.1,0.1))
 		blade.rotation.z = rng.randf_range(-0.25,0.25)
 		blade.set_meta("graphics_detail_level", 2)
-		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world_root.add_child(blade)
 
 func _add_small_bush(pos: Vector3) -> void:
@@ -1275,7 +1273,6 @@ func _add_small_flower(pos: Vector3) -> void:
 	stem.mesh = sm
 	stem.position = pos+Vector3(0,0.16,0)
 	stem.set_meta("graphics_detail_level", 2)
-	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world_root.add_child(stem)
 	var head := MeshInstance3D.new()
 	var fm := SphereMesh.new()
@@ -1287,7 +1284,6 @@ func _add_small_flower(pos: Vector3) -> void:
 	head.mesh = fm
 	head.position = pos+Vector3(0,0.36,0)
 	head.set_meta("graphics_detail_level", 2)
-	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world_root.add_child(head)
 
 func _spawn_pickup_sparks(pos: Vector3, tint: Color) -> void:
@@ -1358,7 +1354,6 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 	floor.mesh = floor_mesh
 	floor.material_override = floor_material
 	floor.position = center + Vector3(0.0, 0.045, 0.0)
-	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(floor)
 	var border_material := _new_graphics_material()
 	border_material.albedo_color = Color(0.77, 0.67, 0.43, 0.96)
@@ -1373,7 +1368,6 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 			marker.mesh = marker_mesh
 			marker.material_override = border_material
 			marker.position = center + Vector3(corner_x, 0.14, corner_z)
-			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(marker)
 	for edge in range(4):
 		var strip := MeshInstance3D.new()
@@ -1389,7 +1383,6 @@ func _add_build_plot_marker(parent: Node3D, center: Vector3, size: float) -> voi
 			strip.position = center + Vector3(-half, 0.09, 0)
 		else:
 			strip.position = center + Vector3(half, 0.09, 0)
-		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(strip)
 
 func _update_resource_regen() -> void:
