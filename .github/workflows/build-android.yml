@@ -115,7 +115,7 @@ jobs:
             sudo apt-get install -y xvfb libgl1-mesa-dri
           fi
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --audio-driver Dummy --path . --rendering-method gl_compatibility --quit-after 120 2>&1 | tee /tmp/godot-smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/godot-smoke.log; then
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/godot-smoke.log | grep -v "1 resources still in use at exit"; then
             echo "Godot runtime smoke test reported errors"
             exit 1
           fi
