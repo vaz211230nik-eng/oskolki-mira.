@@ -999,37 +999,9 @@ func _add_world_detail() -> void:
 	water.mesh = water_mesh
 	water.position = Vector3(0,-2.35,0)
 	if graphics_quality == "high":
-		var water_shader := Shader.new()
-		water_shader.code = """
-	shader_type spatial;
-	render_mode cull_back, depth_draw_opaque;
-	uniform vec4 deep_tint : source_color = vec4(0.018, 0.105, 0.20, 1.0);
-	uniform vec4 shallow_tint : source_color = vec4(0.055, 0.39, 0.43, 1.0);
-	uniform vec4 sun_glint : source_color = vec4(0.72, 0.86, 0.78, 1.0);
-	void vertex() {
-		float a = sin(VERTEX.x * 0.19 + TIME * 0.72) * 0.075;
-		float b = cos(VERTEX.z * 0.23 - TIME * 0.57) * 0.045;
-		float c = sin((VERTEX.x + VERTEX.z) * 0.11 + TIME * 0.38) * 0.035;
-		VERTEX.y += a + b + c;
-	}
-	void fragment() {
-		vec2 p = UV * 34.0;
-		float wave_a = sin(p.x * 1.1 + TIME * 0.42);
-		float wave_b = cos(p.y * 1.35 - TIME * 0.34);
-		float ripples = smoothstep(-0.2, 0.9, (wave_a + wave_b) * 0.5);
-		float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, 0.30 + ripples * 0.32);
-		ALBEDO += sun_glint.rgb * fresnel * 0.12;
-		ROUGHNESS = 0.19;
-		METALLIC = 0.18;
-		SPECULAR = 0.88;
-	}
-	"""
-		water_shader_material = ShaderMaterial.new()
-		water_shader_material.shader = water_shader
+		water_shader_material = _create_water_shader_material()
 		water.material_override = water_shader_material
 	else:
-		water_shader_material = null
 		water_simple_material = _new_graphics_material()
 		water_simple_material.albedo_color = Color(0.035, 0.22, 0.31) if graphics_quality == "low" else Color(0.045, 0.30, 0.39)
 		water_simple_material.roughness = 0.46
@@ -2387,7 +2359,7 @@ func _open_economy_guide() -> void:
 	_add_economy_card(grid, "СБОР РЕСУРСОВ", "Деревья — +12 древесины за нажатие, 8 сборов.\nЯгодные кусты — +10 еды, 6 сборов.\nКаменные выходы — +9 камня, 7 сборов.\nЖелезные жилы — +6 железа, 5 сборов.\nКристаллы — +2 кристалла, 3 сбора.\nИстощённые участки восстанавливаются через 120 секунд.")
 	_add_economy_card(grid, "ПРОИЗВОДСТВО", "Лесопилка: +2 дерева / 8 сек.\nКаменоломня: +1 камень / 12 сек.\nФерма: +3 еды / 10 сек.\nРудник: +2 железа / 25 сек.\nМастерская: +3 дерева / 24 сек.\nЛекарственный сад: +2 еды / 22 сек.\nОбсерватория: +1 кристалл / 75 сек.")
 	_add_economy_card(grid, "МОНЕТЫ И ПОСЕЛЕНИЕ", "Казна получает +2 монеты в начале каждого игрового дня.\nРыбацкая хижина: +4 монеты / 16 сек.\nТорговые ряды: +5 / 22 сек.\nТаверна: +8 / 30 сек.\nПристань: +2 / 35 сек.\nВерфь: +4 / 35 сек.\nКузница тратит 1 железо и даёт 8 монет / 32 сек.\nДома увеличивают вместимость и привлекают жителей.")
-	_add_economy_card(grid, "ОБМЕН НА ПРИСТАНИ", "10 еды → 4 монеты.\n10 дерева → 6 монет.\n10 камня → 8 монет.\n5 железа → 15 монет.\nОбменивайте излишки, но оставляйте материалы для строительства и экспедиций.")
+	_add_economy_card(grid, "ОБМЕН НА ПРИСТАНИ", "10 еды → 5 дерева или 4 монеты.\n10 дерева → 5 камня или 6 монет.\n5 камня → 1 кристалл.\n2 кристалла → 12 дерева.\n10 камня → 8 монет.\n5 железа → 15 монет.\nОставляйте материалы для строительства и экспедиций.")
 	_add_economy_card(grid, "МОРСКИЕ ЭКСПЕДИЦИИ", "Разведка берега: 8 провианта и 6 дерева, 1:15. Награда — 12 камня и 14 монет.\nЗатонувший караван: 12 провианта и 10 дерева, 2:05. Награда — 10 железа и 20 монет.\nКристальный риф: 18 провианта и 14 дерева, 3:00. Награда — 3 кристалла и 30 монет.\nВерфь сокращает время рейсов на 20%.")
 	_add_economy_card(grid, "ПЛАН РАЗВИТИЯ", "Сначала собирайте дерево, камень и железо вручную. Постройте ферму, чтобы покрывать ежедневное потребление еды. Затем развивайте рудник и кузницу для монет. Перед экспедицией проверьте запас провианта. Для маяка нужны 42 дерева, 38 камня, 4 кристалла и 30 монет. Производственные здания размещаются на площадках с золотой рамкой.")
 	_menu_button(column, "Вернуться в игру", Callable(self, "_close_economy_guide"), Vector2(300, 40))
@@ -2750,6 +2722,37 @@ func _on_texture_quality_selected(index: int) -> void:
 	_apply_graphics_settings()
 	_save_settings()
 
+func _create_water_shader_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """ 
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+uniform vec4 deep_tint : source_color = vec4(0.018, 0.105, 0.20, 1.0);
+uniform vec4 shallow_tint : source_color = vec4(0.055, 0.39, 0.43, 1.0);
+uniform vec4 sun_glint : source_color = vec4(0.72, 0.86, 0.78, 1.0);
+void vertex() {
+	float a = sin(VERTEX.x * 0.19 + TIME * 0.72) * 0.075;
+	float b = cos(VERTEX.z * 0.23 - TIME * 0.57) * 0.045;
+	float c = sin((VERTEX.x + VERTEX.z) * 0.11 + TIME * 0.38) * 0.035;
+	VERTEX.y += a + b + c;
+}
+void fragment() {
+	vec2 p = UV * 34.0;
+	float wave_a = sin(p.x * 1.1 + TIME * 0.42);
+	float wave_b = cos(p.y * 1.35 - TIME * 0.34);
+	float ripples = smoothstep(-0.2, 0.9, (wave_a + wave_b) * 0.5);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(deep_tint.rgb, shallow_tint.rgb, 0.30 + ripples * 0.32);
+	ALBEDO += sun_glint.rgb * fresnel * 0.12;
+	ROUGHNESS = 0.19;
+	METALLIC = 0.18;
+	SPECULAR = 0.88;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
 func _apply_graphics_settings() -> void:
 	Engine.max_fps = 30 if graphics_quality == "low" else (45 if graphics_quality == "balanced" else 60)
 	var viewport := get_viewport()
@@ -2771,15 +2774,17 @@ func _apply_graphics_settings() -> void:
 		water_mesh.subdivide_width = subdivisions
 		water_mesh.subdivide_depth = subdivisions
 		water_surface.mesh = water_mesh
-		if graphics_quality != "high":
+		if graphics_quality == "high":
+			if not is_instance_valid(water_shader_material):
+				water_shader_material = _create_water_shader_material()
+			water_surface.material_override = water_shader_material
+		else:
 			if not is_instance_valid(water_simple_material):
 				water_simple_material = _new_graphics_material()
 			water_simple_material.albedo_color = Color(0.035, 0.22, 0.31) if graphics_quality == "low" else Color(0.045, 0.30, 0.39)
 			water_simple_material.roughness = 0.46
 			water_simple_material.metallic = 0.04
 			water_surface.material_override = water_simple_material
-		elif is_instance_valid(water_shader_material):
-			water_surface.material_override = water_shader_material
 	var filter_mode := _get_texture_filter_mode()
 	for material in graphics_materials:
 		if is_instance_valid(material):
