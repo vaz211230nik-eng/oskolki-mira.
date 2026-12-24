@@ -43,7 +43,7 @@ var camera: Camera3D
 var camera_target := Vector3.ZERO
 var camera_target_goal := Vector3.ZERO
 var camera_yaw := deg_to_rad(45.0)
-var camera_pitch := deg_to_rad(55.0)
+var camera_pitch := deg_to_rad(45.0)
 var camera_distance := 220.0
 var camera_distance_goal := 220.0
 var camera_velocity := Vector3.ZERO
@@ -121,7 +121,7 @@ func _reset_camera() -> void:
 	camera_target_goal = Vector3.ZERO
 	camera_distance_goal = 220.0
 	camera_yaw = deg_to_rad(45.0)
-	camera_pitch = deg_to_rad(55.0)
+	camera_pitch = deg_to_rad(45.0)
 	_set_status("Обзор возвращён к стартовой точке.")
 
 func _build_world() -> void:

@@ -163,8 +163,18 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 
-	if game._terrain_height(-75.0, -130.0) < 20.0:
+	var hill_point := Vector3(10.0, game._terrain_height(10.0, -145.0), -145.0)
+	if hill_point.y < 25.0:
 		push_error("GAMEPLAY TEST: nearby hill was not generated")
+		quit(1)
+		return
+	if game.camera.is_position_behind(hill_point):
+		push_error("GAMEPLAY TEST: hill is behind the starting camera")
+		quit(1)
+		return
+	var hill_screen: Vector2 = game.camera.unproject_position(hill_point)
+	if hill_screen.y < 105.0 or hill_screen.y > viewport_size.y - 205.0 or hill_screen.x < 0.0 or hill_screen.x > viewport_size.x:
+		push_error("GAMEPLAY TEST: hill is outside the visible map area")
 		quit(1)
 		return
 	if not game._is_water_point(Vector3(-50.0, -8.0, -20.0)):
