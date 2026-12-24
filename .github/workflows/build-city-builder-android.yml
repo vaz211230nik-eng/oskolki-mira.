@@ -112,7 +112,7 @@ jobs:
           test -s city_builder_mobile/build/SkylineMobile-0.36.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose city_builder_mobile/build/SkylineMobile-0.36.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging city_builder_mobile/build/SkylineMobile-0.36.apk | tee /tmp/skyline-badging.txt
-          grep -F "package: name='com.skyline.mobilebuilder' versionCode='35' versionName='0.36'" /tmp/skyline-badging.txt
+          grep -F "package: name='com.skyline.mobilebuilder' versionCode='36' versionName='0.36'" /tmp/skyline-badging.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
