@@ -178,10 +178,10 @@ func _run_gameplay_checks() -> void:
 		quit(1)
 		return
 	var first_road: Dictionary = game.roads[0]
-	var road_direction := Vector2(first_road.end.x - first_road.start.x, first_road.end.z - first_road.start.z).normalized()
-	var road_normal := Vector2(-road_direction.y, road_direction.x)
-	var road_midpoint := first_road.start.lerp(first_road.end, 0.5)
-	var near_road_point := Vector3(road_midpoint.x + road_normal.x * 10.0, 0.0, road_midpoint.z + road_normal.y * 10.0)
+	var road_direction: Vector2 = Vector2(first_road.end.x - first_road.start.x, first_road.end.z - first_road.start.z).normalized()
+	var road_normal: Vector2 = Vector2(-road_direction.y, road_direction.x)
+	var road_midpoint: Vector3 = first_road.start.lerp(first_road.end, 0.5)
+	var near_road_point: Vector3 = Vector3(road_midpoint.x + road_normal.x * 10.0, 0.0, road_midpoint.z + road_normal.y * 10.0)
 	var snapped_road_point: Vector3 = game._snap_to_road_network(near_road_point)
 	var snap_error := absf(Vector2(snapped_road_point.x - road_midpoint.x, snapped_road_point.z - road_midpoint.z).dot(road_normal))
 	if snap_error > 0.75:
