@@ -111,7 +111,7 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --path . --quit-after 3 2>&1 | tee /tmp/godot-smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error|ERROR:.*(Failed|Invalid|Cannot)" /tmp/godot-smoke.log; then
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/godot-smoke.log; then
             echo "Godot runtime smoke test reported errors"
             exit 1
           fi
