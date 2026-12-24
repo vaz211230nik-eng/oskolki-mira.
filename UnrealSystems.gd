@@ -1409,6 +1409,11 @@ func _add_sphere_part(parent: Node3D, position: Vector3, radius: float, color: C
 	parent.add_child(part)
 	return part
 
+func apply_texture_filter(filter_mode: int) -> void:
+	for material_variant in surface_material_cache.values():
+		if material_variant is BaseMaterial3D:
+			(material_variant as BaseMaterial3D).texture_filter = filter_mode
+
 func _get_surface_material(surface: String, color: Color) -> StandardMaterial3D:
 	var key := surface + "_" + color.to_html(true)
 	if surface_material_cache.has(key):
