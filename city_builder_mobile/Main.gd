@@ -73,8 +73,8 @@ var camera_target := Vector3.ZERO
 var camera_target_goal := Vector3.ZERO
 var camera_yaw := deg_to_rad(45.0)
 var camera_pitch := deg_to_rad(38.0)
-var camera_distance := 175.0
-var camera_distance_goal := 175.0
+var camera_distance := 185.0
+var camera_distance_goal := 185.0
 var camera_velocity := Vector3.ZERO
 
 var roads: Array[Dictionary] = []
@@ -177,7 +177,7 @@ func _zoom_camera(factor: float) -> void:
 func _reset_camera() -> void:
 	camera_target_goal = Vector3.ZERO
 	camera_target = Vector3.ZERO
-	camera_distance_goal = 175.0
+	camera_distance_goal = 185.0
 	camera_distance = camera_distance_goal
 	camera_yaw = deg_to_rad(45.0)
 	camera_pitch = deg_to_rad(38.0)
@@ -212,8 +212,8 @@ func _choose_map(map_index: int) -> void:
 	main_menu_overlay.visible = false
 	camera_target = Vector3.ZERO
 	camera_target_goal = Vector3.ZERO
-	camera_distance = 175.0
-	camera_distance_goal = 175.0
+	camera_distance = 185.0
+	camera_distance_goal = 185.0
 	_update_camera(0.0)
 	_set_status("Карта «%s» загружена. Выберите инструмент строительства." % MAP_PRESETS[selected_map_index].name)
 	_update_hud()
