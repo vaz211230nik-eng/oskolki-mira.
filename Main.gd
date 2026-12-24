@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_VERSION := "1.0.0"
+const GAME_VERSION := "1.1.0"
 const DAY_SECONDS := 60.0
 const SAWMILL_COST := 10
 const STARTING_WOOD := 24
