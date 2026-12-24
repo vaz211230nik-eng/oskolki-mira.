@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 	if simulation_elapsed >= SIMULATION_INTERVAL:
 		simulation_elapsed = 0.0
 		_simulate_city()
-	var camera_blend := 1.0 - exp(-delta * 2.8)
+	var camera_blend := 1.0 - exp(-delta * 2.2)
 	camera_target = camera_target.lerp(camera_target_goal, camera_blend)
 	camera_distance = lerpf(camera_distance, camera_distance_goal, camera_blend)
 	_update_camera(delta)
@@ -582,9 +582,9 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
-	var scale := camera_distance_goal * 0.00025
+	var scale := camera_distance_goal * 0.00045
 	var movement := (-right * screen_delta.x + forward * screen_delta.y) * scale
-	camera_target_goal += movement * 0.22
+	camera_target_goal += movement * 0.50
 	camera_velocity = Vector3.ZERO
 
 func _update_camera(_delta: float) -> void:
