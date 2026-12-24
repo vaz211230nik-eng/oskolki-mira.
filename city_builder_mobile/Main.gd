@@ -143,8 +143,8 @@ func _build_world() -> void:
 func _terrain_height(x: float, z: float) -> float:
 	var rolling := sin(x * 0.004 + 0.4) * cos(z * 0.0037 - 0.2) * 1.2
 	var hill_a := 44.0 * exp(-0.5 * (pow((x - 55.0) / 75.0, 2.0) + pow((z + 105.0) / 75.0, 2.0)))
-	var hill_b := 44.0 * exp(-0.5 * (pow((x + 105.0) / 75.0, 2.0) + pow((z - 55.0) / 75.0, 2.0)))
-	var hill_c := 32.0 * exp(-0.5 * (pow((x - 75.0) / 70.0, 2.0) + pow((z + 125.0) / 65.0, 2.0)))
+	var hill_b := 36.0 * exp(-0.5 * (pow((x + 105.0) / 75.0, 2.0) + pow((z - 55.0) / 75.0, 2.0)))
+	var hill_c := 14.0 * exp(-0.5 * (pow((x + 35.0) / 70.0, 2.0) + pow((z + 150.0) / 70.0, 2.0)))
 	var lake_basin := 40.0 * exp(-0.5 * (pow((x - LAKE_CENTER.x) / 84.0, 2.0) + pow((z - LAKE_CENTER.y) / 58.0, 2.0)))
 	return rolling + hill_a + hill_b + hill_c - lake_basin
 
