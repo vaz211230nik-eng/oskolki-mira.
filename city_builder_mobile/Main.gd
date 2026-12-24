@@ -38,6 +38,18 @@ var population := 0
 var happiness := 72
 var simulation_elapsed := 0.0
 
+var camera_sensitivity := 1.5
+var music_enabled := true
+var effects_enabled := true
+var music_volume := 0.42
+var effects_volume := 0.72
+var music_player: AudioStreamPlayer
+var effects_player: AudioStreamPlayer
+var music_stream: AudioStreamWAV
+var ui_click_stream: AudioStreamWAV
+var road_build_stream: AudioStreamWAV
+var zone_build_stream: AudioStreamWAV
+
 var world_root: Node3D
 var camera: Camera3D
 var camera_target := Vector3.ZERO
@@ -64,6 +76,17 @@ var demolish_mode_button: Button
 var zoom_in_button: Button
 var zoom_out_button: Button
 var reset_camera_button: Button
+var settings_button: Button
+var settings_overlay: Control
+var settings_close_button: Button
+var sensitivity_slider: HSlider
+var sensitivity_value_label: Label
+var music_toggle: CheckBox
+var effects_toggle: CheckBox
+var music_volume_slider: HSlider
+var effects_volume_slider: HSlider
+var music_volume_label: Label
+var effects_volume_label: Label
 var drawing := false
 var draw_armed := false
 var pointer_down_screen := Vector2.ZERO
@@ -73,9 +96,11 @@ var preview_mesh: MeshInstance3D
 var pointers: Dictionary = {}
 
 func _ready() -> void:
+	_load_settings()
 	_build_world()
 	_build_camera()
 	_build_lighting()
+	_build_audio()
 	_build_hud()
 	_update_camera(0.0)
 	_update_hud()
@@ -123,6 +148,7 @@ func _reset_camera() -> void:
 	camera_yaw = deg_to_rad(45.0)
 	camera_pitch = deg_to_rad(45.0)
 	_set_status("Обзор возвращён к стартовой точке.")
+	_play_sfx(ui_click_stream)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -418,6 +444,11 @@ func _build_hud() -> void:
 	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stats_label.add_theme_font_size_override("font_size", 16)
 	header.add_child(stats_label)
+	settings_button = _make_button("⚙", _open_settings)
+	settings_button.name = "SettingsButton"
+	settings_button.custom_minimum_size = Vector2(48, 42)
+	settings_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	header.add_child(settings_button)
 	status_label = Label.new()
 	status_label.add_theme_font_size_override("font_size", 14)
 	top_box.add_child(status_label)
@@ -483,6 +514,259 @@ func _build_hud() -> void:
 	reset_camera_button.name = "ResetCameraButton"
 	camera_controls.add_child(reset_camera_button)
 
+	_build_settings_overlay(layer)
+
+func _build_settings_overlay(layer: CanvasLayer) -> void:
+	settings_overlay = Control.new()
+	settings_overlay.name = "SettingsOverlay"
+	settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	settings_overlay.visible = false
+	layer.add_child(settings_overlay)
+
+	var shade := ColorRect.new()
+	shade.name = "DimBackground"
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.015, 0.025, 0.04, 0.76)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	settings_overlay.add_child(shade)
+
+	var panel := PanelContainer.new()
+	panel.name = "SettingsPanel"
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -220
+	panel.offset_top = -235
+	panel.offset_right = 220
+	panel.offset_bottom = 235
+	panel.add_theme_stylebox_override("panel", _panel_style())
+	settings_overlay.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 9)
+	panel.add_child(content)
+	var heading := HBoxContainer.new()
+	content.add_child(heading)
+	var heading_label := Label.new()
+	heading_label.text = "НАСТРОЙКИ"
+	heading_label.add_theme_font_size_override("font_size", 21)
+	heading_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(heading_label)
+	settings_close_button = _make_button("✕", _close_settings)
+	settings_close_button.name = "SettingsCloseButton"
+	settings_close_button.custom_minimum_size = Vector2(48, 40)
+	settings_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	heading.add_child(settings_close_button)
+
+	var camera_section := Label.new()
+	camera_section.text = "КАМЕРА"
+	camera_section.add_theme_font_size_override("font_size", 14)
+	camera_section.add_theme_color_override("font_color", Color(0.55, 0.78, 0.91))
+	content.add_child(camera_section)
+	sensitivity_value_label = Label.new()
+	sensitivity_value_label.text = "Чувствительность: %.2f×" % camera_sensitivity
+	content.add_child(sensitivity_value_label)
+	sensitivity_slider = HSlider.new()
+	sensitivity_slider.name = "CameraSensitivitySlider"
+	sensitivity_slider.min_value = 0.5
+	sensitivity_slider.max_value = 2.5
+	sensitivity_slider.step = 0.05
+	sensitivity_slider.value = camera_sensitivity
+	sensitivity_slider.custom_minimum_size = Vector2(0, 28)
+	sensitivity_slider.value_changed.connect(_on_sensitivity_changed)
+	sensitivity_slider.drag_ended.connect(_on_settings_slider_released)
+	content.add_child(sensitivity_slider)
+	var sensitivity_hint := Label.new()
+	sensitivity_hint.text = "0,5× — медленно     2,5× — быстро"
+	sensitivity_hint.add_theme_font_size_override("font_size", 11)
+	sensitivity_hint.add_theme_color_override("font_color", Color(0.65, 0.73, 0.78))
+	content.add_child(sensitivity_hint)
+
+	var audio_section := Label.new()
+	audio_section.text = "ЗВУК"
+	audio_section.add_theme_font_size_override("font_size", 14)
+	audio_section.add_theme_color_override("font_color", Color(0.55, 0.78, 0.91))
+	content.add_child(audio_section)
+	music_toggle = CheckBox.new()
+	music_toggle.text = "Фоновая музыка"
+	music_toggle.button_pressed = music_enabled
+	music_toggle.toggled.connect(_on_music_toggled)
+	content.add_child(music_toggle)
+	music_volume_label = Label.new()
+	music_volume_label.text = "Громкость музыки: %d%%" % int(round(music_volume * 100.0))
+	content.add_child(music_volume_label)
+	music_volume_slider = HSlider.new()
+	music_volume_slider.name = "MusicVolumeSlider"
+	music_volume_slider.min_value = 0.0
+	music_volume_slider.max_value = 1.0
+	music_volume_slider.step = 0.05
+	music_volume_slider.value = music_volume
+	music_volume_slider.value_changed.connect(_on_music_volume_changed)
+	music_volume_slider.drag_ended.connect(_on_settings_slider_released)
+	content.add_child(music_volume_slider)
+
+	effects_toggle = CheckBox.new()
+	effects_toggle.text = "Звуковые эффекты"
+	effects_toggle.button_pressed = effects_enabled
+	effects_toggle.toggled.connect(_on_effects_toggled)
+	content.add_child(effects_toggle)
+	effects_volume_label = Label.new()
+	effects_volume_label.text = "Громкость эффектов: %d%%" % int(round(effects_volume * 100.0))
+	content.add_child(effects_volume_label)
+	effects_volume_slider = HSlider.new()
+	effects_volume_slider.name = "EffectsVolumeSlider"
+	effects_volume_slider.min_value = 0.0
+	effects_volume_slider.max_value = 1.0
+	effects_volume_slider.step = 0.05
+	effects_volume_slider.value = effects_volume
+	effects_volume_slider.value_changed.connect(_on_effects_volume_changed)
+	effects_volume_slider.drag_ended.connect(_on_settings_slider_released)
+	content.add_child(effects_volume_slider)
+
+	var footer := Label.new()
+	footer.text = "Настройки сохраняются автоматически."
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_font_size_override("font_size", 11)
+	footer.add_theme_color_override("font_color", Color(0.65, 0.73, 0.78))
+	content.add_child(footer)
+
+func _load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://settings.cfg") == OK:
+		camera_sensitivity = clampf(float(config.get_value("camera", "sensitivity", 1.5)), 0.5, 2.5)
+		music_enabled = bool(config.get_value("audio", "music_enabled", true))
+		effects_enabled = bool(config.get_value("audio", "effects_enabled", true))
+		music_volume = clampf(float(config.get_value("audio", "music_volume", 0.42)), 0.0, 1.0)
+		effects_volume = clampf(float(config.get_value("audio", "effects_volume", 0.72)), 0.0, 1.0)
+
+func _save_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("camera", "sensitivity", camera_sensitivity)
+	config.set_value("audio", "music_enabled", music_enabled)
+	config.set_value("audio", "effects_enabled", effects_enabled)
+	config.set_value("audio", "music_volume", music_volume)
+	config.set_value("audio", "effects_volume", effects_volume)
+	var save_error := config.save("user://settings.cfg")
+	if save_error != OK:
+		push_warning("Could not save Skyline Mobile settings: %s" % error_string(save_error))
+
+func _open_settings() -> void:
+	settings_overlay.visible = true
+	_play_sfx(ui_click_stream)
+
+func _close_settings() -> void:
+	settings_overlay.visible = false
+	_play_sfx(ui_click_stream)
+
+func _on_sensitivity_changed(value: float) -> void:
+	camera_sensitivity = clampf(value, 0.5, 2.5)
+	if sensitivity_value_label != null:
+		sensitivity_value_label.text = "Чувствительность: %.2f×" % camera_sensitivity
+	_save_settings()
+
+func _on_settings_slider_released(_changed: bool) -> void:
+	_save_settings()
+
+func _on_music_toggled(enabled: bool) -> void:
+	music_enabled = enabled
+	_apply_audio_settings()
+	_save_settings()
+
+func _on_effects_toggled(enabled: bool) -> void:
+	effects_enabled = enabled
+	_apply_audio_settings()
+	_save_settings()
+	if enabled:
+		_play_sfx(ui_click_stream)
+
+func _on_music_volume_changed(value: float) -> void:
+	music_volume = clampf(value, 0.0, 1.0)
+	if music_volume_label != null:
+		music_volume_label.text = "Громкость музыки: %d%%" % int(round(music_volume * 100.0))
+	_apply_audio_settings()
+
+func _on_effects_volume_changed(value: float) -> void:
+	effects_volume = clampf(value, 0.0, 1.0)
+	if effects_volume_label != null:
+		effects_volume_label.text = "Громкость эффектов: %d%%" % int(round(effects_volume * 100.0))
+	_apply_audio_settings()
+
+func _apply_audio_settings() -> void:
+	if music_player != null:
+		music_player.volume_db = linear_to_db(maxf(music_volume, 0.001))
+		if music_enabled and not music_player.playing:
+			music_player.play()
+		elif not music_enabled and music_player.playing:
+			music_player.stop()
+	if effects_player != null:
+		effects_player.volume_db = linear_to_db(maxf(effects_volume, 0.001))
+
+func _build_audio() -> void:
+	music_player = AudioStreamPlayer.new()
+	music_player.name = "BackgroundMusic"
+	music_stream = _make_ambient_music()
+	music_player.stream = music_stream
+	add_child(music_player)
+
+	effects_player = AudioStreamPlayer.new()
+	effects_player.name = "SoundEffects"
+	ui_click_stream = _make_effect_stream(560.0, 760.0, 0.11, 0.16)
+	road_build_stream = _make_effect_stream(120.0, 185.0, 0.30, 0.22)
+	zone_build_stream = _make_effect_stream(340.0, 520.0, 0.20, 0.14)
+	add_child(effects_player)
+	_apply_audio_settings()
+
+func _make_ambient_music() -> AudioStreamWAV:
+	var sample_rate := 11025
+	var duration := 8.0
+	var sample_count := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(sample_count * 2)
+	for i in range(sample_count):
+		var time := float(i) / float(sample_rate)
+		var slow_breath := 0.86 + 0.14 * sin(TAU * time / duration)
+		var low := sin(TAU * 55.0 * time) * 0.20
+		var tone_a := sin(TAU * 110.0 * time) * 0.26
+		var tone_b := sin(TAU * 137.5 * time) * 0.14
+		var tone_c := sin(TAU * 165.0 * time) * 0.12
+		var tone_d := sin(TAU * 220.0 * time) * 0.07
+		var sample_value := int(round(clampf((low + tone_a + tone_b + tone_c + tone_d) * slow_breath * 0.15, -1.0, 1.0) * 32767.0))
+		data.encode_s16(i * 2, sample_value)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = sample_count
+	stream.data = data
+	return stream
+
+func _make_effect_stream(start_frequency: float, end_frequency: float, duration: float, amplitude: float) -> AudioStreamWAV:
+	var sample_rate := 11025
+	var sample_count := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(sample_count * 2)
+	for i in range(sample_count):
+		var time := float(i) / float(sample_rate)
+		var phase := TAU * (start_frequency * time + (end_frequency - start_frequency) * time * time / (2.0 * duration))
+		var envelope := pow(1.0 - float(i) / float(sample_count), 2.0)
+		var sample_value := int(round(sin(phase) * envelope * amplitude * 32767.0))
+		data.encode_s16(i * 2, sample_value)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	stream.data = data
+	return stream
+
+func _play_sfx(stream: AudioStreamWAV) -> void:
+	if not effects_enabled or effects_player == null or stream == null:
+		return
+	effects_player.stream = stream
+	effects_player.volume_db = linear_to_db(maxf(effects_volume, 0.001))
+	effects_player.play()
+
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.045, 0.07, 0.095, 0.94)
@@ -502,11 +786,21 @@ func _make_button(caption: String, callback: Callable) -> Button:
 	button.custom_minimum_size = Vector2(0, 44)
 	button.add_theme_font_size_override("font_size", 16)
 	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(_play_button_sfx)
 	button.pressed.connect(callback)
 	return button
 
+func _play_button_sfx() -> void:
+	_play_sfx(ui_click_stream)
+
 func _set_mode(next_mode: int) -> void:
 	mode = next_mode
+	for road in roads:
+		var road_node: Node = road.node
+		if is_instance_valid(road_node):
+			var guides := road_node.get_node_or_null("ZoningGuides") as Node3D
+			if guides != null:
+				guides.visible = mode == Mode.ZONE
 	drawing = false
 	draw_armed = false
 	preview_mesh.visible = false
@@ -536,9 +830,10 @@ func _pointer_down(id: int, screen: Vector2) -> void:
 	if mode in [Mode.ROAD, Mode.ZONE]:
 		drawing = true
 		pointer_down_screen = screen
+		var adjusted_hit := _snap_to_road_network(hit) if mode == Mode.ROAD else hit
 		if not draw_armed:
-			draw_start = hit
-		draw_current = hit
+			draw_start = adjusted_hit
+		draw_current = adjusted_hit
 		_update_preview()
 	elif mode == Mode.DEMOLISH:
 		_demolish_at(hit)
@@ -556,7 +851,7 @@ func _pointer_move(id: int, screen: Vector2) -> void:
 	elif drawing:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
-			draw_current = hit
+			draw_current = _snap_to_road_network(hit) if mode == Mode.ROAD else hit
 			_update_preview()
 
 func _pointer_up(id: int, screen: Vector2) -> void:
@@ -565,7 +860,7 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 	if drawing:
 		var hit: Variant = _screen_to_ground(screen)
 		if hit != null:
-			draw_current = hit
+			draw_current = _snap_to_road_network(hit) if mode == Mode.ROAD else hit
 		var dragged := pointer_down_screen.distance_to(screen) >= 14.0
 		if dragged or draw_armed:
 			_commit_drawing()
@@ -582,7 +877,7 @@ func _pointer_up(id: int, screen: Vector2) -> void:
 func _pan_camera(screen_delta: Vector2) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
 	var forward := Vector3(sin(camera_yaw), 0.0, cos(camera_yaw))
-	var scale := camera_distance_goal * 0.00045
+	var scale := camera_distance_goal * 0.00045 * camera_sensitivity
 	var movement := (-right * screen_delta.x + forward * screen_delta.y) * scale
 	camera_target_goal += movement * 0.50
 	camera_velocity = Vector3.ZERO
@@ -682,9 +977,13 @@ func _commit_drawing() -> void:
 		marking.material_override = marking_material
 		road_root.add_child(marking)
 		world_root.add_child(road_root)
+		var zoning_guides := _create_zoning_guides(draw_start, draw_current, float(road.width))
+		road_root.add_child(zoning_guides)
+		zoning_guides.visible = mode == Mode.ZONE
 		roads.append({"start":draw_start,"end":draw_current,"width":float(road.width),"type":road_index,"cost":cost,"node":road_root})
 		cash -= cost
 		_set_status("%s построена. Длина %.0f м, стоимость €%d." % [road.name, length, cost])
+		_play_sfx(road_build_stream)
 	elif mode == Mode.ZONE:
 		var zone_type: Dictionary = ZONE_TYPES[zone_index]
 		var area := absf(draw_current.x - draw_start.x) * absf(draw_current.z - draw_start.z)
@@ -708,6 +1007,7 @@ func _commit_drawing() -> void:
 		zones.append({"start":draw_start,"end":draw_current,"data":zone_type,"cost":cost,"node":mesh,"buildings":[],"growth":0})
 		cash -= cost
 		_set_status("%s: участок %.0f м², €%d." % [zone_type.name, area, cost])
+		_play_sfx(zone_build_stream)
 	_update_hud()
 	preview_mesh.visible = false
 	drawing = false
@@ -785,9 +1085,58 @@ func _quad_mesh(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> ArrayMesh:
 	return mesh
 
 
+func _create_zoning_guides(road_start: Vector3, road_end: Vector3, road_width: float) -> Node3D:
+	var guides := Node3D.new()
+	guides.name = "ZoningGuides"
+	guides.visible = false
+	var direction := Vector2(road_end.x - road_start.x, road_end.z - road_start.z)
+	var road_length := direction.length()
+	if road_length < 2.0:
+		return guides
+	direction = direction.normalized()
+	var normal := Vector2(-direction.y, direction.x)
+	var parcel_length := 20.0
+	var parcel_count := clampi(int(ceil(road_length / parcel_length)), 1, 36)
+	var depth := 20.0
+	var offset := road_width * 0.5 + 2.5
+	var guide_material := StandardMaterial3D.new()
+	guide_material.albedo_color = Color(0.34, 0.72, 0.40, 0.24)
+	guide_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	guide_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	guide_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var divider_material := StandardMaterial3D.new()
+	divider_material.albedo_color = Color(0.78, 0.88, 0.68, 0.60)
+	divider_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	divider_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	divider_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for side_sign in [-1.0, 1.0]:
+		var side_offset := normal * (offset * side_sign)
+		for parcel_index in range(parcel_count):
+			var along_start := minf(float(parcel_index) * parcel_length, road_length)
+			var along_end := minf(float(parcel_index + 1) * parcel_length, road_length)
+			var near_start_2d := Vector2(road_start.x, road_start.z) + direction * along_start + side_offset
+			var near_end_2d := Vector2(road_start.x, road_start.z) + direction * along_end + side_offset
+			var far_start_2d := near_start_2d + normal * (depth * side_sign)
+			var far_end_2d := near_end_2d + normal * (depth * side_sign)
+			var near_start := Vector3(near_start_2d.x, _terrain_height(near_start_2d.x, near_start_2d.y) + 1.25, near_start_2d.y)
+			var near_end := Vector3(near_end_2d.x, _terrain_height(near_end_2d.x, near_end_2d.y) + 1.25, near_end_2d.y)
+			var far_start := Vector3(far_start_2d.x, _terrain_height(far_start_2d.x, far_start_2d.y) + 1.25, far_start_2d.y)
+			var far_end := Vector3(far_end_2d.x, _terrain_height(far_end_2d.x, far_end_2d.y) + 1.25, far_end_2d.y)
+			var lot := MeshInstance3D.new()
+			lot.name = "Parcel_%d_%d" % [int(side_sign), parcel_index]
+			lot.mesh = _quad_mesh(near_start, near_end, far_end, far_start)
+			lot.material_override = guide_material
+			guides.add_child(lot)
+			var divider := MeshInstance3D.new()
+			divider.name = "ParcelDivider_%d_%d" % [int(side_sign), parcel_index]
+			divider.mesh = _make_strip(near_start, far_start, 0.28, 1.45, Color.WHITE)
+			divider.material_override = divider_material
+			guides.add_child(divider)
+	return guides
+
 func _snap_to_road_network(point: Vector3) -> Vector3:
 	var best_point := point
-	var best_distance := 9.0
+	var best_distance := clampf(camera_distance_goal * 0.075, 12.0, 22.0)
 	for road in roads:
 		var a: Vector3 = road.start
 		var b: Vector3 = road.end
@@ -795,10 +1144,12 @@ func _snap_to_road_network(point: Vector3) -> Vector3:
 		var p := Vector2(point.x-a.x,point.z-a.z)
 		var t := clampf(p.dot(segment) / maxf(segment.length_squared(),0.001),0.0,1.0)
 		var closest_2d := Vector2(a.x,a.z) + segment*t
-		var distance := Vector2(point.x,point.z).distance_to(closest_2d)
-		if distance < best_distance:
-			best_distance = distance
-			best_point = Vector3(closest_2d.x, _terrain_height(closest_2d.x, closest_2d.y), closest_2d.y)
+		var candidate_points: Array[Vector2] = [closest_2d, Vector2(a.x, a.z), Vector2(b.x, b.z)]
+		for candidate in candidate_points:
+			var distance := Vector2(point.x,point.z).distance_to(candidate)
+			if distance < best_distance:
+				best_distance = distance
+				best_point = Vector3(candidate.x, _terrain_height(candidate.x, candidate.y), candidate.y)
 	return best_point
 
 func _demolish_at(point: Vector3) -> void:
